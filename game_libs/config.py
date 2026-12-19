@@ -83,6 +83,7 @@ AUDIO_FOLDER: str = join("assets", "audio")
 VIDEOS_FOLDER: str = join("assets", "video")
 FONT_FOLDER: str = join("assets", "fonts")
 AI_SCRIPTS_FOLDER: str = join("assets", "ai_scripts")
+SPRITES_FOLDER: str = join("assets", "sprites")
 ICON_PATH: str = "icon.ico"
 
 # ----- Tilemap constants ----- #
@@ -107,7 +108,8 @@ SYSTEM_PRIORITY: list[str] = [
     "entity_collision_system",
     "entity_action_system",
     "sync_hitbox_system",
-    "camera_system"
+    "camera_system",
+    "animation_system",
 ]
 
 # ----- Key constants ----- #

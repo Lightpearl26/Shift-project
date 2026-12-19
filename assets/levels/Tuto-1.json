@@ -13,7 +13,8 @@
         "map_collision_system",
         "entity_collision_system",
         "sync_hitbox_system",
-        "camera_system"
+        "camera_system",
+        "animation_system"
     ],
     "player": {
         "Hitbox": {

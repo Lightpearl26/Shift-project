@@ -13,7 +13,8 @@
         "map_collision_system",
         "entity_collision_system",
         "sync_hitbox_system",
-        "camera_system"
+        "camera_system",
+        "animation_system"
     ],
     "player": {
         "Hitbox": {
@@ -50,7 +51,8 @@
             "name": "pushable_block",
             "overrides": {
                 "Hitbox": {"x": 120, "y": 275}
-            }
+            },
+            "sprite": "cave_bricks"
         },
         {
             "name": "TestAI",

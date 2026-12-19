@@ -51,6 +51,7 @@ if TYPE_CHECKING:
         EntityCollision,
         EntityAction
     )
+    from ..level.sprite import SpriteSheet
 
 
 # ----- TileAnimationSystem ----- #
@@ -338,7 +339,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     Resolve entity collisions of the entity
     """
     entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION))
-    logger.info(f"[entity_collision_system] Début, entités à tester: {entity_ids}")
+    logger.debug(f"[entity_collision_system] Début, entités à tester: {entity_ids}")
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
         if props.has_all_flags(EntityProperty.PHASABLE):
@@ -419,13 +420,12 @@ def entity_action_system(engine: Engine, level: Level, dt: float) -> None:
     Handle entities actions on collision with other entities
     """
     entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION, C.ENTITYACTION))
-    logger.info(f"[entity_action_system] Entités à tester: {entity_ids}")
+    logger.debug(f"[entity_action_system] Entités à tester: {entity_ids}")
     for eid in entity_ids:
         col: EntityCollision = engine.get_component(eid, C.ENTITYCOLLISION)
         action: EntityAction = engine.get_component(eid, C.ENTITYACTION)
-        logger.info(f"[entity_action_system] eid={eid} collided_entities={col.collided_entities}")
+        logger.debug(f"[entity_action_system] eid={eid} collided_entities={col.collided_entities}")
         action(eid, engine, level, dt)
-
 
 
 # ----- UpdateHitboxSystem ----- #
@@ -486,3 +486,16 @@ def camera_system(engine: Engine, level: Level, dt: float) -> None:
         cam_pos.y = map_h / 2
 
     cam.pos = cam_pos
+
+
+# ----- AnimationSystem ----- #
+def animation_system(engine: Engine, level: Level, dt: float) -> None:
+    """
+    Update entities sprites if they have one
+    """
+    level.player.sprite.update(level.player.eid, dt)
+    for entity in level.entities:
+        sprite: SpriteSheet = entity.sprite
+        eid: int = entity.eid
+        if sprite:
+            sprite.update(eid, dt)

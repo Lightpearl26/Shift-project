@@ -1,0 +1,8 @@
+{
+  "name": "cave_bricks",
+  "image": "cave_bricks.png",
+  "frame_width": 48,
+  "frame_height": 48,
+  "animation_nb_frames": 1,
+  "frame_duration": 0.15
+}

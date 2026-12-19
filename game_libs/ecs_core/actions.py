@@ -54,6 +54,10 @@ def push_block_action(eid, engine, level, dt, **kwargs):
         left, right, _, _ = directions
         if left or right:
             break
+    else:
+        block_vel.x = 0.0
+        block_state.remove_flag("MOVING")
+        return
 
     direction = -1 if right else 1
     push_force = kwargs.get("push_force", 4000.0)

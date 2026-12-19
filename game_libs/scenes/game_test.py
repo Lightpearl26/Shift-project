@@ -118,7 +118,7 @@ class GameTestScene(BaseScene):
 
         substeps = 0
         while self._accumulator >= self._fixed_dt and substeps < self._max_substeps:
-            self.event_manager.update(dt)
+            self.event_manager.update(self._fixed_dt)
             keys = self.event_manager.get_keys()
             LevelRenderer.update(self.level)
             self._apply_controls(keys)

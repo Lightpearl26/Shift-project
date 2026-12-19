@@ -20,7 +20,6 @@ from __future__ import annotations
 from os.path import join
 from typing import TYPE_CHECKING
 import pygame
-from ..managers.audio import AudioManager
 from ..managers.event import KeyState
 from ..transitions import FadeIn, FadeOut
 from . import BaseScene

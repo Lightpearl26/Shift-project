@@ -34,6 +34,7 @@ from .level.tilemap import (
 
 # import entity components
 from .level.entity import EntityBlueprint, EntityData, Player
+from .level.sprite import SpriteSheet
 
 # import level
 from .level.level import Level
@@ -74,6 +75,7 @@ class AssetsRegistry:
     _levels: dict[str, Level] = {}
     _ai_scripts: dict[str, dict] = {}
     _dialogs: dict[str, Dialog] = {}
+    _spritesheets: dict[str, SpriteSheet] = {}
 
     @classmethod
     def clear_cache(cls) -> None:
@@ -261,7 +263,8 @@ class AssetsRegistry:
         entity_blueprint = cls.load_blueprint(entity_data.get("name"))
         logger.info(f"Creating entity from blueprint: {entity_blueprint.name}")
         eid = engine.new_entity()
-        sprite = None # TODO: sprite handling
+        sprite_name = entity_data.get("sprite", None)
+        sprite = cls.load_spritesheet(sprite_name) if sprite_name else None
 
         for comp_name in entity_blueprint.components:
             overrides = {
@@ -300,6 +303,9 @@ class AssetsRegistry:
         elif asset_type == "dialog":
             folder = config.DIALOGS_FOLDER
             ext = ".dlg"
+        elif asset_type == "spritesheet":
+            folder = config.SPRITES_FOLDER
+            ext = ".json"
         else:
             raise ValueError(f"Unknown asset type: {asset_type}")
 
@@ -316,7 +322,7 @@ class AssetsRegistry:
         """
         return {
             asset_type: cls.list_assets(asset_type)
-            for asset_type in ["tileset", "tilemap", "blueprint", "level", "ai_script", "dialog"]
+            for asset_type in ["tileset", "tilemap", "blueprint", "level", "ai_script", "dialog", "spritesheet"]
         }
 
     @classmethod
@@ -355,6 +361,28 @@ class AssetsRegistry:
         return cls._dialogs[dialog_name]
 
     @classmethod
+    def load_spritesheet(cls, spritesheet_name: str) -> SpriteSheet:
+        """
+        Load and return the SpriteSheet named by spritesheet_name
+        If already loaded once return it from cache
+        """
+        if spritesheet_name not in cls._spritesheets:
+            with open(join(config.SPRITES_FOLDER, f"{spritesheet_name}.json"),
+                    "r",
+                    encoding="utf-8") as file:
+                data: dict = load(file)
+                image_path = data.get("image")
+                if not image_path:
+                    raise ValueError(f"SpriteSheet [{spritesheet_name}] is missing 'image' field")
+                data["image"] = AssetsCache.load_image(join(config.SPRITES_FOLDER, image_path))
+                sprite_sheet = SpriteSheet.from_dict(data)
+                cls._spritesheets[spritesheet_name] = sprite_sheet
+                logger.info(f"SpriteSheet [{spritesheet_name}] loaded and cached")
+
+        logger.info(f"SpriteSheet [{spritesheet_name}] loaded successfully")
+        return cls._spritesheets[spritesheet_name]
+
+    @classmethod
     def load_all_assets(cls) -> None:
         """
         Load all available assets stored in assets folders
@@ -366,7 +394,8 @@ class AssetsRegistry:
             "tilemap": cls.load_tilemap,
             "blueprint": cls.load_blueprint,
             "ai_script": cls.load_ai_script,
-            "dialog": cls.load_dialog
+            "dialog": cls.load_dialog,
+            "spritesheet": cls.load_spritesheet
         }
         for asset_type, loader in loaders.items():
             for asset in assets[asset_type]:
