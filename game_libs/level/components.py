@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from pygame import Rect, Vector2
+from ..geometry import Rect, Vector2
 
 from .. import config
 

@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any, Optional
 from enum import IntFlag, auto
 from dataclasses import dataclass
-from pygame import Rect, Vector2
+from ..geometry import Rect, Vector2
 
 # import configs
 from .. import config

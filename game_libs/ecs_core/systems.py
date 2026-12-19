@@ -16,7 +16,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from math import cos, sin, radians
-from pygame import Vector2, Rect
+from ..geometry import Rect, Vector2
 
 # import config
 from .. import config

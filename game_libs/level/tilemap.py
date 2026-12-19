@@ -15,7 +15,8 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import Optional
 from dataclasses import dataclass
-from pygame import Surface, Rect
+from pygame import Surface
+from ..geometry import Rect
 
 # create constants of the module
 SHAPES: dict[str, tuple[int, int]] = {

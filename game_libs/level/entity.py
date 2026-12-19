@@ -23,7 +23,7 @@ from ..header import ComponentTypes as C
 if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
     from ..ecs_core.components import Velocity, State, Jump, Walk, XDirection
-    from pygame import Vector2
+    from ..geometry import Vector2
 
 
 # ----- EntityBlueprint ----- #

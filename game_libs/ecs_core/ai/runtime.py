@@ -10,7 +10,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import Any, TYPE_CHECKING
 from operator import eq, ne, lt, le, gt, ge
-from pygame import Vector2
+from ...geometry import Vector2
 
 from .registry import AI_CMD_REGISTRY, AI_COND_REGISTRY, ai_command, ai_condition
 from .components import AICondition, AICommand
