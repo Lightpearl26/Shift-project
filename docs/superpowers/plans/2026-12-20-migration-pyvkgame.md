@@ -23,6 +23,26 @@
 - Commits sur la branche `migration-pyvkgame`, messages en français, terminés par `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Tests GPU marqués `@pytest.mark.gpu` et sautés si `pv.probe_vulkan()` ne trouve pas de GPU ; fenêtres de test créées `visible=False`.
 
+## Conventions d'écriture et qualité (demande de Franck)
+
+Chaque tâche respecte les conventions existantes du projet, et chaque relecture de tâche les vérifie au même titre que les tests :
+
+- **En-tête de module** identique aux fichiers actuels : `# -*- coding: utf-8 -*-`, docstring `game_libs.<chemin>` / `File infos` (Author: Franck Lafiteau, Version) / `Description` / `@copyright: Franck Lafiteau 2026`, avec les lignes de soulignement `___`. Un fichier modifié en profondeur voit sa `Version` incrémentée et sa `Description` mise à jour (plus de mention de pygame).
+- **Imports** groupés et commentés comme aujourd'hui (`# import built-in modules`, `# import logger`…), imports de typage sous `if TYPE_CHECKING:`, `from __future__ import annotations`.
+- **Séparateurs** `# ----- NomClasse class ----- #` ; managers en classes à méthodes de classe (`@classmethod`, attributs `_privés` de classe) ; dataclasses pour les données.
+- **Type hints** partout ; docstrings des méthodes publiques au format actuel (`Args:` avec `- nom (type): description`).
+- **Logs** préfixés par `[NomDuManager]`, comme `logger.info(f"[DisplayManager] ...")`.
+- Code, noms et docstrings en anglais, comme l'existant ; les commentaires peuvent rester en français là où ils le sont déjà.
+
+**Propreté et optimisation**, vérifiées à chaque relecture :
+
+- Pas d'allocation inutile par frame dans les chemins chauds (rendu, systèmes ECS) : objets `Rect`/`Vector2`/tuples recréés en boucle, listes construites pour être jetées, recherches de dict répétées dans une boucle ; préférer les caches calculés au chargement.
+- Rendu : tout passe par des dessins batchables (`draw_image` / `draw_sprites`) ; pas de changement de cible, de caméra ou de mode de mélange au milieu d'une boucle de sprites ; les tuiles hors champ ne sont jamais dessinées.
+- Les `logger.debug(f"...")` dans des boucles par entité et par frame (ex. `entity_collision_system`, `entity_action_system`) sont gardés derrière un test de niveau (`if config.LOG_DEBUG:`) ou retirés : le formatage d'une f-string coûte même si le log est filtré.
+- Code mort, imports inutilisés, branches pygame/OpenGL de repli : supprimés.
+- `geometry.Rect` / `Vector2` utilisent `__slots__`.
+- Mesure : la Task 6 a un budget (< 4 ms pour la tilemap) ; la Task 11 ajoute une mesure de la frame complète sur Tuto-1 (voir Task 11, Step 4) consignée dans le message de commit.
+
 ## Review Focus
 
 1. **Ancien `settings.json` sans version** (celui du dépôt, codes pygame `1073741906`…) : le jeu démarre, touches remises par défaut, volumes et luminosité conservés, `backend` supprimé → test `test_migrate_v1_settings` (Task 3).
@@ -245,5 +265,5 @@
 - Create : `tests/test_no_pygame.py`
 
 - [ ] **Step 1 : tests** : `test_no_pygame_imports` (aucun fichier `.py` hors `.venv` ne contient `import pygame` / `from pygame` / `OpenGL`), `test_pyvkgame_confined` (aucun `pyvkgame` importé dans `scenes/ transitions/ dialog/ ecs_core/ level/`).
-- [ ] **Step 2 :** FAIL. **Step 3 :** Supprimer, nettoyer, `pip uninstall pygame PyOpenGL`. **Step 4 :** suite complète `pytest -v` PASS, puis `python game.py` parcours complet.
+- [ ] **Step 2 :** FAIL. **Step 3 :** Supprimer, nettoyer, `pip uninstall pygame PyOpenGL`. **Step 4 :** suite complète `pytest -v` PASS, puis `python game.py` parcours complet. Mesurer sur Tuto-1 le temps moyen de `SceneManager.update + render` sur 600 frames (avec `renderer.frame_stats` : sprites, draw calls) et le noter dans le commit ; repérer avec `cProfile` les 5 fonctions les plus coûteuses et corriger celles qui enfreignent les règles d'optimisation.
 - [ ] **Step 5 :** Commit « Retrait de pygame, PyOpenGL et de l'ancien éditeur ».
