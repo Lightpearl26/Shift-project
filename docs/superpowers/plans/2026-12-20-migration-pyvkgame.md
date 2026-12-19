@@ -41,6 +41,7 @@ Chaque tâche respecte les conventions existantes du projet, et chaque relecture
 - Les `logger.debug(f"...")` dans des boucles par entité et par frame (ex. `entity_collision_system`, `entity_action_system`) sont gardés derrière un test de niveau (`if config.LOG_DEBUG:`) ou retirés : le formatage d'une f-string coûte même si le log est filtré.
 - Code mort, imports inutilisés, branches pygame/OpenGL de repli : supprimés.
 - `geometry.Rect` / `Vector2` utilisent `__slots__`.
+- **Nombre de lignes au plus juste (demande de Franck)** : le code écrit ou réécrit doit être aussi court que possible sans sacrifier la lisibilité ni les conventions ci-dessus (en-têtes et docstrings publiques restent). Concrètement : pas de duplication (ex. les getters/setters de volume ou d'options répétitifs factorisés quand c'est possible, les 4 canaux audio gérés par une table plutôt que 4 blocs), pas de wrappers qui ne font que relayer, pas de commentaires qui répètent le code, pas d'abstraction prévue « pour plus tard ». Chaque relecture de tâche signale tout bloc qui pourrait être nettement plus court ; la Task 11 compare le nombre de lignes de `game_libs/` avant/après (`git diff --stat main`) et le note dans le commit.
 - Mesure : la Task 6 a un budget (< 4 ms pour la tilemap) ; la Task 11 ajoute une mesure de la frame complète sur Tuto-1 (voir Task 11, Step 4) consignée dans le message de commit.
 
 ## Review Focus
