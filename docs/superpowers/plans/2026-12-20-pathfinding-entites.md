@@ -80,7 +80,7 @@ les trois fichiers de test. Dans les tests de navigation, utilisez `DT = 1 / 20`
 
 ---
 
-### Tâche 1 : pas physique pur
+### Task 1: pas physique pur
 
 **Files :** Create `game_libs/ecs_core/physics.py`, `tests/test_physics.py`,
 `tests/helpers_ecs.py` ; Modify `game_libs/ecs_core/systems.py`, `tests/test_ai.py`.
@@ -149,7 +149,7 @@ def test_step_matches_engine_tick_by_tick():
 - [ ] **Step 5 :** `pytest -q` → toute la suite passe.
 - [ ] **Step 6 : commit** « Physique : étapes extraites dans ecs_core/physics (step rejouable) ».
 
-### Tâche 2 : les IA pilotent par entrées
+### Task 2: les IA pilotent par entrées
 
 **Files :** Create `game_libs/ecs_core/ai_input.py` ; Modify `components.py` (`Controlled`), `scenes/game_test.py`, `ai/components.py`
 (`AIPageLogic`), `tests/test_ai.py`.
@@ -174,7 +174,7 @@ def test_step_matches_engine_tick_by_tick():
 - [ ] **Step 4 :** `pytest -q` → PASS.
 - [ ] **Step 5 : commit** « IA : contrôle par entrées (Controlled source ai) ».
 
-### Tâche 3 : segments et localisation
+### Task 3: segments et localisation
 
 **Files :** Create `navigation/__init__.py`, `navigation/graph.py`, `tests/test_navigation.py`.
 
@@ -222,7 +222,7 @@ def make_points(segments: list[Segment], tile_size: int) -> list[tuple[int, floa
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter. **Step 4 :** PASS.
 - [ ] **Step 5 : commit** « Navigation : segments et localisation ».
 
-### Tâche 4 : arêtes par simulation
+### Task 4: arêtes par simulation
 
 **Files :** Create `navigation/build.py` ; tests dans `tests/test_navigation.py`.
 
@@ -260,7 +260,7 @@ Variantes simulées depuis chaque point de départ :
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter. **Step 4 :** PASS.
 - [ ] **Step 5 : commit** « Navigation : arêtes de chute et de saut simulées ».
 
-### Tâche 5 : cache et budget de construction
+### Task 5: cache et budget de construction
 
 **Files :** Create `navigation/cache.py` ; Modify `navigation/build.py` si le budget n'est pas
 tenu ; tests dans `tests/test_navigation.py`.
@@ -297,7 +297,7 @@ tenu ; tests dans `tests/test_navigation.py`.
   Le test `test_edges_replay_exactly` garantit que le résultat ne change pas.
 - [ ] **Step 4 :** PASS. **Step 5 : commit** « Navigation : cache disque des graphes ».
 
-### Tâche 6 : A\*
+### Task 6: A\*
 
 **Files :** Create `navigation/search.py` ; tests.
 
@@ -315,7 +315,7 @@ tenu ; tests dans `tests/test_navigation.py`.
 - [ ] **Step 2-4 :** FAIL → implémenter (`heapq`) → PASS. **Step 5 : commit**
   « Navigation : recherche A\* ».
 
-### Tâche 7 : prédiction
+### Task 7: prédiction
 
 **Files :** Create `navigation/predict.py` ; tests.
 
@@ -332,7 +332,7 @@ tenu ; tests dans `tests/test_navigation.py`.
   - `test_stop_x_is_ahead_when_running`.
 - [ ] **Step 2-4 :** FAIL → implémenter → PASS. **Step 5 : commit** « Navigation : prédiction ».
 
-### Tâche 8 : suivi de chemin et service
+### Task 8: suivi de chemin et service
 
 **Files :** Create `navigation/follower.py`, `navigation/service.py` ; tests.
 
@@ -390,7 +390,7 @@ class PathFollower:
 - [ ] **Step 2-4 :** FAIL → implémenter → PASS. **Step 5 : commit**
   « Navigation : suivi de chemin et service ».
 
-### Tâche 9 : commande `move_to` et branchement dans le jeu
+### Task 9: commande `move_to` et branchement dans le jeu
 
 **Files :** Modify `ai/runtime.py`, `level/level.py`, `assets_registry.py`, `systems.py`
 (`ai_system`), `assets/blueprints/TestAI.json`, `tests/test_ai.py`.
@@ -424,7 +424,7 @@ class PathFollower:
   comportement visible anormal.
 - [ ] **Step 6 : commit** « IA : move_to par pathfinding (player, point, $dest) ».
 
-### Tâche 10 : affichage de debug
+### Task 10: affichage de debug
 
 **Files :** Create `rendering/nav_debug.py` ; Modify `rendering/level_renderer.py`, `config.py`.
 
