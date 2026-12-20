@@ -263,3 +263,48 @@ def test_path_on_built_graph_reaches_platform() -> None:
     path = find_path(graph, start, goal.id, 15 * TILE)
     assert path and graph.points[path[-1].dst][0] == goal.id
     assert all(a.dst == b.src for a, b in zip(path, path[1:]))
+
+
+# ----- Prediction ----- #
+def _standing(template, x_tile: float, row: int = 8):
+    from game_libs.navigation.build import place
+    return place(template, Vector2(x_tile * TILE, row * TILE - 24))
+
+
+def test_predict_landing_of_jumping_body() -> None:
+    from game_libs.managers.event import KeyState
+    from game_libs.navigation.predict import predict_landing
+    tilemap = _tilemap(_rows())
+    body = _standing(_template(), 4)
+    held = frozenset({"RIGHT", "JUMP"})
+    prev = frozenset()
+    for _ in range(3):                      # the jump is under way
+        physics.step(body, physics.key_states(prev, held), tilemap, DT)
+        prev = held
+    assert not body.state.has_flag("ON_GROUND")
+    predicted = predict_landing(body, tilemap, DT)
+    real = body.copy()
+    while not real.state.has_flag("ON_GROUND"):
+        physics.step(real, {"RIGHT": KeyState.HELD, "JUMP": KeyState.HELD}, tilemap, DT)
+    assert predicted == pytest.approx((real.hitbox.pos.x, real.hitbox.pos.y))
+    assert body.state.has_flag("ON_GROUND") is False      # input body untouched
+
+
+def test_predict_landing_gives_up_when_falling_forever() -> None:
+    from game_libs.navigation.predict import predict_landing
+    tilemap = _tilemap([EMPTY_ROW] * 10)
+    body = _standing(_template(), 4)
+    body.state.flags = 0
+    assert predict_landing(body, tilemap, DT) is None
+
+
+def test_stop_x_is_ahead_when_running() -> None:
+    from game_libs.navigation.predict import stop_x
+    tilemap = _tilemap(_rows())
+    body = _standing(_template(), 4)
+    held = frozenset({"RIGHT"})
+    for i in range(6):
+        physics.step(body, physics.key_states(frozenset() if i == 0 else held, held), tilemap, DT)
+    assert body.vel.x > 50
+    assert stop_x(body, tilemap, DT) > body.hitbox.pos.x + 5
+    assert stop_x(_standing(_template(), 4), tilemap, DT) == pytest.approx(4 * TILE)
