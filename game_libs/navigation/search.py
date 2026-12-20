@@ -14,15 +14,22 @@ from itertools import count
 from .graph import Edge, NavGraph
 
 
-def find_path(graph: NavGraph, start: int, goal_seg: int, goal_x: float) -> list[Edge] | None:
+def find_path(graph: NavGraph, start: int, goal_seg: int | None, goal_x: float,
+              goal_point: int | None = None) -> list[Edge] | None:
     """
-    Fastest edges from point start to segment goal_seg (ending near goal_x).
-    [] when start already is on goal_seg, None when goal_seg cannot be reached.
+    Fastest edges from point start to segment goal_seg (ending near goal_x), or to the point
+    goal_point when given (a wall node). [] when start already is there, None when unreachable.
     """
-    if graph.points[start][0] == goal_seg:
-        return []
+    if goal_point is not None:
+        goal_seg = None
+        if start == goal_point:
+            return []
+        goal_x, goal_y = graph.point_pos(goal_point)
+    else:
+        if graph.points[start][0] == goal_seg:
+            return []
+        goal_y = graph.segments[goal_seg].y
     speed = max(graph.max_speed, 1e-6)
-    goal_y = graph.segments[goal_seg].y
 
     def heuristic(pid: int) -> float:
         pos = graph.point_pos(pid)
@@ -35,7 +42,7 @@ def find_path(graph: NavGraph, start: int, goal_seg: int, goal_x: float) -> list
     while frontier:
         _, _, pid = heappop(frontier)
         seg, x = graph.points[pid]
-        if seg == goal_seg:
+        if pid == goal_point or (goal_seg is not None and seg == goal_seg):
             # goal entries are queued with their finishing walk included, so the first popped is best
             path = []
             while pid != start:
@@ -49,6 +56,7 @@ def find_path(graph: NavGraph, start: int, goal_seg: int, goal_x: float) -> list
                 best[edge.dst] = cost
                 came[edge.dst] = edge
                 dseg, dx = graph.points[edge.dst]
-                finish = abs(dx - goal_x) / speed if dseg == goal_seg else heuristic(edge.dst)
+                finish = abs(dx - goal_x) / speed if goal_seg is not None and dseg == goal_seg \
+                    else heuristic(edge.dst)
                 heappush(frontier, (cost + finish, next(tie), edge.dst))
     return None

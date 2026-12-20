@@ -642,3 +642,39 @@ def test_follower_climbs_a_chimney_by_wall_jumps(tmp_path, mute_audio) -> None:
     graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
     target = Target("point", Vector2(12 * TILE + 24, 3 * TILE - 24))
     assert _run(engine, level, [(PathFollower(graph, level.nav), eid, target)], seconds=20) == ["arrived"]
+
+
+def test_follower_reaches_a_player_hanging_on_a_wall(tmp_path, mute_audio) -> None:
+    """The player hangs high in the chimney: the chaser must climb to it, not wait below."""
+    from tests.helpers_ecs import _level
+    from game_libs.navigation.follower import PathFollower, Target
+    from game_libs.navigation.service import NavService
+    engine = Engine()
+    level = _level(engine, _chimney(), player_pos=(6 * TILE + 24, 7 * TILE))
+    player = level.player.eid
+    engine.add_component(player, C.WALLSTICKING, {"duration": 1000.0})
+    engine.get_component(player, C.XDIRECTION).value = -1.0
+    engine.get_component(player, C.STATE).add_flag("WALL_STICKING")
+    engine.get_component(player, C.WALLSTICKING).time_left = 1000.0
+    eid = _body(engine, 7 * TILE + 24, 14 * TILE - 24, controlled=True)
+    engine.get_component(eid, C.MASS).value = 60.0
+    engine.add_component(eid, C.WALLSTICKING, {})
+    engine.get_component(eid, C.CONTROLLED).source = "ai"
+    engine.get_component(eid, C.STATE).add_flag("ON_GROUND")
+    level.nav = NavService(level.tilemap, DT, str(tmp_path))
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    target = Target("player", Vector2(0, 0), player)
+    assert _run(engine, level, [(PathFollower(graph, level.nav), eid, target)], seconds=15) == ["arrived"]
+    assert engine.get_component(player, C.STATE).has_flag("WALL_STICKING")     # it did stay up there
+
+
+def test_predict_rest_of_a_body_jumping_onto_a_wall() -> None:
+    from game_libs.navigation.build import place
+    from game_libs.navigation.predict import predict_rest
+    from game_libs.managers.event import KeyState
+    tilemap = _tilemap(_chimney())
+    body = place(_wall_template(), Vector2(7 * TILE + 24, 14 * TILE - 24))
+    physics.step(body, {"RIGHT": KeyState.PRESSED, "JUMP": KeyState.PRESSED}, tilemap, DT)
+    body.keys = {"RIGHT": KeyState.HELD, "JUMP": KeyState.HELD}
+    pos, facing = predict_rest(body, tilemap, DT)
+    assert facing == 1.0 and pos.x == pytest.approx(8 * TILE + 24, abs=2)

@@ -17,7 +17,7 @@ from ..ecs_core.physics import Body
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
 from .build import START_DISTANCE, START_SPEED
-from .predict import predict_landing, stop_x
+from .predict import predict_rest, stop_x
 from .search import find_path
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ class PathFollower:
         self.status = "running"
         self.path: list[Edge] = []
         self._planned = False
-        self._goal_seg: int | None = None
+        self._goal_key: int | None = None      # goal segment, or -1 - wall point
         self._since_plan = 0.0
         self._force_replan = False
         self._edge: Edge | None = None      # edge being played
@@ -93,10 +93,14 @@ class PathFollower:
             set_ai_keys(engine, eid, NO_KEYS)
             return self.status
 
-        goal = self._goal(engine, level, target)
-        goal_seg = self.graph.project(goal)
-        if goal_seg is None:
-            return self._finish(engine, eid, "failed")
+        goal, goal_wall = self._goal(engine, level, target)
+        if goal_wall is not None:
+            goal_seg, goal_key = None, -1 - goal_wall
+        else:
+            goal_seg = self.graph.project(goal)
+            if goal_seg is None:
+                return self._finish(engine, eid, "failed")
+            goal_key = goal_seg
         if wall is not None:
             here, start = None, wall
             if not (self.path and self.path[0].src == wall):
@@ -107,11 +111,11 @@ class PathFollower:
                 here = self.graph.project(body.hitbox.pos)
             start = self.graph.nearest_point(here, body.hitbox.pos.x)
 
-        if self._needs_replan(goal_seg) and self.service.try_search(self):
-            path = find_path(self.graph, start, goal_seg, goal.x)
+        if self._needs_replan(goal_key) and self.service.try_search(self):
+            path = find_path(self.graph, start, goal_seg, goal.x, goal_wall)
             if path is None:
                 return self._finish(engine, eid, "failed")
-            self.path, self._planned, self._goal_seg = path, True, goal_seg
+            self.path, self._planned, self._goal_key = path, True, goal_key
             self._since_plan, self._force_replan = 0.0, False
         if not self._planned:
             set_ai_keys(engine, eid, NO_KEYS)
@@ -139,18 +143,25 @@ class PathFollower:
             return self.graph.project(body.hitbox.pos) == goal
         return here == goal
 
-    def _goal(self, engine: Engine, level, target: Target) -> Vector2:
-        """Where to go: the target, or where an airborne target entity will land."""
-        if target.eid is not None:
-            other = Body.view(engine, target.eid)
-            if not other.state.has_flag("ON_GROUND"):
-                landing = predict_landing(other, level.tilemap, self.service.dt)
-                if landing is not None:
-                    return landing
-        return target.pos
+    def _goal(self, engine: Engine, level, target: Target) -> tuple[Vector2, int | None]:
+        """
+        Where to go: the target, or where an airborne target entity will land or stick; with
+        the wall node to reach when the target hangs (or will hang) on a wall.
+        """
+        if target.eid is None:
+            return target.pos, None
+        other = Body.view(engine, target.eid)
+        if other.state.has_any_flags("WALL_STICKING", "WALL_SLIDING"):
+            return target.pos, self.graph.wall_near(other.hitbox.pos, other.xdir.value)
+        if not other.state.has_flag("ON_GROUND"):
+            rest = predict_rest(other, level.tilemap, self.service.dt)
+            if rest is not None:
+                pos, facing = rest
+                return pos, None if facing is None else self.graph.wall_near(pos, facing)
+        return target.pos, None
 
-    def _needs_replan(self, goal_seg: int) -> bool:
-        return (not self._planned or self._force_replan or goal_seg != self._goal_seg
+    def _needs_replan(self, goal_key: int) -> bool:
+        return (not self._planned or self._force_replan or goal_key != self._goal_key
                 or self._since_plan >= REPLAN_PERIOD)
 
     def _play_edge(self, body: Body, on_ground: bool) -> frozenset[str] | None:

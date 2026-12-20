@@ -34,6 +34,27 @@ def predict_landing(body: Body, tilemap: TilemapData, dt: float, max_time: float
     return None
 
 
+def predict_rest(body: Body, tilemap: TilemapData, dt: float,
+                 max_time: float = 1.5) -> tuple[Vector2, float | None] | None:
+    """
+    Where body comes to rest if it keeps holding its current keys: (position, None) once it
+    lands, (position, facing) once it sticks to a wall; None past max_time.
+    """
+    sim = body.copy()
+    keys = {key: KeyState.HELD for key, state in sim.keys.items() if state}
+    off_wall = not sim.state.has_any_flags("WALL_STICKING", "WALL_SLIDING")
+    for _ in range(ceil(max_time / dt)):
+        physics.step(sim, keys, tilemap, dt)
+        state = sim.state
+        if state.has_flag("ON_GROUND"):
+            return Vector2(sim.hitbox.pos), None
+        if not state.has_any_flags("WALL_STICKING", "WALL_SLIDING"):
+            off_wall = True
+        elif off_wall and state.has_flag("WALL_STICKING"):
+            return Vector2(sim.hitbox.pos), sim.xdir.value
+    return None
+
+
 def stop_x(body: Body, tilemap: TilemapData, dt: float) -> float:
     """x where body comes to rest if every key is released now."""
     sim = body.copy()

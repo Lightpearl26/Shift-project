@@ -107,6 +107,17 @@ class NavGraph:
                 return pid
         return None
 
+    def wall_near(self, pos: Vector2, facing: float) -> int | None:
+        """Wall node closest to a body stuck (or sliding) at pos, on the same wall face, within
+        a grid step: where to go to reach someone hanging there."""
+        best, best_dy = None, WALL_STEP
+        for pid in range(len(self.points) - len(self.walls), len(self.points)):
+            wall = self.walls[-1 - self.points[pid][0]]
+            dy = abs(wall.y - pos.y)
+            if wall.facing == facing and abs(wall.x - pos.x) <= 2.0 and dy <= best_dy:
+                best, best_dy = pid, dy
+        return best
+
     def same_face(self, pid: int, pos: Vector2, facing: float) -> bool:
         """A body stuck at pos (facing the wall) hangs on the wall face of node pid."""
         wall = self.wall_of(pid)
