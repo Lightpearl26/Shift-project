@@ -81,25 +81,28 @@ def _variants(direction: str | None, holds: list[int], runup: int) -> list[Input
 
 
 def simulate(template: Body, start: Vector2, prefix: Inputs, tail: frozenset[str],
-             tilemap: TilemapData, dt: float) -> tuple[Body, Inputs, float] | None:
+             tilemap: TilemapData, dt: float) -> tuple[Body, Inputs, float, tuple] | None:
     """
     Play prefix then hold tail until the body lands after being airborne.
-    Returns the landed body, the inputs played and the highest speed seen, or None.
+    Returns the landed body, the inputs played, the highest speed seen and the trace
+    (offset from start after each tick), or None.
     """
     body = place(template, start)
     played: list[frozenset[str]] = []
+    trace: list[tuple[float, float]] = []
     prev, airborne, top = frozenset(), False, 0.0
     for i in range(ceil(MAX_EDGE_TIME / dt)):
         cur = prefix[i] if i < len(prefix) else tail
         physics.step(body, physics.key_states(prev, cur), tilemap, dt)
         prev = cur
         played.append(cur)
+        trace.append((body.hitbox.pos.x - start.x, body.hitbox.pos.y - start.y))
         top = max(top, body.vel.value.length())
         on_ground = body.state.has_flag("ON_GROUND")
         if not on_ground:
             airborne = True
         elif airborne:
-            return body, tuple(played), top
+            return body, tuple(played), top, tuple(trace)
     return None
 
 
@@ -120,13 +123,13 @@ def build_navgraph(tilemap: TilemapData, template: Body, dt: float) -> NavGraph:
         nonlocal max_speed
         if result is None:
             return
-        body, inputs, top = result
+        body, inputs, top, trace = result
         max_speed = max(max_speed, top)
         seg = graph.segment_at(body.hitbox.pos)
         if seg is None or seg == graph.points[src][0]:
             return
         dst = graph.nearest_point(seg, body.hitbox.pos.x)
-        edge = Edge(src, dst, kind, len(inputs) * dt, inputs)
+        edge = Edge(src, dst, kind, len(inputs) * dt, inputs, trace)
         if (src, dst) not in best or edge.cost < best[(src, dst)].cost:
             best[(src, dst)] = edge
 

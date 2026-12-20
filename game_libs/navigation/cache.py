@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 DEFAULT_FOLDER = join("cache", "navgraphs")
 # bump when the graph format or the build algorithm changes
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 
 def profile_key(template: Body, dt: float) -> str:

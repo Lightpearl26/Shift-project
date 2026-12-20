@@ -308,3 +308,127 @@ def test_stop_x_is_ahead_when_running() -> None:
     assert body.vel.x > 50
     assert stop_x(body, tilemap, DT) > body.hitbox.pos.x + 5
     assert stop_x(_standing(_template(), 4), tilemap, DT) == pytest.approx(4 * TILE)
+
+
+# ----- Path following ----- #
+@pytest.fixture
+def mute_audio(monkeypatch):
+    from game_libs.managers.audio import AudioManager
+    monkeypatch.setattr(AudioManager, "play_se", classmethod(lambda cls, *a, **kw: None))
+
+
+def _chase_setup(tmp_path, rows, entity_tile=2, player_tile=17):
+    from tests.helpers_ecs import _level
+    from game_libs.navigation.service import NavService
+    engine = Engine()
+    level = _level(engine, rows, player_pos=(player_tile * TILE, 8 * TILE - 24))
+    eid = _body(engine, entity_tile * TILE + 24, 8 * TILE - 24, controlled=True)
+    engine.get_component(eid, C.MASS).value = 60.0
+    engine.get_component(eid, C.CONTROLLED).source = "ai"
+    engine.get_component(eid, C.STATE).add_flag("ON_GROUND")
+    level.nav = NavService(level.tilemap, DT, str(tmp_path))
+    return engine, level, eid
+
+
+def _run(engine, level, followers, seconds=10.0, each_tick=None) -> list[str]:
+    """Tick followers then physics until every follower is done; returns their statuses."""
+    statuses = ["running"] * len(followers)
+    for tick in range(int(seconds / DT)):
+        if each_tick:
+            each_tick(tick)
+        level.nav.new_tick()
+        for i, (follower, eid, target) in enumerate(followers):
+            if statuses[i] == "running":
+                statuses[i] = follower.update(engine, eid, level, target, DT)
+        if all(s != "running" for s in statuses):
+            break
+        engine.update(level, DT)
+    return statuses
+
+
+def test_follower_reaches_point_on_platform(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _rows(r6=(8, 12)))
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    plat = _seg(graph, 6)
+    target = Target("point", Vector2(10 * TILE + 24, plat.y))
+    follower = PathFollower(graph, level.nav)
+    assert _run(engine, level, [(follower, eid, target)]) == ["arrived"]
+    pos = engine.get_component(eid, C.HITBOX).pos
+    assert graph.segment_at(pos) == plat.id and abs(pos.x - target.pos.x) <= 8
+
+
+def test_follower_chases_player_changing_platform(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _rows(r6=(8, 12)), player_tile=15)
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    plat = _seg(graph, 6)
+    player = level.player.eid
+
+    def move_player(tick):
+        if tick == 10:
+            engine.get_component(player, C.HITBOX).pos = Vector2(10 * TILE + 24, plat.y)
+            engine.get_component(player, C.NEXTPOSITION).value = Vector2(10 * TILE + 24, plat.y)
+
+    target = Target("player", Vector2(0, 0), player)
+    follower = PathFollower(graph, level.nav)
+    assert _run(engine, level, [(follower, eid, target)], each_tick=move_player) == ["arrived"]
+    assert level.nav.searches >= 2
+
+
+def test_follower_recovers_when_knocked_off(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _rows(r6=(8, 12)))
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    plat = _seg(graph, 6)
+
+    def knock(tick):
+        if tick == 8:
+            for comp in (C.HITBOX, C.NEXTPOSITION):
+                c = engine.get_component(eid, comp)
+                setattr(c, "pos" if comp == C.HITBOX else "value", Vector2(17 * TILE + 24, 8 * TILE - 24))
+            engine.get_component(eid, C.VELOCITY).value = Vector2(0, 0)
+
+    target = Target("point", Vector2(10 * TILE + 24, plat.y))
+    follower = PathFollower(graph, level.nav)
+    assert _run(engine, level, [(follower, eid, target)], seconds=15, each_tick=knock) == ["arrived"]
+
+
+def test_follower_fails_on_unreachable_target(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _rows(r1=(8, 12)))
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    target = Target("point", Vector2(10 * TILE, _seg(graph, 1).y))
+    follower = PathFollower(graph, level.nav)
+    assert _run(engine, level, [(follower, eid, target)], seconds=2) == ["failed"]
+
+
+def test_one_search_per_tick(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _rows(r6=(8, 12)))
+    other = _body(engine, 4 * TILE + 24, 8 * TILE - 24, controlled=True)
+    engine.get_component(other, C.MASS).value = 60.0
+    engine.get_component(other, C.STATE).add_flag("ON_GROUND")
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    target = Target("point", Vector2(10 * TILE + 24, _seg(graph, 6).y))
+    a, b = PathFollower(graph, level.nav), PathFollower(graph, level.nav)
+    level.nav.new_tick()
+    a.update(engine, eid, level, target, DT)
+    b.update(engine, other, level, target, DT)
+    assert level.nav.searches == 1
+    level.nav.new_tick()
+    a.update(engine, eid, level, target, DT)
+    b.update(engine, other, level, target, DT)
+    assert level.nav.searches == 2
+
+
+def test_follower_fails_when_falling_out_of_the_map(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _rows(r6=(8, 12)))
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    target = Target("point", Vector2(10 * TILE + 24, _seg(graph, 6).y))
+    follower = PathFollower(graph, level.nav)
+    for comp, attr in ((C.HITBOX, "pos"), (C.NEXTPOSITION, "value")):
+        setattr(engine.get_component(eid, comp), attr, Vector2(25 * TILE, 4 * TILE))
+    engine.get_component(eid, C.STATE).flags = 0
+    assert _run(engine, level, [(follower, eid, target)], seconds=5) == ["failed"]

@@ -40,6 +40,7 @@ class Edge:
     kind: str                               # "walk" | "fall" | "jump"
     cost: float                             # seconds
     inputs: tuple[frozenset[str], ...] = () # held keys per tick, empty for "walk"
+    trace: tuple[tuple[float, float], ...] = ()  # simulated offset from the start after each tick
 
 
 @dataclass

@@ -1,0 +1,226 @@
+# -*- coding: utf-8 -*-
+
+"""navigation.follower
+___________________________________________________________________________________________________
+Drives an AI entity along a navigation path by holding keys, exactly like a player would, and
+replans whenever the target moves to another segment or the entity strays from the plan.
+___________________________________________________________________________________________________
+(c) Lafiteau Franck 2026
+"""
+
+from __future__ import annotations
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Optional
+
+from ..ecs_core.ai_input import set_ai_keys
+from ..ecs_core.physics import Body
+from ..geometry import Vector2
+from ..header import ComponentTypes as C
+from .predict import predict_landing, stop_x
+from .search import find_path
+
+if TYPE_CHECKING:
+    from ..ecs_core.engine import Engine
+    from .graph import Edge, NavGraph
+    from .service import NavService
+
+REPLAN_PERIOD = 0.5     # s, replan at least this often
+STUCK_TIME = 0.5        # s, holding a direction without moving this long means blocked
+STUCK_MOVE = 2.0        # px, movement under which the entity counts as not moving
+MAX_STUCK = 3           # successive blocks before giving up
+START_DISTANCE = 4.0    # px, how close to an edge's start point before playing it
+START_SPEED = 20.0      # px/s, how still the entity must be before playing an edge
+NO_KEYS: frozenset[str] = frozenset()
+
+
+@dataclass
+class Target:
+    """What a follower moves to: the player (or any entity) or a fixed point."""
+    kind: str                       # "player" | "point"
+    pos: Vector2
+    eid: Optional[int] = None
+
+
+class PathFollower:
+    """Follows (and keeps replanning) a path for one entity."""
+
+    def __init__(self, graph: NavGraph, service: NavService, tolerance: float = 8.0) -> None:
+        self.graph = graph
+        self.service = service
+        self.tolerance = tolerance
+        self.status = "running"
+        self.path: list[Edge] = []
+        self._planned = False
+        self._goal_seg: int | None = None
+        self._since_plan = 0.0
+        self._force_replan = False
+        self._edge: Edge | None = None      # edge being played
+        self._edge_tick = 0
+        self._edge_start = Vector2(0, 0)
+        self._airborne = False
+        self._stuck_time = 0.0
+        self._stuck_x: float | None = None
+        self._stuck_count = 0
+
+    # ----- public ----- #
+    def update(self, engine: Engine, eid: int, level, target: Target, dt: float) -> str:
+        """Decide this tick's keys for entity eid; returns "running", "arrived" or "failed"."""
+        if self.status != "running":
+            return self.status
+        self._since_plan += dt
+        body = Body.view(engine, eid)
+        if target.eid is not None:
+            target.pos = Vector2(engine.get_component(target.eid, C.HITBOX).pos)
+
+        if self._arrived(engine, body, target):
+            return self._finish(engine, eid, "arrived")
+        if body.hitbox.pos.y > (level.tilemap.height + 2) * level.tilemap.tileset.tile_size:
+            return self._finish(engine, eid, "failed")      # fell out of the map
+
+        on_ground = body.state.has_flag("ON_GROUND")
+        if self._edge is not None:
+            held = self._play_edge(body, on_ground)
+            if held is not None:
+                set_ai_keys(engine, eid, held)
+                return self.status
+        if not on_ground:
+            set_ai_keys(engine, eid, NO_KEYS)
+            return self.status
+
+        goal = self._goal(engine, level, target)
+        goal_seg = self.graph.project(goal)
+        if goal_seg is None:
+            return self._finish(engine, eid, "failed")
+        here = self.graph.segment_at(body.hitbox.pos)
+        if here is None:
+            here = self.graph.project(body.hitbox.pos)
+
+        if self._needs_replan(goal_seg) and self.service.try_search():
+            path = find_path(self.graph, self.graph.nearest_point(here, body.hitbox.pos.x), goal_seg, goal.x)
+            if path is None:
+                return self._finish(engine, eid, "failed")
+            self.path, self._planned, self._goal_seg = path, True, goal_seg
+            self._since_plan, self._force_replan = 0.0, False
+        if not self._planned:
+            set_ai_keys(engine, eid, NO_KEYS)
+            return self.status
+
+        held = self._walk_or_start(engine, eid, body, level, here, goal_seg, goal.x, dt)
+        if self.status == "running":
+            set_ai_keys(engine, eid, held)
+        return self.status
+
+    # ----- steps ----- #
+    def _arrived(self, engine: Engine, body: Body, target: Target) -> bool:
+        if target.eid is not None:
+            other = engine.get_component(target.eid, C.HITBOX).rect.inflate(2, 2)
+            return body.hitbox.rect.colliderect(other)
+        here = self.graph.segment_at(body.hitbox.pos)
+        return (here is not None and here == self.graph.project(target.pos)
+                and abs(body.hitbox.pos.x - target.pos.x) <= self.tolerance
+                and body.state.has_flag("ON_GROUND"))
+
+    def _goal(self, engine: Engine, level, target: Target) -> Vector2:
+        """Where to go: the target, or where an airborne target entity will land."""
+        if target.eid is not None:
+            other = Body.view(engine, target.eid)
+            if not other.state.has_flag("ON_GROUND"):
+                landing = predict_landing(other, level.tilemap, self.service.dt)
+                if landing is not None:
+                    return landing
+        return target.pos
+
+    def _needs_replan(self, goal_seg: int) -> bool:
+        return (not self._planned or self._force_replan or goal_seg != self._goal_seg
+                or self._since_plan >= REPLAN_PERIOD)
+
+    def _play_edge(self, body: Body, on_ground: bool) -> frozenset[str] | None:
+        """Keys of the edge being played, or None once it has landed (edge then closed)."""
+        edge = self._edge
+        if self._edge_tick > 0 and self._edge_tick <= len(edge.trace):
+            dx, dy = edge.trace[self._edge_tick - 1]
+            expected = self._edge_start + Vector2(dx, dy)
+            if (body.hitbox.pos - expected).length() > self.graph.tile_size / 2:
+                self._edge = None                   # knocked off the planned trajectory
+                self._force_replan = True
+                return NO_KEYS if not on_ground else None
+        if not on_ground:
+            self._airborne = True
+        landed = on_ground and self._airborne
+        if not landed and self._edge_tick < len(edge.inputs):
+            held = edge.inputs[self._edge_tick]
+            self._edge_tick += 1
+            return held
+        if not on_ground:
+            return NO_KEYS                      # inputs played, still falling
+        # landed: check the plan held
+        if self.graph.segment_at(body.hitbox.pos) == self.graph.points[edge.dst][0]:
+            if self.path and self.path[0] is edge:
+                self.path.pop(0)
+            self._stuck_count = 0
+        else:
+            self._force_replan = True
+        self._edge = None
+        return None
+
+    def _walk_or_start(self, engine: Engine, eid: int, body: Body, level, here: int,
+                       goal_seg: int, goal_x: float, dt: float) -> frozenset[str]:
+        """Walk toward the next jump/fall start (or the goal) and start the edge when ready."""
+        nxt = next((e for e in self.path if e.kind != "walk"), None)
+        if here == goal_seg or nxt is None:
+            aim, tolerance = goal_x, min(self.tolerance, START_DISTANCE)
+        else:
+            aim, tolerance = self.graph.point_pos(nxt.src).x, START_DISTANCE
+        x = body.hitbox.pos.x
+        prev = engine.get_component(eid, C.CONTROLLED)
+        prev_held = prev.prev_held if prev is not None else NO_KEYS
+
+        if nxt is not None and here != goal_seg and abs(aim - x) <= START_DISTANCE \
+                and abs(body.vel.x) < START_SPEED:
+            if prev_held:
+                return NO_KEYS                  # edges were simulated from released keys
+            while self.path and self.path[0] is not nxt:
+                self.path.pop(0)
+            self._edge, self._edge_tick, self._airborne = nxt, 0, False
+            self._edge_start = Vector2(body.hitbox.pos)
+            self._reset_stuck()
+            return self._play_edge(body, True) or NO_KEYS
+
+        held = self._steer(body, level, aim, tolerance)
+        self._watch_stuck(x, held, dt, engine, eid)
+        return held
+
+    def _steer(self, body: Body, level, aim: float, tolerance: float) -> frozenset[str]:
+        """Hold toward aim, releasing early enough to stop on it."""
+        x = body.hitbox.pos.x
+        if abs(aim - x) <= tolerance:
+            return NO_KEYS
+        key = "RIGHT" if aim > x else "LEFT"
+        rest = stop_x(body, level.tilemap, self.service.dt)
+        if (key == "RIGHT" and rest >= aim) or (key == "LEFT" and rest <= aim):
+            return NO_KEYS
+        return frozenset({key})
+
+    def _watch_stuck(self, x: float, held: frozenset[str], dt: float, engine: Engine, eid: int) -> None:
+        if not held:
+            self._reset_stuck()
+            return
+        if self._stuck_x is None or abs(x - self._stuck_x) > STUCK_MOVE:
+            self._stuck_x, self._stuck_time = x, 0.0
+            return
+        self._stuck_time += dt
+        if self._stuck_time >= STUCK_TIME:
+            self._stuck_count += 1
+            self._force_replan = True
+            self._reset_stuck()
+            if self._stuck_count >= MAX_STUCK:
+                self._finish(engine, eid, "failed")
+
+    def _reset_stuck(self) -> None:
+        self._stuck_x, self._stuck_time = None, 0.0
+
+    def _finish(self, engine: Engine, eid: int, status: str) -> str:
+        set_ai_keys(engine, eid, NO_KEYS)
+        self.status = status
+        self._edge = None
+        return status
