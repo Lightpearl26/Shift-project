@@ -157,7 +157,7 @@ class Hitbox(Component):
     @property
     def rect(self: Hitbox) -> Rect:
         """
-        Get the pygame Rect of the hitbox
+        Get the Rect of the hitbox
         """
         topleft = self.pos - Vector2(self.size[0]/2, self.size[1]/2)
         return Rect(topleft, self.size)

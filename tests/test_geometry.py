@@ -4,7 +4,8 @@
 tests.test_geometry
 ___________________________________________________________________________________________________
 Description:
-    Mirror tests: game_libs.geometry must behave like pygame's Rect and Vector2 for every member
+    Values checked against pygame's Rect and Vector2 before pygame was removed, frozen here:
+    game_libs.geometry must keep pygame's rules for every member
     the game uses.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
@@ -13,61 +14,56 @@ ________________________________________________________________________________
 # import external modules
 import pytest
 
-pg = pytest.importorskip("pygame")
-
 # import game_libs
 from game_libs.geometry import Rect, Vector2
 
 
-def same_rect(mine, ref) -> None:
-    assert tuple(mine) == tuple(ref)
-
-
-@pytest.mark.parametrize("args", [(1, 2, 3, 4), (1.7, 2.2, 3.9, 4.1), ((5, 6), (7, 8)),
-                                  ((-1.5, 2.5), (10, 3))])
-def test_rect_construction_truncates_like_pygame(args) -> None:
-    same_rect(Rect(*args), pg.Rect(*args))
+@pytest.mark.parametrize("args,expected", [
+    ((1, 2, 3, 4), (1, 2, 3, 4)), ((1.7, 2.2, 3.9, 4.1), (1, 2, 3, 4)),
+    (((5, 6), (7, 8)), (5, 6, 7, 8)), (((-1.5, 2.5), (10, 3)), (-1, 2, 10, 3))])
+def test_rect_construction_truncates_like_pygame(args, expected) -> None:
+    assert tuple(Rect(*args)) == expected
 
 
 def test_rect_from_vectors() -> None:
-    same_rect(Rect(Vector2(2, 3) * 48, Vector2(2, 1) * 48), pg.Rect(pg.Vector2(2, 3) * 48,
-                                                                    pg.Vector2(2, 1) * 48))
+    assert tuple(Rect(Vector2(2, 3) * 48, Vector2(2, 1) * 48)) == (96, 144, 96, 48)
 
 
-@pytest.mark.parametrize("name", ["x", "y", "w", "h", "width", "height", "left", "right", "top",
-                                  "bottom", "centerx", "centery", "center", "topleft", "size"])
-def test_rect_reads(name) -> None:
-    assert getattr(Rect(10, 20, 31, 41), name) == getattr(pg.Rect(10, 20, 31, 41), name)
+@pytest.mark.parametrize("name,expected", [
+    ("x", 10), ("y", 20), ("w", 31), ("h", 41), ("width", 31), ("height", 41), ("left", 10),
+    ("right", 41), ("top", 20), ("bottom", 61), ("centerx", 25), ("centery", 40),
+    ("center", (25, 40)), ("topleft", (10, 20)), ("size", (31, 41))])
+def test_rect_reads(name, expected) -> None:
+    assert getattr(Rect(10, 20, 31, 41), name) == expected
 
 
-@pytest.mark.parametrize("name,value", [("center", (100.6, 50.4)), ("centerx", 33.7),
-                                        ("centery", -12.2), ("center", Vector2(7.5, 8.5))])
-def test_rect_edges_assign(name, value) -> None:
-    mine, ref = Rect(10, 20, 31, 41), pg.Rect(10, 20, 31, 41)
-    setattr(mine, name, value)
-    setattr(ref, name, tuple(value) if isinstance(value, Vector2) else value)
-    same_rect(mine, ref)
+@pytest.mark.parametrize("name,value,expected", [
+    ("center", (100.6, 50.4), (86, 30, 31, 41)), ("centerx", 33.7, (19, 20, 31, 41)),
+    ("centery", -12.2, (10, -32, 31, 41)), ("center", Vector2(7.5, 8.5), (-7, -11, 31, 41))])
+def test_rect_edges_assign(name, value, expected) -> None:
+    rect = Rect(10, 20, 31, 41)
+    setattr(rect, name, value)
+    assert tuple(rect) == expected
 
 
 def test_rect_augmented_center() -> None:
-    mine, ref = Rect(10, 20, 31, 41), pg.Rect(10, 20, 31, 41)
-    mine.centerx += 3
-    ref.centerx += 3
-    mine.centery -= 5
-    ref.centery -= 5
-    same_rect(mine, ref)
+    rect = Rect(10, 20, 31, 41)
+    rect.centerx += 3
+    rect.centery -= 5
+    assert tuple(rect) == (13, 15, 31, 41)
 
 
-@pytest.mark.parametrize("other", [(20, 0, 10, 10), (19, 0, 10, 10), (0, 10, 10, 10),
-                                   (5, 5, 2, 2), (-3, -3, 4, 4)])
-def test_colliderect_touching_edges_false(other) -> None:
-    assert Rect(10, 0, 10, 10).colliderect(Rect(*other)) == \
-        pg.Rect(10, 0, 10, 10).colliderect(pg.Rect(*other))
+@pytest.mark.parametrize("other,expected", [
+    ((20, 0, 10, 10), False), ((19, 0, 10, 10), True), ((0, 10, 10, 10), False),
+    ((5, 5, 2, 2), False), ((-3, -3, 4, 4), False)])
+def test_colliderect_touching_edges_false(other, expected) -> None:
+    assert Rect(10, 0, 10, 10).colliderect(Rect(*other)) == expected
 
 
-@pytest.mark.parametrize("d", [(2, 2), (3, 5), (-4, -1)])
-def test_inflate_odd(d) -> None:
-    same_rect(Rect(10, 20, 31, 41).inflate(*d), pg.Rect(10, 20, 31, 41).inflate(*d))
+@pytest.mark.parametrize("d,expected", [((2, 2), (9, 19, 33, 43)), ((3, 5), (9, 18, 34, 46)),
+                                        ((-4, -1), (12, 20, 27, 40))])
+def test_inflate_odd(d, expected) -> None:
+    assert tuple(Rect(10, 20, 31, 41).inflate(*d)) == expected
 
 
 def test_rect_copy_is_independent() -> None:
@@ -79,12 +75,12 @@ def test_rect_copy_is_independent() -> None:
 
 def test_vector_ops() -> None:
     a, b = Vector2(3, 4), Vector2(-1.5, 2)
-    pa, pb = pg.Vector2(3, 4), pg.Vector2(-1.5, 2)
-    for mine, ref in [(a + b, pa + pb), (a - b, pa - pb), (a * 2.5, pa * 2.5), (2.5 * a, 2.5 * pa),
-                      (a / 4, pa / 4), (-a, -pa), (a.lerp(b, 0.25), pa.lerp(pb, 0.25))]:
-        assert tuple(mine) == pytest.approx(tuple(ref))
-    assert a.length() == pytest.approx(pa.length())
-    assert a.distance_to(b) == pytest.approx(pa.distance_to(pb))
+    for mine, ref in [(a + b, (1.5, 6)), (a - b, (4.5, 2)), (a * 2.5, (7.5, 10)),
+                      (2.5 * a, (7.5, 10)), (a / 4, (0.75, 1)), (-a, (-3, -4)),
+                      (a.lerp(b, 0.25), (1.875, 3.5))]:
+        assert tuple(mine) == pytest.approx(ref)
+    assert a.length() == pytest.approx(5.0)
+    assert a.distance_to(b) == pytest.approx(4.924428900898052)
     assert a.distance_to((0, 0)) == pytest.approx(5.0)
 
 

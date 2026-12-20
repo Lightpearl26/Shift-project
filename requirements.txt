@@ -1,6 +1,7 @@
 miniupnpc==2.3.3
-pygame==2.6.1
 opencv-python==4.10.0.84
 numpy==2.2.1
-PyOpenGL==3.1.7
 pytest
+# pyvkgame and PyAudioGame are local libraries, installed from their folders:
+#   set PYVKGAME_STREAMLINE_SDK=A:\AppData\Streamline\2.14.16
+#   pip install A:\PyProjects\PyVkGame A:\PyProjects\PyAudioGame
