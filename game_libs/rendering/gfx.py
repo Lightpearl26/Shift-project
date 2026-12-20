@@ -99,10 +99,8 @@ class Gfx:
 
     def set_world_camera(self, x: float, y: float, zoom: float = 1.0) -> None:
         """Place the world camera: (x, y) is the world point at the top-left of the view."""
-        width, height = self.renderer.logical_size
         cam = self._world_camera
-        cam.zoom = zoom * width / self.size[0]
-        cam.x, cam.y = x + (self.size[0] - width) / 2, y + (self.size[1] - height) / 2
+        cam.x, cam.y, cam.zoom = x, y, zoom
 
     @contextmanager
     def world(self) -> Iterator[None]:

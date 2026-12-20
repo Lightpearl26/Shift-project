@@ -79,15 +79,37 @@ def test_remap_gamepad_button(options, window) -> None:
     assert EventManager.get_keys()["SPELL"] == KeyState.PRESSED
 
 
-def test_cancel_remap_keeps_binding(options, window) -> None:
-    open_row(window, 3, 8)
+def test_b_and_escape_can_be_bound(options, window) -> None:
+    open_row(window, 3, 6)  # Manette, ACTION
     press(window, button=GB.A)
     press(window, button=GB.B)
-    assert not options.capturing
-    assert OptionsManager.get_gamepad_bindings()["SPELL"] == ["X"]
+    assert not options.capturing and OptionsManager.get_gamepad_bindings()["ACTION"] == ["B"]
+    press(window, keys.Q)  # GRAB: back to the sections
+    press(window, keys.A)
+    open_row(window, 0, 6)  # Clavier, ACTION
     press(window, keys.E)
-    assert options.capturing
     press(window, keys.ESCAPE)
+    assert not options.capturing and OptionsManager.get_action_keys("ACTION") == [keys.ESCAPE]
+
+
+def test_cancel_remap_keeps_binding(options, window, monkeypatch) -> None:
+    open_row(window, 3, 8)  # Manette, SPELL
+    press(window, button=GB.A)
+    press(window, keys.ESCAPE)  # a key cancels a button capture
+    assert not options.capturing and OptionsManager.get_gamepad_bindings()["SPELL"] == ["X"]
+    press(window, button=GB.A)
+    assert options.capturing
+    options.update(5.0)  # nothing pressed for 5 s
+    assert not options.capturing and OptionsManager.get_gamepad_bindings()["SPELL"] == ["X"]
+
+
+def test_back_removes_binding(options, window) -> None:
+    open_row(window, 3, 8)
+    press(window, button=GB.DPAD_RIGHT)  # empty slot: add Y
+    press(window, button=GB.A)
+    press(window, button=GB.Y)
+    assert OptionsManager.get_gamepad_bindings()["SPELL"] == ["X", "Y"]
+    press(window, button=GB.BACK)  # removes the selected binding, no capture
     assert not options.capturing and OptionsManager.get_gamepad_bindings()["SPELL"] == ["X"]
 
 

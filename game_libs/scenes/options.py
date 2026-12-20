@@ -39,6 +39,7 @@ BLACK = (0, 0, 0)
 GREY = (55, 55, 55)
 DISABLED = (110, 110, 110)
 MAX_BINDINGS: int = 3
+CAPTURE_TIMEOUT: float = 5.0  # seconds a capture waits before giving up
 VALUE_LABELS: dict[str, str] = {"none": "aucun", "protanopia": "protanopie",
                                  "deuteranopia": "deutéranopie", "tritanopia": "tritanopie"}
 ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite",
@@ -91,9 +92,9 @@ class OptionScene(BaseScene):
     """
     Option scene
     LEFT / RIGHT pick a section, ACTION enters it; there UP / DOWN pick a row and
-    LEFT / RIGHT change it, or pick a binding slot in Clavier / Manette where ACTION then
-    waits for a key / button: Échap or B cancel, Suppr or BACK remove the binding.
-    PAUSE or GRAB (B) go back.
+    LEFT / RIGHT change it, or pick a binding slot in Clavier / Manette where Suppr or BACK
+    remove the binding and ACTION waits for any key / button (Échap and B included). The
+    other device, or CAPTURE_TIMEOUT seconds without input, cancels. PAUSE or GRAB go back.
     """
     def __init__(self) -> None:
         super().__init__("Options")
@@ -103,6 +104,7 @@ class OptionScene(BaseScene):
         self.slot: int = 0
         self.in_section: bool = False
         self.capturing: bool = False
+        self._capture_left: float = 0.0
 
     def init(self) -> None:
         self._title_font = AssetsCache.load_font(FONT_PATH, 48)
@@ -117,6 +119,8 @@ class OptionScene(BaseScene):
 
     def update(self, dt: float) -> None:
         self.event_manager.update(dt)
+        self._capture_left -= dt
+        self.capturing = self.capturing and self._capture_left > 0
 
     @property
     def _name(self) -> str:
@@ -185,8 +189,11 @@ class OptionScene(BaseScene):
                                   len(self._rows) - 1))
             self.slot = 0
         elif self._name in ("Clavier", "Manette"):
+            if (EventManager.last_key_pressed() == EventManager.KEY_DELETE
+                    or EventManager.last_button_pressed() == "BACK"):
+                self._remove_binding()
             self.slot = max(0, min(self.slot + delta, len(self._slots(self.current_row)) - 1))
-            self.capturing = "ACTION" in keys
+            self.capturing, self._capture_left = "ACTION" in keys, CAPTURE_TIMEOUT
         elif delta and self.row_enabled(self.current_row):
             self._edit(self.current_row, delta)
 
@@ -202,20 +209,19 @@ class OptionScene(BaseScene):
         logger.info(f"[OptionScene] {row.key} set to {value}")
 
     def _capture(self, key: int | None, button: str | None) -> None:
-        """Bind the captured key / button to the selected slot, or cancel / remove."""
-        binding = key if self._name == "Clavier" else button
-        if key == EventManager.KEY_CANCEL or button == "B":
-            self.capturing = False
-        elif key == EventManager.KEY_DELETE or button == "BACK":
-            self.capturing = False
-            bindings = self._bindings(self.current_row)
-            if self.slot < len(bindings) and len(bindings) > 1:
-                bindings.pop(self.slot)
-                self._set_bindings(self.current_row, bindings)
-        elif binding is not None:
-            self.capturing = False
+        """Bind the captured key / button to the selected slot; the other device cancels."""
+        binding, other = (key, button) if self._name == "Clavier" else (button, key)
+        if binding is not None:
             bindings = self._bindings(self.current_row)
             bindings[self.slot:self.slot + 1] = [binding]
+            self._set_bindings(self.current_row, bindings)
+        self.capturing = binding is None and other is None
+
+    def _remove_binding(self) -> None:
+        """Remove the selected binding, keeping at least one per action."""
+        bindings = self._bindings(self.current_row)
+        if self.slot < len(bindings) and len(bindings) > 1:
+            bindings.pop(self.slot)
             self._set_bindings(self.current_row, bindings)
 
     # ----- Rendering ----- #

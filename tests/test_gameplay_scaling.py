@@ -4,8 +4,8 @@
 tests.test_gameplay_scaling
 ___________________________________________________________________________________________________
 Description:
-    Gameplay rendering: DLSS or the PyVkGame upscaler on a reduced canvas, world units kept
-    at 1920x1080 and the interface drawn in a full-resolution UI layer.
+    Gameplay rendering: native 1920x1080 canvas, sharp pixel art; with DLSS on, the same
+    canvas goes through DLSS and the interface is drawn in a full-resolution UI layer.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -32,12 +32,21 @@ def dm(window, renderer):
     DisplayManager.set_dlss(False)
 
 
-def test_enter_gameplay_without_dlss_uses_upscale(dm, monkeypatch) -> None:
+def test_enter_gameplay_without_dlss_is_native(dm, monkeypatch) -> None:
     dm.set_dlss(True)
     monkeypatch.setattr(DisplayManager, "dlss_available", classmethod(lambda cls: False))
     dm.enter_gameplay()
-    assert dm.renderer.scale_mode == pv.ScaleMode.UPSCALE
-    assert dm.renderer.logical_size[0] < 1920
+    assert dm.renderer.scale_mode == pv.ScaleMode.FIT
+    assert dm.renderer.logical_size == (1920, 1080) and dm.renderer.ui_layer is None
+
+
+def test_dlss_keeps_full_canvas(dm, monkeypatch) -> None:
+    """Never a reduced canvas: pixel art stays sharp and any window aspect is letterboxed."""
+    dm.set_dlss(True)
+    monkeypatch.setattr(DisplayManager, "dlss_available", classmethod(lambda cls: True))
+    dm.enter_gameplay()
+    assert dm.renderer.scale_mode == pv.ScaleMode.DLSS
+    assert dm.renderer.logical_size == (1920, 1080) and dm.renderer.ui_layer is not None
 
 
 def test_leave_gameplay_restores_fit(dm) -> None:
@@ -68,7 +77,9 @@ def test_world_units_preserved(dm) -> None:
     assert abs((xs.mean() - x) / w - 0.5) < 0.02 and abs((ys.mean() - y) / h - 0.5) < 0.02
 
 
-def test_ui_layer_crisp_size(dm) -> None:
+def test_ui_layer_crisp_size(dm, monkeypatch) -> None:
+    dm.set_dlss(True)
+    monkeypatch.setattr(DisplayManager, "dlss_available", classmethod(lambda cls: True))
     dm.enter_gameplay()
     assert dm.renderer.ui_layer is not None
     assert dm.renderer.ui_layer.size == dm.window.framebuffer_size

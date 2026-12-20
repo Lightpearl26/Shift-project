@@ -69,7 +69,6 @@ class EventManager:
     directions is down, HELD while one stays down and RELEASED otherwise: update() may run
     several times per frame (logic substeps) without repeating PRESSED.
     """
-    KEY_CANCEL: int = keys.ESCAPE  # ends a key capture without change
     KEY_DELETE: int = keys.DELETE  # removes a binding during a key capture
     window: pv.Window | None = None
     key_states: dict[str, KeyState] = {}

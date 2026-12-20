@@ -46,8 +46,10 @@ def test_minimized_skips_render(dm, monkeypatch) -> None:
     monkeypatch.setattr(SceneManager, "update", classmethod(lambda cls, dt: None))
     monkeypatch.setattr(SceneManager, "handle_events", classmethod(lambda cls: None))
     monkeypatch.setattr(AudioManager, "update", classmethod(lambda cls: calls.append("audio")))
+    sleeps = []
+    monkeypatch.setattr(game, "sleep", sleeps.append)
     game.run_frame()
-    assert calls == ["audio"]
+    assert calls == ["audio"] and sleeps  # idles instead of spinning a CPU core
 
 
 def test_frame_renders_scene(dm, monkeypatch) -> None:

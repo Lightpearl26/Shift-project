@@ -25,7 +25,6 @@ from time import perf_counter, sleep
 # import external modules
 import cv2
 import pyvkgame as pv
-from pyvkgame import streamline
 
 # import config
 from .. import config
@@ -39,7 +38,6 @@ from ..rendering.gfx import Gfx
 from .event import EventManager
 
 COLORBLIND_MODES: tuple[str, ...] = ("none", "protanopia", "deuteranopia", "tritanopia")
-UPSCALE_FACTOR: float = 0.67  # gameplay canvas / 1920x1080 (DLSS picks the closest mode)
 
 
 # ----- DisplayManager class ----- #
@@ -192,25 +190,24 @@ class DisplayManager:
 
     @classmethod
     def enter_gameplay(cls) -> None:
-        """Render the world on a reduced canvas upscaled by DLSS, or else by the upscaler."""
+        """
+        Gameplay keeps the native 1920x1080 canvas (sharp pixel art). With DLSS on, the canvas
+        goes through DLSS (DLAA at 1080p) and the interface moves to a full-resolution layer
+        drawn after it.
+        """
         r = cls.renderer
-        width, height = config.WINDOW_SIZE
-        if cls._dlss and cls.dlss_available():
-            r.scale_mode = pv.ScaleMode.DLSS
-            r.logical_size = r.dlss_render_size(streamline.dlss_quality_for_ratio(1 / UPSCALE_FACTOR))
-        else:
-            r.scale_mode = pv.ScaleMode.UPSCALE
-            r.logical_size = (round(width * UPSCALE_FACTOR), round(height * UPSCALE_FACTOR))
-        r.motion_camera = cls.gfx.world_camera
-        cls.gfx.use_ui_layer(True)
+        dlss = cls._dlss and cls.dlss_available()
+        r.scale_mode = pv.ScaleMode.DLSS if dlss else pv.ScaleMode.FIT
+        r.motion_camera = cls.gfx.world_camera if dlss else None
+        cls.gfx.use_ui_layer(dlss)
         cls.reset_history()
         logger.info(f"[DisplayManager] Gameplay: {r.scale_mode.name} at {r.logical_size}")
 
     @classmethod
     def leave_gameplay(cls) -> None:
-        """Back to the full 1920x1080 canvas fitted to the window."""
+        """Back to the canvas fitted to the window, without DLSS."""
         r = cls.renderer
-        r.scale_mode, r.logical_size, r.motion_camera = pv.ScaleMode.FIT, config.WINDOW_SIZE, None
+        r.scale_mode, r.motion_camera = pv.ScaleMode.FIT, None
         cls.gfx.use_ui_layer(False)
 
     @classmethod

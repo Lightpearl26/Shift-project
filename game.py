@@ -10,6 +10,9 @@ ________________________________________________________________________________
 (c) Lafiteau Franck 2026
 """
 
+# import built-in modules
+from time import sleep
+
 # import game_libs
 from game_libs.managers.audio import AudioManager
 from game_libs.managers.scene import SceneManager
@@ -29,6 +32,8 @@ def run_frame() -> None:
     if DisplayManager.begin_frame():
         SceneManager.render(DisplayManager.gfx)
         DisplayManager.end_frame()
+    else:  # minimised: nothing is presented, so nothing waits on vsync
+        sleep(0.005)
 
 
 def main() -> None:
