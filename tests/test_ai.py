@@ -11,66 +11,14 @@ ________________________________________________________________________________
 """
 
 # import external modules
-from types import SimpleNamespace
-import textwrap
 import pytest
 
 # import game_libs
-from game_libs import config
 from game_libs.ecs_core.engine import Engine
 from game_libs.ecs_core.ai import runtime
-from game_libs.ecs_core.ai.components import AIPageLogic, decode_ai_script, parse_condition, AICondition
+from game_libs.ecs_core.ai.components import parse_condition, AICondition
 from game_libs.header import ComponentTypes as C
-from game_libs.level.tilemap import TileData, TilesetData, TilemapData
-
-DT = 1.0 / 60.0
-TILE = 48
-
-
-def _tilemap(rows: list[str]) -> TilemapData:
-    """Build a tilemap from text rows: '#' is a solid tile, '.' is empty."""
-    tileset = TilesetData("test", [TileData(graphics=(), hitbox=1)], TILE)
-    grid = [[0 if c == "#" else -1 for c in row] for row in rows]
-    return TilemapData("test", len(rows[0]), len(rows), tileset, "", "", grid, [])
-
-
-EMPTY = ["." * 20] * 10
-FLOOR = ["." * 20] * 8 + ["#" * 20] + ["." * 20]
-
-
-def _level(engine: Engine, rows: list[str] = EMPTY, player_pos=(900, 100)) -> SimpleNamespace:
-    player = _body(engine, *player_pos)
-    return SimpleNamespace(
-        player=SimpleNamespace(eid=player),
-        tilemap=_tilemap(rows),
-        systems=list(config.SYSTEM_PRIORITY),
-    )
-
-
-def _body(engine: Engine, x: float, y: float) -> int:
-    eid = engine.new_entity()
-    for ctype, overrides in (
-        (C.HITBOX, {"x": x, "y": y, "width": 48, "height": 48}),
-        (C.VELOCITY, {}), (C.XDIRECTION, {"value": 1}), (C.WALK, {}), (C.STATE, {}),
-        (C.PROPERTIES, {}), (C.JUMP, {}), (C.NEXTPOSITION, {"x": x, "y": y}),
-        (C.MAPCOLLISION, {}), (C.MASS, {"value": 100}),
-    ):
-        engine.add_component(eid, ctype, overrides)
-    return eid
-
-
-def _ai(engine: Engine, x: float, y: float, script: str, **args) -> int:
-    eid = _body(engine, x, y)
-    engine.add_component(eid, C.AI, {})
-    engine.get_component(eid, C.AI).logic = AIPageLogic(decode_ai_script(textwrap.dedent(script), **args))
-    return eid
-
-
-def _tick(engine: Engine, level, eid: int, n: int = 1) -> None:
-    ai = engine.get_component(eid, C.AI)
-    for _ in range(n):
-        ai.logic(eid, engine, level, DT, ai.runtime)
-
+from tests.helpers_ecs import DT, TILE, FLOOR, _level, _ai, _tick
 
 @pytest.fixture
 def sounds(monkeypatch) -> list:
