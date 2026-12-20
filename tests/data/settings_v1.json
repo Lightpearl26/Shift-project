@@ -1,0 +1,54 @@
+{
+  "master_volume": 1.0,
+  "bgm_volume": 1.0,
+  "bgs_volume": 1.0,
+  "me_volume": 1.0,
+  "se_volume": 0.2,
+  "fullscreen": false,
+  "backend": "cpu",
+  "fps_cap": 300,
+  "luminosity": 1.0,
+  "contrast": 1.0,
+  "gamma": 1.0,
+  "colorblind_mode": "none",
+  "key_bindings": {
+    "UP": [
+      122,
+      1073741906
+    ],
+    "DOWN": [
+      115,
+      1073741905
+    ],
+    "LEFT": [
+      113,
+      1073741904
+    ],
+    "RIGHT": [
+      100,
+      1073741903
+    ],
+    "JUMP": [
+      32,
+      122,
+      1073741906
+    ],
+    "PAUSE": [
+      112,
+      27
+    ],
+    "ACTION": [
+      101
+    ],
+    "GRAB": [
+      97
+    ],
+    "SPELL": [
+      102
+    ],
+    "FUSION": [
+      1073742049,
+      1073742053
+    ]
+  }
+}

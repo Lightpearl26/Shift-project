@@ -215,10 +215,7 @@ class OptionScene(BaseScene):
             OptionsManager.set_fullscreen(not OptionsManager.is_fullscreen())
             logger.info(f"Set fullscreen to {OptionsManager.is_fullscreen()}")
         if self._current_option == "Rendering process":
-            options = ["cpu", "opengl"]
-            current = options.index(OptionsManager.get_backend())
-            OptionsManager.set_backend(options[(current+1)%2])
-            logger.info(f"Set rendering process to '{OptionsManager.get_backend()}'")
+            OptionsManager.set_vsync(not OptionsManager.get_vsync())
         if self._current_option == "Framerate":
             available_framerate = [20, 30, 60, 120, 144, 180, 240, 300, 0]
             current_framerate = available_framerate.index(OptionsManager.get_fps_cap())
@@ -353,7 +350,7 @@ class OptionScene(BaseScene):
         pygame.draw.rect(surface, (155, 255, 55), (width - 196, 100 + height // 5, 96, 48), width=2)
         
         # render backend selector
-        text = self._sub_menu_font.render(OptionsManager.get_backend(), True, (0, 0, 0))
+        text = self._sub_menu_font.render("vsync" if OptionsManager.get_vsync() else "no vsync", True, (0, 0, 0))
         pygame.draw.rect(surface, (255, 255, 255), (width-292, 170+height//5, 192, 48))
         text_rect = text.get_rect(center=(width-196, 194+height//5))
         surface.blit(text, text_rect)

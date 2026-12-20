@@ -123,3 +123,16 @@ KEYS_ACTION: set[int] = {K_e}
 KEYS_GRAB: set[int] = {K_a}
 KEYS_SPELL: set[int] = {K_f}
 KEYS_PAUSE: set[int] = {K_ESCAPE, K_p}
+DEFAULT_KEY_BINDINGS: dict[str, list[int]] = {
+    "UP": sorted(KEYS_UP), "DOWN": sorted(KEYS_DOWN), "LEFT": sorted(KEYS_LEFT),
+    "RIGHT": sorted(KEYS_RIGHT), "JUMP": sorted(KEYS_JUMP), "PAUSE": sorted(KEYS_PAUSE),
+    "ACTION": sorted(KEYS_ACTION), "GRAB": sorted(KEYS_GRAB), "SPELL": sorted(KEYS_SPELL),
+    "FUSION": sorted(KEYS_FUSION)
+}
+
+# ----- Gamepad constants (pyvkgame GamepadButton names) ----- #
+DEFAULT_GAMEPAD_BINDINGS: dict[str, list[str]] = {
+    "UP": ["DPAD_UP"], "DOWN": ["DPAD_DOWN"], "LEFT": ["DPAD_LEFT"], "RIGHT": ["DPAD_RIGHT"],
+    "JUMP": ["A"], "ACTION": ["A"], "GRAB": ["B"], "SPELL": ["X"], "FUSION": ["Y"],
+    "PAUSE": ["START"]
+}
