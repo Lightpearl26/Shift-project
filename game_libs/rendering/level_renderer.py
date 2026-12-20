@@ -25,6 +25,8 @@ from ..geometry import Vector2
 from ..level.components import Camera
 from .entity_renderer import EntityRenderer
 from .tilemap_renderer import TilemapRenderer
+from .nav_debug import NavDebugRenderer
+from .. import config
 
 if TYPE_CHECKING:
     from ..level.level import Level
@@ -55,3 +57,5 @@ class LevelRenderer:
         with gfx.world():
             TilemapRenderer.render(level.tilemap, gfx, camera)
             EntityRenderer.render(level, gfx, alpha)
+            if config.DEBUG_NAVGRAPH:
+                NavDebugRenderer.render(gfx, level)

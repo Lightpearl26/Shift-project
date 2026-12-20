@@ -21,6 +21,7 @@ from pyvkgame import keys
 # ----- System constants ----- #
 LOG: bool = True
 LOG_DEBUG: bool = True
+DEBUG_NAVGRAPH: bool = False  # draw pathfinding graphs and AI paths over the level
 TPS_MAX: int = 20 # max ticks per second
 UDP_LISTENING_PORT: int = 2802
 SERVER_LOG_FOLDER: str = join("cache", "server", "logs")
