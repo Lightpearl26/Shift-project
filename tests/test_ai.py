@@ -178,3 +178,59 @@ def test_jump_command_waits_for_the_landing(sounds) -> None:
             break
     assert start_y - top_y > 20
     assert hitbox.pos.y == pytest.approx(start_y, abs=1)
+
+
+def test_apply_controls_only_feeds_player_sources() -> None:
+    from game_libs.scenes.game_test import apply_player_controls
+    engine = Engine()
+    player = engine.new_entity()
+    engine.add_component(player, C.CONTROLLED, {})
+    bot = engine.new_entity()
+    engine.add_component(bot, C.CONTROLLED, {"source": "ai"})
+    apply_player_controls(engine, {"RIGHT": "held"})
+    assert engine.get_component(player, C.CONTROLLED).key_state == {"RIGHT": "held"}
+    assert engine.get_component(bot, C.CONTROLLED).key_state == {}
+
+
+def test_set_ai_keys_presses_then_holds() -> None:
+    from game_libs.ecs_core.ai_input import set_ai_keys, release_ai_keys
+    from game_libs.managers.event import KeyState
+    engine = Engine()
+    eid = engine.new_entity()
+    set_ai_keys(engine, eid, frozenset({"JUMP"}))
+    controlled = engine.get_component(eid, C.CONTROLLED)
+    assert controlled.source == "ai" and controlled.key_state == {"JUMP": KeyState.PRESSED}
+    set_ai_keys(engine, eid, frozenset({"JUMP"}))
+    assert controlled.key_state == {"JUMP": KeyState.HELD}
+    release_ai_keys(engine, eid)
+    assert controlled.key_state == {}
+
+
+def test_page_switch_releases_ai_keys() -> None:
+    from game_libs.ecs_core.ai.registry import ai_command
+    from game_libs.ecs_core.ai_input import set_ai_keys
+
+    @ai_command("_test_hold_right")
+    def _hold_right(eid, engine, level, dt):
+        set_ai_keys(engine, eid, frozenset({"RIGHT"}))
+        return 0
+
+    engine = Engine()
+    level = _level(engine)
+    eid = _ai(engine, 100, 100, """
+        page:
+            condition: variable(page==1)
+            commands:
+                _test_hold_right
+        page:
+            condition: True
+            commands:
+                wait 100
+    """)
+    state = engine.get_component(eid, C.AI)._ai_state
+    state["page"] = 1
+    _tick(engine, level, eid, 3)
+    assert engine.get_component(eid, C.CONTROLLED).key_state
+    state["page"] = 0
+    _tick(engine, level, eid)
+    assert engine.get_component(eid, C.CONTROLLED).key_state == {}

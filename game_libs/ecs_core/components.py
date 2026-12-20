@@ -346,11 +346,13 @@ class Controlled(Component):
     Entity is controlled by a player
     """
     key_state: dict[str, dict[str, bool]]
+    source: str = "player"                      # "player" (input devices) or "ai"
+    prev_held: frozenset = frozenset()          # keys the AI held on the previous tick
 
     @classmethod
     def from_dict(cls, data: dict) -> Controlled:
         key_state = data.get("key_state", {})
-        return cls(key_state)
+        return cls(key_state, data.get("source", "player"))
 
 
 @dataclass

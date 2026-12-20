@@ -40,6 +40,14 @@ if TYPE_CHECKING:
     from ..level.level import Level
 
 
+def apply_player_controls(engine: Engine, keys: dict) -> None:
+    """Push the input devices' key states into entities controlled by the player."""
+    for eid in engine.get_entities_with(C.CONTROLLED):
+        controlled = engine.get_component(eid, C.CONTROLLED)
+        if controlled.source == "player":
+            controlled.key_state = dict(keys)
+
+
 class GameTestScene(BaseScene):
     """Scene used to run the ECS pipeline on the test level."""
 
@@ -63,13 +71,9 @@ class GameTestScene(BaseScene):
         EntityRenderer._last_pos.clear()
 
     def _apply_controls(self, keys: dict) -> None:
-        """Push current input state into all controlled entities."""
-        if not self.engine:
-            return
-        for eid in self.engine.get_entities_with(C.CONTROLLED):
-            controlled = self.engine.get_component(eid, C.CONTROLLED)
-            if controlled is not None:
-                controlled.key_state = dict(keys)
+        """Push current input state into the player-controlled entities."""
+        if self.engine:
+            apply_player_controls(self.engine, keys)
 
     def _load_level(self) -> None:
         """Load or reload the test level and reset state."""

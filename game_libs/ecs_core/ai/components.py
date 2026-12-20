@@ -113,6 +113,10 @@ class AIPageLogic(Logic):
             ai_comp = engine.get_component(eid, "AI")
             if ai_comp is not None:
                 ai_comp._cmd_state.clear()
+            controlled = engine.get_component(eid, "Controlled")
+            if controlled is not None and controlled.source == "ai":
+                from ..ai_input import release_ai_keys
+                release_ai_keys(engine, eid)
 
         if self.current_page == -1:
             return
