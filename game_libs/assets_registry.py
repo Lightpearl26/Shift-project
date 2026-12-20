@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Callable
 from os import listdir
 from os.path import join, splitext
 from json import load
-from pygame import Surface, Rect, Vector2
+from pyvkgame import Region
 
 # import header
 from .header import ComponentTypes as C
@@ -112,14 +112,10 @@ class AssetsRegistry:
                 }
                 tile: dict
                 for tile in data.get("tiles"):
+                    w, h = config.AUTOTILING_SHAPES[tile.get("type", "unique")]
                     graphics = tuple(
-                        images[tile.get("file")].subsurface(
-                            Rect(
-                                Vector2(frame)*tsize,
-                                Vector2(config.AUTOTILING_SHAPES[tile.get("type", "unique")])*tsize
-                            )
-                        )
-                        for frame in tile.get("frames")
+                        Region(images[tile.get("file")], (fx*tsize, fy*tsize, w*tsize, h*tsize))
+                        for fx, fy in tile.get("frames")
                     )
                     tiles.append(
                         TileData(
@@ -150,7 +146,7 @@ class AssetsRegistry:
             parallax_type = parallax_key.get("type")
 
             if parallax_type == "img":
-                img: Surface = AssetsCache.load_image(parallax_key.get("path"))
+                img = AssetsCache.load_image(parallax_key.get("path"))
                 cls._parallax[key] = FixedParallaxData(img, parallax_key)
             elif parallax_type == "tilemap":
                 tm: TilemapData = cls.load_tilemap(parallax_key.get("name"))

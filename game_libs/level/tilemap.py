@@ -13,19 +13,12 @@ ________________________________________________________________________________
 
 # import  external modules
 from __future__ import annotations
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 from dataclasses import dataclass
-from pygame import Surface
 from ..geometry import Rect
 
-# create constants of the module
-SHAPES: dict[str, tuple[int, int]] = {
-    "field": (2, 3),
-    "wall": (2, 2),
-    "fall": (2, 1),
-    "unique": (1, 1)
-}
-
+if TYPE_CHECKING:
+    from pyvkgame import Region, Texture
 
 # ----- TileData ----- #
 @dataclass
@@ -33,7 +26,7 @@ class TileData:
     """
     Data of a tile
     """
-    graphics: tuple[Surface, ...]
+    graphics: tuple[Region, ...]
     autotilebitmask: str = "unique"
     hitbox: int = 0
     size: int = 48
@@ -70,7 +63,7 @@ class FixedParallaxData:
     """
     Data of a Parallax
     """
-    img: Surface
+    img: Texture
     blueprint: Optional[dict] = None
 
 
@@ -82,17 +75,6 @@ class TilemapParallaxData:
     tm: TilemapData
     blueprint: Optional[dict] = None
 
-    @property
-    def animated(self) -> bool:
-        """
-        Return if the parallax is animated
-        """
-        return any(
-            len(self.tm.tileset.tiles[tile_id].graphics) > 1
-            for row in self.tm.grid
-            for tile_id in row
-            if tile_id != -1
-        )
 
 
 # ----- TilemapData ----- #

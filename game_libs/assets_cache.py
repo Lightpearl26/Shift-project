@@ -1,59 +1,57 @@
-#-*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 
 """
-SHIFT PROJECT libs
-____________________________________________________________________________________________________
-Assets cache lib
-version : 1.0
-____________________________________________________________________________________________________
-Contains assets cache systems
-____________________________________________________________________________________________________
-(c) Lafiteau Franck
+game_libs.assets_cache
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 2.0
+___________________________________________________________________________________________________
+Description:
+    Cache of the GPU textures and fonts loaded by the game. The DisplayManager hands its
+    renderer over at init; everything is loaded once per path (and size for fonts).
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
 """
 
 # import external modules
-from pygame import Surface, font
-from pygame.image import load as img_load
+import pyvkgame as pv
 
 # import logger
 from . import logger
 
 
-# ----- GraphicsCache ----- #
+# ----- AssetsCache class ----- #
 class AssetsCache:
     """
     Cache of all loaded graphics
     """
-    _images: dict[str, Surface] = {}
-    _fonts: dict[tuple[str, int], font.Font] = {}
+    renderer: pv.Renderer | None = None
+    _images: dict[str, pv.Texture] = {}
+    _fonts: dict[tuple[str, int], pv.Font] = {}
 
     @classmethod
-    def load_image(cls, filepath: str) -> Surface:
-        """
-        Load an image and put it in cache if not already loaded
-        If the filepath has already been loaded then returns the corresponding Surface
-        """
-        if not filepath in cls._images:
-            cls._images[filepath] = img_load(filepath).convert_alpha()
-            logger.info(f"Image loaded and cached: {filepath}")
+    def bind(cls, renderer: pv.Renderer) -> None:
+        """Load from this renderer (a new renderer invalidates the cache)."""
+        if renderer is not cls.renderer:
+            cls._images.clear()
+            cls._fonts.clear()
+        cls.renderer = renderer
 
-        logger.debug(f"Image loaded from cache: {filepath}")
-
+    @classmethod
+    def load_image(cls, filepath: str) -> pv.Texture:
+        """Load an image as a texture, once per path."""
+        if filepath not in cls._images:
+            cls._images[filepath] = cls.renderer.load_texture(filepath)
+            logger.info(f"[AssetsCache] Image loaded: {filepath}")
         return cls._images[filepath]
 
     @classmethod
-    def load_font(cls, filepath: str, size: int) -> font.Font:
-        """
-        Load a font and put it in cache if not already loaded
-        If the (filepath, size) has already been loaded then returns the corresponding Font
-        """
-        if not font.get_init():
-            font.init()
+    def load_font(cls, filepath: str, size: int) -> pv.Font:
+        """Load a font at a pixel size, once per (path, size)."""
         key = (filepath, size)
         if key not in cls._fonts:
-            cls._fonts[key] = font.Font(filepath, size)
-            logger.info(f"Font loaded and cached: {filepath} (size: {size})")
-
-        logger.debug(f"Font loaded from cache: {filepath} (size: {size})")
-
+            cls._fonts[key] = cls.renderer.load_font(filepath, size)
+            logger.info(f"[AssetsCache] Font loaded: {filepath} (size: {size})")
         return cls._fonts[key]

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from .entity import EntityData, Player
 from .tilemap import TilemapData
 from .components import Camera
+from ..geometry import Rect
 
 if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
@@ -38,3 +39,20 @@ class Level:
     player: Player
     systems: list[str]
     entities: list[EntityData]
+
+    def solid_rects(self) -> list[Rect]:
+        """
+        Colliding tiles merged into horizontal runs, in world pixels (occluders for lighting).
+        """
+        tm, rects = self.tilemap, []
+        ts = tm.tileset.tile_size
+        for y, row in enumerate(tm.grid):
+            start = None
+            for x, tid in enumerate((*row, -1)):
+                solid = tid != -1 and tm.tileset.tiles[tid].hitbox
+                if solid and start is None:
+                    start = x
+                elif not solid and start is not None:
+                    rects.append(Rect(start * ts, y * ts, (x - start) * ts, ts))
+                    start = None
+        return rects

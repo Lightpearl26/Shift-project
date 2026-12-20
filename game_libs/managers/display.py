@@ -30,6 +30,7 @@ from .. import config
 from .. import logger
 
 # import game_libs
+from ..assets_cache import AssetsCache
 from ..rendering.gfx import Gfx
 from .event import EventManager
 
@@ -72,6 +73,7 @@ class DisplayManager:
         cls.gfx = Gfx(cls.renderer, config.WINDOW_SIZE)
         cls.renderer.post_effects = [cls.gfx.load_color_grade()]
         EventManager.bind(cls.window)
+        AssetsCache.bind(cls.renderer)
         cls._last = perf_counter()
         logger.info(f"[DisplayManager] Renderer ready ({cls.renderer.present_mode})")
 
