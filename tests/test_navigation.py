@@ -13,9 +13,13 @@ ________________________________________________________________________________
 import pytest
 
 # import game_libs
+from game_libs.ecs_core import physics
+from game_libs.ecs_core.engine import Engine
 from game_libs.geometry import Vector2
+from game_libs.header import ComponentTypes as C
+from game_libs.navigation.build import build_navgraph
 from game_libs.navigation.graph import find_segments, make_points, NavGraph
-from tests.helpers_ecs import TILE, _tilemap
+from tests.helpers_ecs import TILE, _tilemap, _body
 
 DT = 1.0 / 20.0
 EMPTY_ROW = "." * 20
@@ -28,6 +32,18 @@ def _rows(**solid) -> list[str]:
         r = int(key[1:])
         rows[r] = rows[r][:c0] + "#" * (c1 - c0 + 1) + rows[r][c1 + 1:]
     return rows
+
+
+def _template(mass: float = 60.0) -> physics.Body:
+    """Physics body of a 48x48 entity (mass 60 jumps about 160 px high)."""
+    engine = Engine()
+    eid = _body(engine, 0, 0, controlled=True)
+    engine.get_component(eid, C.MASS).value = mass
+    return physics.Body.from_engine(engine, eid)
+
+
+def _seg(graph: NavGraph, row: int):
+    return next(s for s in graph.segments if s.row == row)
 
 
 def _graph(rows: list[str]) -> NavGraph:
@@ -97,3 +113,55 @@ def test_nearest_point_and_point_pos() -> None:
     plat = next(s for s in graph.segments if s.row == 5)
     pid = graph.nearest_point(plat.id, 9 * TILE + 3)
     assert graph.point_pos(pid) == Vector2(9 * TILE + TILE / 2, plat.y)
+
+
+# ----- Simulated edges ----- #
+def _links(graph: NavGraph, kind: str) -> set[tuple[int, int]]:
+    """(src segment, dst segment) pairs linked by an edge of this kind."""
+    return {(graph.points[e.src][0], graph.points[e.dst][0])
+            for edges in graph.edges.values() for e in edges if e.kind == kind}
+
+
+def test_jump_edge_reaches_reachable_platform() -> None:
+    graph = build_navgraph(_tilemap(_rows(r6=(8, 12))), _template(), DT)
+    assert (_seg(graph, 8).id, _seg(graph, 6).id) in _links(graph, "jump")
+
+
+def test_no_edge_to_platform_too_high() -> None:
+    graph = build_navgraph(_tilemap(_rows(r1=(8, 12))), _template(), DT)
+    plat = _seg(graph, 1).id
+    assert not any(dst == plat for _, dst in _links(graph, "jump") | _links(graph, "fall"))
+
+
+def test_fall_edge_from_platform_to_floor() -> None:
+    graph = build_navgraph(_tilemap(_rows(r6=(8, 12))), _template(), DT)
+    assert (_seg(graph, 6).id, _seg(graph, 8).id) in _links(graph, "fall")
+
+
+def test_ceiling_blocks_jump() -> None:
+    graph = build_navgraph(_tilemap(_rows(r6=(0, 19))), _template(), DT)
+    assert (_seg(graph, 8).id, _seg(graph, 6).id) not in _links(graph, "jump")
+
+
+def test_walk_edges_link_neighbour_points() -> None:
+    graph = build_navgraph(_tilemap(_rows()), _template(), DT)
+    walks = [e for e in graph.edges[0] if e.kind == "walk"]
+    assert [e.dst for e in walks] == [1] and walks[0].cost > 0
+
+
+def test_edges_replay_exactly() -> None:
+    tilemap = _tilemap(_rows(r6=(8, 12), r4=(14, 17)))
+    template = _template()
+    graph = build_navgraph(tilemap, template, DT)
+    jumps = [e for edges in graph.edges.values() for e in edges if e.kind != "walk"]
+    assert jumps
+    for edge in jumps:
+        body = template.copy()
+        body.hitbox.pos = graph.point_pos(edge.src)
+        body.next_pos.value = Vector2(body.hitbox.pos)
+        body.state.add_flag("ON_GROUND")
+        prev = frozenset()
+        for cur in edge.inputs:
+            physics.step(body, physics.key_states(prev, cur), tilemap, DT)
+            prev = cur
+        assert graph.segment_at(body.hitbox.pos) == graph.points[edge.dst][0]
