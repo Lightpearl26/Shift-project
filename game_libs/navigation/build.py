@@ -150,6 +150,8 @@ def build_navgraph(tilemap: TilemapData, template: Body, dt: float) -> NavGraph:
     full = measure_full_hold(template, ts, dt)
     holds = sorted({h for h in (1, 2, full) if 0 < h <= full})
     best: dict[tuple[int, int], Edge] = {}
+    # candidates per (src, dst): (edge, start, prefix, tail), checked for slack once all are known
+    candidates: dict[tuple[int, int], list] = {}
 
     def lands_on(seg: int, start: Vector2, prefix: Inputs, tail: frozenset[str]) -> bool:
         for slack in _SLACK:
@@ -160,30 +162,47 @@ def build_navgraph(tilemap: TilemapData, template: Body, dt: float) -> NavGraph:
 
     def record(src: int, kind: str, prefix: Inputs, tail: frozenset[str]) -> None:
         nonlocal max_speed
-        home = graph.points[src][0]
-        for shift in (0.0,) + _SHIFTS:
-            start = graph.point_pos(src) + Vector2(shift, 0)
-            if shift and graph.segment_at(start) != home:
+        start = graph.point_pos(src)
+        result = simulate(template, start, prefix, tail, tilemap, dt)
+        if result is None:
+            return
+        body, inputs, top, trace = result
+        max_speed = max(max_speed, top)
+        seg = graph.segment_at(body.hitbox.pos)
+        if seg is None or seg == graph.points[src][0]:
+            return
+        dst = graph.nearest_point(seg, body.hitbox.pos.x)
+        edge = Edge(src, dst, kind, len(inputs) * dt, inputs, trace)
+        candidates.setdefault((src, dst), []).append((edge, prefix, tail))
+
+    def robust(edge: Edge, prefix: Inputs, tail: frozenset[str]) -> Edge | None:
+        """edge if it still lands from the follower's start slack, else a shifted start that does."""
+        home, seg = graph.points[edge.src][0], graph.points[edge.dst][0]
+        if lands_on(seg, graph.point_pos(edge.src), prefix, tail):
+            return edge
+        for shift in _SHIFTS:
+            start = graph.point_pos(edge.src) + Vector2(shift, 0)
+            if graph.segment_at(start) != home:
                 continue
             result = simulate(template, start, prefix, tail, tilemap, dt)
-            if result is None:
-                if shift:
-                    continue
-                return
-            body, inputs, top, trace = result
-            max_speed = max(max_speed, top)
-            seg = graph.segment_at(body.hitbox.pos)
-            if seg is None or seg == home:
-                if shift:
-                    continue
-                return
-            dst = graph.nearest_point(seg, body.hitbox.pos.x)
-            edge = Edge(src, dst, kind, len(inputs) * dt, inputs, trace, shift)
-            if (src, dst) in best and edge.cost >= best[(src, dst)].cost:
-                return
-            if lands_on(seg, start, prefix, tail):  # a near miss would fail in play
-                best[(src, dst)] = edge
-                return
+            if result is None or graph.segment_at(result[0].hitbox.pos) != seg:
+                continue
+            if lands_on(seg, start, prefix, tail):
+                body, inputs, _, trace = result
+                dst = graph.nearest_point(seg, body.hitbox.pos.x)
+                return Edge(edge.src, dst, edge.kind, len(inputs) * dt, inputs, trace, shift)
+        return None
+
+    def resolve() -> None:
+        """Keep, per (src, dst), the fastest candidate that survives the start slack."""
+        for options in candidates.values():
+            for edge, prefix, tail in sorted(options, key=lambda option: option[0].cost):
+                kept = robust(edge, prefix, tail)
+                if kept is not None:
+                    key = (kept.src, kept.dst)
+                    if key not in best or kept.cost < best[key].cost:
+                        best[key] = kept
+                    break
 
     for seg in segments:
         pids = graph.seg_points[seg.id]
@@ -198,6 +217,7 @@ def build_navgraph(tilemap: TilemapData, template: Body, dt: float) -> NavGraph:
                 for prefix in _variants(direction, holds, runup):
                     record(pid, "jump", prefix, tail)
 
+    resolve()
     edges: dict[int, list[Edge]] = {pid: [] for pid in range(len(graph.points))}
     for seg in segments:
         pids = graph.seg_points[seg.id]

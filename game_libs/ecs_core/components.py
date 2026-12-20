@@ -305,9 +305,12 @@ class State(Component):
         Do same as has_all_flags but with str reference of flags
         """
         current = self.flags
-        for flag in flags:
-            if not current & _state_value(flag):
-                return False
+        try:
+            for flag in flags:
+                if not current & _STATE_VALUES[flag]:
+                    return False
+        except KeyError:
+            _state_value(flag)      # raises the AttributeError
         return True
 
     def has_all_flags(self: State, *flags: EntityState) -> bool:

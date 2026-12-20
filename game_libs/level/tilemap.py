@@ -126,16 +126,19 @@ class TilemapData:
         """
         Check if a Rect overlap a colliding tile
         """
+        if rect.w <= 0 or rect.h <= 0:
+            return False
         tile_size = self.tileset.tile_size
-        range_x = range(max(0, rect.left//tile_size-1), min(rect.right//tile_size+1, self.width))
-        range_y = range(max(0, rect.top//tile_size-1), min(rect.bottom//tile_size+1, self.height))
-        for x in range_x:
-            for y in range_y:
-                tid = self.grid[y][x]
-                if tid != -1 and self.tileset.tiles[tid].hitbox:
-                    tile_rect = Rect(x * tile_size, y * tile_size, tile_size, tile_size)
-                    if tile_rect.colliderect(rect):
-                        return True
+        tiles, grid = self.tileset.tiles, self.grid
+        # tiles overlapping the rect (touching edges do not count)
+        x0, x1 = max(0, rect.left // tile_size), min((rect.right - 1) // tile_size, self.width - 1)
+        y0, y1 = max(0, rect.top // tile_size), min((rect.bottom - 1) // tile_size, self.height - 1)
+        for y in range(y0, y1 + 1):
+            row = grid[y]
+            for x in range(x0, x1 + 1):
+                tid = row[x]
+                if tid != -1 and tiles[tid].hitbox:
+                    return True
         return False
 
     def line_is_clear(self, start: tuple[float, float], end: tuple[float, float]) -> bool:
