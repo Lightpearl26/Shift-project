@@ -21,6 +21,7 @@ from os.path import join
 from typing import TYPE_CHECKING
 import pygame
 from ..managers.event import KeyState
+from ..managers.display import DisplayManager
 from ..transitions import FadeIn, FadeOut
 from . import BaseScene
 from ..assets_cache import AssetsCache
@@ -112,7 +113,7 @@ class MainMenuScene(BaseScene):
                                                 transition_in=FadeIn(500),
                                                 transition_out=FadeOut(500))
             elif option == 'Quitter' :
-                pygame.event.post(pygame.event.Event(pygame.QUIT))
+                DisplayManager.request_quit()
 
 
     def render(self, surface: Surface) -> None:

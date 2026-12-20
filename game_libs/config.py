@@ -1,37 +1,22 @@
 # -*- coding: utf-8 -*-
 
 """
-SHIFT PROJECT libs
-____________________________________________________________________________________________________
 game_libs.config
-version : 1.1
-____________________________________________________________________________________________________
-Contains config of all default constants of the game
-____________________________________________________________________________________________________
-(c) Lafiteau Franck
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 1.2
+___________________________________________________________________________________________________
+Description:
+    Default constants of the game.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
 """
 
 # import external module
 from os.path import join
-from pygame import NOFRAME
-from pygame import (
-    K_z,
-    K_UP,
-    K_s,
-    K_DOWN,
-    K_q,
-    K_LEFT,
-    K_d,
-    K_RIGHT,
-    K_SPACE,
-    K_LSHIFT,
-    K_RSHIFT,
-    K_ESCAPE,
-    K_p,
-    K_a,
-    K_e,
-    K_f
-)
+from pyvkgame import keys
 
 # ----- System constants ----- #
 LOG: bool = True
@@ -46,7 +31,6 @@ WINDOW_WIDTH: int = 1920
 WINDOW_HEIGHT: int = 1080
 WINDOW_SIZE: tuple[int, int] = (WINDOW_WIDTH, WINDOW_HEIGHT)
 WINDOW_CAPTION: str = "SHIFT PROJECT"
-WINDOW_FLAGS: int = NOFRAME
 SHOW_CURSOR: bool = False
 DISPLAY_LUMINOSITY: float = 1.0
 DISPLAY_CONTRAST: float = 1.0
@@ -113,16 +97,17 @@ SYSTEM_PRIORITY: list[str] = [
 ]
 
 # ----- Key constants ----- #
-KEYS_UP: set[int] = {K_z, K_UP}
-KEYS_DOWN: set[int] = {K_s, K_DOWN}
-KEYS_LEFT: set[int] = {K_q, K_LEFT}
-KEYS_RIGHT: set[int] = {K_d, K_RIGHT}
-KEYS_JUMP: set[int] = {K_SPACE} | KEYS_UP
-KEYS_FUSION: set[int] = {K_LSHIFT, K_RSHIFT}
-KEYS_ACTION: set[int] = {K_e}
-KEYS_GRAB: set[int] = {K_a}
-KEYS_SPELL: set[int] = {K_f}
-KEYS_PAUSE: set[int] = {K_ESCAPE, K_p}
+# Key codes are key positions (US layout names): keys.W is the AZERTY Z key.
+KEYS_UP: set[int] = {keys.W, keys.UP}
+KEYS_DOWN: set[int] = {keys.S, keys.DOWN}
+KEYS_LEFT: set[int] = {keys.A, keys.LEFT}
+KEYS_RIGHT: set[int] = {keys.D, keys.RIGHT}
+KEYS_JUMP: set[int] = {keys.SPACE} | KEYS_UP
+KEYS_FUSION: set[int] = {keys.LEFT_SHIFT, keys.RIGHT_SHIFT}
+KEYS_ACTION: set[int] = {keys.E}
+KEYS_GRAB: set[int] = {keys.Q}
+KEYS_SPELL: set[int] = {keys.F}
+KEYS_PAUSE: set[int] = {keys.ESCAPE, keys.P}
 DEFAULT_KEY_BINDINGS: dict[str, list[int]] = {
     "UP": sorted(KEYS_UP), "DOWN": sorted(KEYS_DOWN), "LEFT": sorted(KEYS_LEFT),
     "RIGHT": sorted(KEYS_RIGHT), "JUMP": sorted(KEYS_JUMP), "PAUSE": sorted(KEYS_PAUSE),

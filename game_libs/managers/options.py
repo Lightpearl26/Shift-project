@@ -31,11 +31,10 @@ from .. import logger
 
 # import managers
 from .audio import AudioManager
-from .display import DisplayManager
+from .display import COLORBLIND_MODES, DisplayManager
 from .event import EventManager
 
 SETTINGS_VERSION: int = 2
-COLORBLIND_MODES: tuple[str, ...] = ("none", "protanopia", "deuteranopia", "tritanopia")
 
 
 # ----- OptionsManager class ----- #
@@ -336,3 +335,4 @@ class OptionsManager:
         except Exception as e:
             logger.warning(f"[OptionsManager] Could not sync display: {e}")
         EventManager.set_key_mapping(o["key_bindings"])
+        EventManager.set_gamepad_mapping(o["gamepad_bindings"])

@@ -36,10 +36,16 @@ def pytest_collection_modifyitems(config, items) -> None:
 
 
 @pytest.fixture(scope="session")
-def renderer():
-    """Hidden window + renderer drawing a 1920x1080 logical canvas."""
+def window():
+    """Hidden 1920x1080 window."""
     import pyvkgame as pv
-    window = pv.Window("Shift tests", 1920, 1080, visible=False)
+    return pv.Window("Shift tests", 1920, 1080, visible=False)
+
+
+@pytest.fixture(scope="session")
+def renderer(window):
+    """Renderer drawing a 1920x1080 logical canvas into the hidden window."""
+    import pyvkgame as pv
     with pv.Renderer(window, logical_size=(1920, 1080)) as rend:
         yield rend
 
