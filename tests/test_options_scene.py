@@ -1,0 +1,104 @@
+# -*- coding: utf-8 -*-
+
+"""
+tests.test_options_scene
+___________________________________________________________________________________________________
+Description:
+    Options screen: gamepad remapping, cancelling a capture, unavailable settings greyed out.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import external modules
+import pyaudiogame as pa
+import pytest
+import pyvkgame as pv
+from pyvkgame import keys
+
+# import game_libs
+import game
+from game_libs.assets_registry import AssetsRegistry
+from game_libs.managers.audio import AudioManager
+from game_libs.managers.display import DisplayManager
+from game_libs.managers.event import EventManager, KeyState
+from game_libs.managers.options import OptionsManager
+from game_libs.managers.scene import SceneManager
+
+pytestmark = pytest.mark.gpu
+GB = pv.GamepadButton
+
+
+@pytest.fixture
+def options(window, renderer, monkeypatch):
+    DisplayManager.init(window, renderer)
+    if not SceneManager.get_scene("Options"):
+        AudioManager.init(pa.AudioSession.offline())
+        AssetsRegistry.load_all_assets()
+        SceneManager.init()
+    OptionsManager._options = OptionsManager.defaults()
+    OptionsManager._sync_with_managers()
+    monkeypatch.setattr(OptionsManager, "save", classmethod(lambda cls: None))
+    SceneManager.change_scene("Options")
+    yield SceneManager.get_current_scene()
+    window.clear_virtual_gamepad(0)
+    for key in window.keyboard.down_keys:
+        window.inject_key(key, down=False)
+    game.run_frame()
+
+
+def press(window, key=None, button=None, frames: int = 2) -> None:
+    """Press a key or a gamepad button for one frame, then release it."""
+    if key is not None:
+        window.inject_key(key)
+    if button is not None:
+        window.set_virtual_gamepad(0, buttons=[button])
+    game.run_frame()
+    if key is not None:
+        window.inject_key(key, down=False)
+    window.set_virtual_gamepad(0, buttons=[])
+    for _ in range(frames - 1):
+        game.run_frame()
+
+
+def open_row(window, section: int, row: int) -> None:
+    """Enter a section and move the cursor to a row."""
+    for _ in range(section):
+        press(window, keys.D)
+    press(window, keys.E)
+    for _ in range(row):
+        press(window, keys.S)
+
+
+def test_remap_gamepad_button(options, window) -> None:
+    open_row(window, 3, 8)  # Manette, SPELL
+    press(window, button=GB.A)
+    assert options.capturing
+    press(window, button=GB.RIGHT_BUMPER)
+    assert OptionsManager.get_gamepad_bindings()["SPELL"] == ["RIGHT_BUMPER"]
+    press(window, button=GB.RIGHT_BUMPER, frames=1)
+    assert EventManager.get_keys()["SPELL"] == KeyState.PRESSED
+
+
+def test_cancel_remap_keeps_binding(options, window) -> None:
+    open_row(window, 3, 8)
+    press(window, button=GB.A)
+    press(window, button=GB.B)
+    assert not options.capturing
+    assert OptionsManager.get_gamepad_bindings()["SPELL"] == ["X"]
+    press(window, keys.E)
+    assert options.capturing
+    press(window, keys.ESCAPE)
+    assert not options.capturing and OptionsManager.get_gamepad_bindings()["SPELL"] == ["X"]
+
+
+def test_dlss_greyed_when_unavailable(options, window, monkeypatch) -> None:
+    monkeypatch.setattr(DisplayManager, "dlss_available", classmethod(lambda cls: False))
+    open_row(window, 1, 7)  # Affichage, DLSS
+    assert not options.row_enabled(options.current_row)
+    press(window, keys.D)
+    assert OptionsManager.get("dlss") is False
+
+
+def test_value_labels_tell_false_from_zero() -> None:
+    from game_libs.scenes.options import value_label
+    assert (value_label(False), value_label(0), value_label(60)) == ("Non", "illimité", "60")

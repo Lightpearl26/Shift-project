@@ -176,7 +176,7 @@ class DisplayManager:
     def set_reflex(cls, enabled: bool) -> None:
         """Use NVIDIA Reflex low latency when available."""
         cls._reflex = enabled
-        if cls.renderer is not None and cls.renderer.reflex_low_latency_available:
+        if cls.renderer is not None and cls.reflex_available():
             cls.renderer.reflex_mode = (pv.ReflexMode.LOW_LATENCY if enabled
                                         else pv.ReflexMode.OFF)
 
@@ -184,6 +184,11 @@ class DisplayManager:
     def dlss_available(cls) -> bool:
         """DLSS can run on this machine."""
         return cls.renderer.dlss_available
+
+    @classmethod
+    def reflex_available(cls) -> bool:
+        """NVIDIA Reflex low latency can run on this machine."""
+        return cls.renderer.reflex_low_latency_available
 
     @classmethod
     def enter_gameplay(cls) -> None:

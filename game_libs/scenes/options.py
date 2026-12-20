@@ -6,22 +6,23 @@ ________________________________________________________________________________
 File infos:
 
     - Author: Franck Lafiteau
-    - Version: 2.0
+    - Version: 3.0
 ___________________________________________________________________________________________________
 Description:
-    This module defines the OptionScene class: sections of settings (sliders, toggles,
-    choices) and key remapping, described by tables of rows.
+    This module defines the OptionScene class: Audio, Affichage, Clavier and Manette
+    sections described by tables of rows (sliders, choices, key and button bindings).
+    Settings the machine cannot run (DLSS, Reflex) are greyed out.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
 # import built-in modules
 from __future__ import annotations
-from typing import TYPE_CHECKING, NamedTuple, Optional
+from typing import TYPE_CHECKING, Callable, NamedTuple, Optional
 
 # import game_libs
 from ..assets_cache import AssetsCache
-from ..managers.display import COLORBLIND_MODES
+from ..managers.display import COLORBLIND_MODES, DisplayManager
 from ..managers.event import EventManager, KeyState
 from ..managers.options import OptionsManager
 from ..transitions import FadeIn, FadeOut
@@ -36,14 +37,27 @@ if TYPE_CHECKING:
 EDITING = (255, 155, 55)
 BLACK = (0, 0, 0)
 GREY = (55, 55, 55)
-MAX_KEYS: int = 3
+DISABLED = (110, 110, 110)
+MAX_BINDINGS: int = 3
+VALUE_LABELS: dict[str, str] = {"none": "aucun", "protanopia": "protanopie",
+                                 "deuteranopia": "deutéranopie", "tritanopia": "tritanopie"}
+ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite",
+                           "JUMP": "Saut", "PAUSE": "Pause", "ACTION": "Action",
+                           "GRAB": "Saisir", "SPELL": "Sort", "FUSION": "Fusion"}
+
+
+def value_label(value) -> str:
+    """Text of a choice value (False == 0 in Python, so booleans are tested first)."""
+    if isinstance(value, bool):
+        return "Oui" if value else "Non"
+    return "illimité" if value == 0 else VALUE_LABELS.get(value, str(value))
 
 
 # ----- Row class ----- #
 class Row(NamedTuple):
     """
-    One setting: its label, its OptionsManager key, then either the values it cycles
-    through (choices) or the bounds and step of a slider.
+    One setting: its label, its OptionsManager key (or action), then either the values it
+    cycles through (choices) or the bounds and step of a slider, and what it needs to run.
     """
     label: str
     key: str
@@ -51,28 +65,25 @@ class Row(NamedTuple):
     lo: float = 0.0
     hi: float = 1.0
     step: float = 0.05
+    available: Optional[Callable[[], bool]] = None
 
 
 SECTIONS: dict[str, list[Row]] = {
-    "Audio": [Row("Master", "master_volume"), Row("BGM", "bgm_volume"),
-              Row("BGS", "bgs_volume"), Row("ME", "me_volume"), Row("SE", "se_volume")],
-    "Video": [Row("Fullscreen", "fullscreen", (False, True)),
-              Row("VSync", "vsync", (False, True)),
-              Row("Framerate", "fps_cap", (20, 30, 60, 120, 144, 180, 240, 300, 0)),
-              Row("Luminosity", "luminosity"), Row("Contrast", "contrast"),
-              Row("Gamma", "gamma", lo=0.1, hi=3.0, step=0.1),
-              Row("Colorblind Mode", "colorblind_mode", COLORBLIND_MODES)],
-    "Controls": [Row(action, action) for action in
-                 ("UP", "DOWN", "LEFT", "RIGHT", "JUMP", "PAUSE", "ACTION", "GRAB", "SPELL",
-                  "FUSION")],
+    "Audio": [Row("Général", "master_volume"), Row("Musique", "bgm_volume"),
+              Row("Ambiance", "bgs_volume"), Row("Jingles", "me_volume"),
+              Row("Effets", "se_volume")],
+    "Affichage": [Row("Plein écran", "fullscreen", (False, True)),
+                  Row("VSync", "vsync", (False, True)),
+                  Row("Limite d'images", "fps_cap", (20, 30, 60, 120, 144, 180, 240, 300, 0)),
+                  Row("Luminosité", "luminosity"), Row("Contraste", "contrast"),
+                  Row("Gamma", "gamma", lo=0.1, hi=3.0, step=0.1),
+                  Row("Daltonisme", "colorblind_mode", COLORBLIND_MODES),
+                  Row("DLSS", "dlss", (False, True), available=lambda: DisplayManager.dlss_available()),
+                  Row("Reflex", "reflex", (False, True),
+                      available=lambda: DisplayManager.reflex_available())],
+    "Clavier": [Row(label, action) for action, label in ACTIONS.items()],
+    "Manette": [Row(label, action) for action, label in ACTIONS.items()],
 }
-
-
-def _value_label(value) -> str:
-    """Text of a choice value."""
-    if isinstance(value, bool):
-        return "On" if value else "Off"
-    return "unlimited" if value == 0 else str(value)
 
 
 # ----- OptionScene class ----- #
@@ -80,8 +91,9 @@ class OptionScene(BaseScene):
     """
     Option scene
     LEFT / RIGHT pick a section, ACTION enters it; there UP / DOWN pick a row and
-    LEFT / RIGHT change it (or pick a key slot, ACTION then captures a key: Échap cancels,
-    Suppr removes the key). PAUSE goes back.
+    LEFT / RIGHT change it, or pick a binding slot in Clavier / Manette where ACTION then
+    waits for a key / button: Échap or B cancel, Suppr or BACK remove the binding.
+    PAUSE or GRAB (B) go back.
     """
     def __init__(self) -> None:
         super().__init__("Options")
@@ -97,6 +109,7 @@ class OptionScene(BaseScene):
         self._row_font = AssetsCache.load_font(FONT_PATH, 24)
 
     def on_enter(self) -> None:
+        self.section = self.row = self.slot = 0
         self.in_section = self.capturing = False
 
     def on_exit(self) -> None:
@@ -106,22 +119,57 @@ class OptionScene(BaseScene):
         self.event_manager.update(dt)
 
     @property
-    def _rows(self) -> list[Row]:
-        return list(SECTIONS.values())[self.section]
+    def _name(self) -> str:
+        return list(SECTIONS)[self.section]
 
     @property
-    def _controls(self) -> bool:
-        return list(SECTIONS)[self.section] == "Controls"
+    def _rows(self) -> list[Row]:
+        return SECTIONS[self._name]
+
+    @property
+    def current_row(self) -> Row:
+        """Row under the cursor."""
+        return self._rows[self.row]
+
+    @staticmethod
+    def row_enabled(row: Row) -> bool:
+        """The setting can run on this machine."""
+        return row.available is None or row.available()
+
+    # ----- Bindings ----- #
+    def _bindings(self, row: Row) -> list:
+        """Keys (Clavier) or button names (Manette) bound to the row's action."""
+        if self._name == "Clavier":
+            return OptionsManager.get_action_keys(row.key)
+        return list(OptionsManager.get_gamepad_bindings()[row.key])
+
+    def _set_bindings(self, row: Row, bindings: list) -> None:
+        if self._name == "Clavier":
+            OptionsManager.set_action_keys(row.key, bindings)
+        else:
+            OptionsManager.set_action_buttons(row.key, bindings)
+
+    def _slots(self, row: Row) -> list:
+        """Bindings of the row, plus an empty slot to add one while under MAX_BINDINGS."""
+        bindings = self._bindings(row)
+        return bindings + [None] if len(bindings) < MAX_BINDINGS else bindings
+
+    def _label(self, binding) -> str:
+        if binding is None:
+            return "+"
+        if self._name == "Clavier":
+            return EventManager.key_label(binding)
+        return EventManager.button_label(binding)
 
     # ----- Input ----- #
     def handle_events(self) -> None:
         if self.capturing:
-            self._capture(EventManager.last_key_pressed())
+            self._capture(EventManager.last_key_pressed(), EventManager.last_button_pressed())
             return
         keys = {name for name, state in self.event_manager.get_keys().items()
                 if state == KeyState.PRESSED}
         delta = ("RIGHT" in keys) - ("LEFT" in keys)
-        if "PAUSE" in keys:
+        if "PAUSE" in keys or "GRAB" in keys:
             if self.in_section:
                 self.in_section = False
             else:
@@ -136,11 +184,11 @@ class OptionScene(BaseScene):
             self.row = max(0, min(self.row + ("DOWN" in keys) - ("UP" in keys),
                                   len(self._rows) - 1))
             self.slot = 0
-        elif self._controls:
-            self.slot = max(0, min(self.slot + delta, len(self._slots(self._rows[self.row])) - 1))
+        elif self._name in ("Clavier", "Manette"):
+            self.slot = max(0, min(self.slot + delta, len(self._slots(self.current_row)) - 1))
             self.capturing = "ACTION" in keys
-        elif delta:
-            self._edit(self._rows[self.row], delta)
+        elif delta and self.row_enabled(self.current_row):
+            self._edit(self.current_row, delta)
 
     def _edit(self, row: Row, delta: int) -> None:
         """Move a setting one step."""
@@ -153,25 +201,22 @@ class OptionScene(BaseScene):
         getattr(OptionsManager, f"set_{row.key}")(value)
         logger.info(f"[OptionScene] {row.key} set to {value}")
 
-    def _capture(self, code: int | None) -> None:
-        """Bind the captured key to the selected slot."""
-        if code is None:
-            return
-        self.capturing = False
-        action = self._rows[self.row].key
-        keys = OptionsManager.get_action_keys(action)
-        if code == EventManager.KEY_DELETE:
-            if self.slot < len(keys) and len(keys) > 1:
-                keys.pop(self.slot)
-        elif code != EventManager.KEY_CANCEL:
-            keys[self.slot:self.slot + 1] = [code]
-        OptionsManager.set_action_keys(action, keys)
-
-    @staticmethod
-    def _slots(row: Row) -> list[int | None]:
-        """Keys of an action, plus an empty slot to add one while under MAX_KEYS."""
-        keys = OptionsManager.get_action_keys(row.key)
-        return keys + [None] if len(keys) < MAX_KEYS else keys
+    def _capture(self, key: int | None, button: str | None) -> None:
+        """Bind the captured key / button to the selected slot, or cancel / remove."""
+        binding = key if self._name == "Clavier" else button
+        if key == EventManager.KEY_CANCEL or button == "B":
+            self.capturing = False
+        elif key == EventManager.KEY_DELETE or button == "BACK":
+            self.capturing = False
+            bindings = self._bindings(self.current_row)
+            if self.slot < len(bindings) and len(bindings) > 1:
+                bindings.pop(self.slot)
+                self._set_bindings(self.current_row, bindings)
+        elif binding is not None:
+            self.capturing = False
+            bindings = self._bindings(self.current_row)
+            bindings[self.slot:self.slot + 1] = [binding]
+            self._set_bindings(self.current_row, bindings)
 
     # ----- Rendering ----- #
     def render(self, gfx: Gfx) -> None:
@@ -182,21 +227,24 @@ class OptionScene(BaseScene):
         gfx.draw_text(self._title_font, "Options", 10, 10)
         for i, name in enumerate(SECTIONS):
             color = (EDITING if self.in_section else SELECTED) if i == self.section else WHITE
-            gfx.draw_text(self._title_font, name, (i + 1) * width // 4, top - 60, color)
+            gfx.draw_text(self._title_font, name, (i + 1) * width // 5, top - 60, color)
+        bindings = self._name in ("Clavier", "Manette")
         for i, row in enumerate(self._rows):
-            y = top + 100 + i * 70
+            y = top + 80 + i * 70
             current = self.in_section and i == self.row
-            gfx.draw_text(self._title_font, row.label, 100, y, SELECTED if current else WHITE)
-            if self._controls:
-                for k, key in enumerate(self._slots(row)):
+            enabled = self.row_enabled(row)
+            color = SELECTED if current else WHITE if enabled else DISABLED
+            gfx.draw_text(self._title_font, row.label, 100, y, color)
+            if bindings:
+                for k, binding in enumerate(self._slots(row)):
                     selected = current and k == self.slot
-                    label = (">   <" if selected and self.capturing
-                             else "+" if key is None else EventManager.key_label(key))
+                    label = ">   <" if selected and self.capturing else self._label(binding)
                     self._box(gfx, (width // 3 + k * 250, y, 192, 48), label, selected)
                 continue
             value = OptionsManager.get(row.key)
             if row.choices is not None:
-                self._box(gfx, (width - 292, y, 192, 48), _value_label(value), True)
+                self._box(gfx, (width - 292, y, 192, 48), value_label(value), current,
+                          enabled)
                 continue
             frac = (value - row.lo) / (row.hi - row.lo)
             gfx.draw_rect((width // 3, y + 23, width // 2, 2), WHITE)
@@ -204,9 +252,10 @@ class OptionScene(BaseScene):
             text = str(round(value * 100)) if row.hi == 1.0 else f"{value:.1f}"
             gfx.draw_text(self._row_font, text, width - 300, y + 12, max_width=200, align="right")
 
-    def _box(self, gfx: Gfx, rect: tuple[int, int, int, int], text: str, selected: bool) -> None:
-        """White box with centred text and a coloured border."""
+    def _box(self, gfx: Gfx, rect: tuple[int, int, int, int], text: str, selected: bool,
+             enabled: bool = True) -> None:
+        """Box with centred text and a coloured border (grey when disabled)."""
         x, y, w, h = rect
-        gfx.draw_rect(rect, WHITE)
+        gfx.draw_rect(rect, WHITE if enabled else DISABLED)
         gfx.draw_rect(rect, SELECTED if selected else GREY, thickness=2)
         gfx.draw_text(self._row_font, text, x + w / 2, y + h / 2, BLACK, center=True)
