@@ -414,6 +414,7 @@ class Jump(Component):
     strength: float = config.JUMP_STRENGTH
     duration: float = config.JUMP_DURATION
     time_left: float = 0.0
+    forced: bool = False    # started by a script command: full jump, not cut by the jump key
 
 
 @dataclass

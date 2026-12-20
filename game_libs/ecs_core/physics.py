@@ -99,6 +99,8 @@ def control(body: Body, sound: bool = False) -> None:
     Turn the held keys into movement flags and jump requests
     """
     xdir, state, jump, keys = body.xdir, body.state, body.jump, body.keys
+    if jump is not None and jump.forced:
+        jump = None     # a scripted jump runs to its end whatever the keys
     if jump is not None and state.has_flag("CAN_JUMP"):
         if keys.get("JUMP") == KeyState.PRESSED:
             if state.has_flag("ON_GROUND"):
@@ -180,6 +182,7 @@ def jump(body: Body, dt: float) -> None:
         force = jmp.strength * Vector2(cos(t), -sin(t))
         vel.value += force / body.mass.value * dt
     else:
+        jmp.forced = False
         state.remove_flag("JUMPING")
         if not state.has_flag("CAN_JUMP"):
             state.add_flag("FALLING")

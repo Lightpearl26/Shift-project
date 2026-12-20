@@ -191,6 +191,7 @@ def ai_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
         if state.has_flag("CAN_JUMP"):
             jump.direction = 90.0
             jump.time_left = jump.duration
+            jump.forced = True
             ai_state["jump"] = True
             AudioManager.play_se("JUMP", position=tuple(engine.get_component(eid, "Hitbox").pos))
         return 0
@@ -252,6 +253,7 @@ def ai_initiate_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     if state and state.has_flag("CAN_JUMP") and jump:
         jump.direction = 90.0
         jump.time_left = jump.duration
+        jump.forced = True
         AudioManager.play_se("JUMP", position=tuple(engine.get_component(eid, "Hitbox").pos))
     return 1
 

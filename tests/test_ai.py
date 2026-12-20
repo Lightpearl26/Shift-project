@@ -213,7 +213,8 @@ def test_logical_conditions_parse_and_resolve() -> None:
     assert not cond.resolve(ai.runtime, eid, engine, level)
 
 
-def test_jump_command_waits_for_the_landing(sounds) -> None:
+@pytest.mark.parametrize("controlled", [False, True], ids=["plain", "after_move_to"])
+def test_jump_command_waits_for_the_landing(sounds, controlled) -> None:
     engine = Engine()
     level = _level(engine, FLOOR)
     eid = _ai(engine, 200, 8 * TILE - 24, """
@@ -225,6 +226,8 @@ def test_jump_command_waits_for_the_landing(sounds) -> None:
                 wait 100
     """)
     engine.get_component(eid, C.STATE).add_flag("ON_GROUND")
+    if controlled:      # move_to gives AI entities a Controlled component
+        engine.add_component(eid, C.CONTROLLED, {"source": "ai"})
     hitbox = engine.get_component(eid, C.HITBOX)
     start_y, top_y = hitbox.pos.y, hitbox.pos.y
     for _ in range(600):
