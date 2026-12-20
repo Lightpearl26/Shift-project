@@ -432,3 +432,29 @@ def test_follower_fails_when_falling_out_of_the_map(tmp_path, mute_audio) -> Non
         setattr(engine.get_component(eid, comp), attr, Vector2(25 * TILE, 4 * TILE))
     engine.get_component(eid, C.STATE).flags = 0
     assert _run(engine, level, [(follower, eid, target)], seconds=5) == ["failed"]
+
+
+# ----- Full jump ----- #
+def test_full_hold_matches_holding_the_key() -> None:
+    from game_libs.navigation.build import measure_full_hold, place
+    template = _template(100.0)
+    tilemap = _tilemap(_rows())
+    full = measure_full_hold(template, TILE, DT)
+
+    def apex(hold_ticks: int) -> float:
+        body = place(template, Vector2(4 * TILE, 8 * TILE - 24))
+        prev, top = frozenset(), body.hitbox.pos.y
+        for i in range(40):
+            cur = frozenset({"JUMP"}) if i < hold_ticks else frozenset()
+            physics.step(body, physics.key_states(prev, cur), tilemap, DT)
+            prev, top = cur, min(top, body.hitbox.pos.y)
+        return top
+
+    assert apex(full) == apex(40)
+    assert apex(full - 1) > apex(40)
+
+
+def test_full_jump_reaches_four_tiles_up() -> None:
+    """A mass-60 body rises 161 px with 4 ticks of jump key, 223 px with the full 5."""
+    graph = build_navgraph(_tilemap(_rows(r4=(8, 12))), _template(60.0), DT)
+    assert (_seg(graph, 8).id, _seg(graph, 4).id) in _links(graph, "jump")

@@ -72,6 +72,25 @@ def measure_ground_run(template: Body, tile_size: int, dt: float) -> tuple[int, 
     return min(ticks, MAX_RUNUP_TICKS), top
 
 
+def measure_full_hold(template: Body, tile_size: int, dt: float) -> int:
+    """
+    Ticks the jump key keeps pushing when held from the ground (the highest jump). Measured
+    rather than computed: duration / dt is not an exact tick count in floating point.
+    """
+    if template.jump is None:
+        return 0
+    tilemap = _flat_ground(tile_size)
+    body = place(template, Vector2(10 * tile_size, 4 * tile_size - template.hitbox.size[1] / 2))
+    prev, held, ticks = frozenset(), frozenset({"JUMP"}), 0
+    for _ in range(int(5.0 / dt)):
+        physics.step(body, physics.key_states(prev, held), tilemap, dt)
+        prev = held
+        if not body.state.has_flag("JUMPING"):
+            break
+        ticks += 1
+    return ticks
+
+
 def _variants(direction: str | None, holds: list[int], runup: int) -> list[Inputs]:
     """Input prefixes of the jumps from one point in one direction (the rest keeps direction held)."""
     base = frozenset({direction}) if direction else frozenset()
@@ -115,7 +134,7 @@ def build_navgraph(tilemap: TilemapData, template: Body, dt: float) -> NavGraph:
     runup, ground_speed = measure_ground_run(template, ts, dt)
     max_speed = ground_speed
 
-    full = ceil(template.jump.duration / dt - 1e-9) if template.jump is not None else 0
+    full = measure_full_hold(template, ts, dt)
     holds = sorted({h for h in (1, 2, full) if 0 < h <= full})
     best: dict[tuple[int, int], Edge] = {}
 
