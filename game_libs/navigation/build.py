@@ -39,9 +39,19 @@ def place(template: Body, pos: Vector2) -> Body:
     body.keys = {}
     if body.jump is not None:
         body.jump.time_left = 0.0
+        body.jump.forced = False
     if body.wstick is not None:
         body.wstick.time_left = 0.0
     return body
+
+
+# How loosely the follower may start an edge; every air edge must still land from there.
+START_DISTANCE = 4.0    # px from the edge's start point
+START_SPEED = 8.0       # px/s of horizontal speed
+# start shifts tried (px along the segment) when a jump only just lands from the point itself
+_SHIFTS = (8.0, -8.0, 16.0, -16.0)
+_SLACK = ((-START_DISTANCE, -START_SPEED), (START_DISTANCE, START_SPEED),
+          (-START_DISTANCE, START_SPEED), (START_DISTANCE, -START_SPEED))
 
 
 def _flat_ground(tile_size: int) -> TilemapData:
@@ -100,13 +110,16 @@ def _variants(direction: str | None, holds: list[int], runup: int) -> list[Input
 
 
 def simulate(template: Body, start: Vector2, prefix: Inputs, tail: frozenset[str],
-             tilemap: TilemapData, dt: float) -> tuple[Body, Inputs, float, tuple] | None:
+             tilemap: TilemapData, dt: float,
+             slack: tuple[float, float] = (0.0, 0.0)) -> tuple[Body, Inputs, float, tuple] | None:
     """
     Play prefix then hold tail until the body lands after being airborne.
     Returns the landed body, the inputs played, the highest speed seen and the trace
-    (offset from start after each tick), or None.
+    (offset from start after each tick), or None. slack shifts the start (px) and gives the
+    body an initial horizontal speed (px/s).
     """
-    body = place(template, start)
+    body = place(template, start + Vector2(slack[0], 0))
+    body.vel.x = slack[1] * 0.99
     played: list[frozenset[str]] = []
     trace: list[tuple[float, float]] = []
     prev, airborne, top = frozenset(), False, 0.0
@@ -138,32 +151,52 @@ def build_navgraph(tilemap: TilemapData, template: Body, dt: float) -> NavGraph:
     holds = sorted({h for h in (1, 2, full) if 0 < h <= full})
     best: dict[tuple[int, int], Edge] = {}
 
-    def record(src: int, kind: str, result) -> None:
+    def lands_on(seg: int, start: Vector2, prefix: Inputs, tail: frozenset[str]) -> bool:
+        for slack in _SLACK:
+            result = simulate(template, start, prefix, tail, tilemap, dt, slack)
+            if result is None or graph.segment_at(result[0].hitbox.pos) != seg:
+                return False
+        return True
+
+    def record(src: int, kind: str, prefix: Inputs, tail: frozenset[str]) -> None:
         nonlocal max_speed
-        if result is None:
-            return
-        body, inputs, top, trace = result
-        max_speed = max(max_speed, top)
-        seg = graph.segment_at(body.hitbox.pos)
-        if seg is None or seg == graph.points[src][0]:
-            return
-        dst = graph.nearest_point(seg, body.hitbox.pos.x)
-        edge = Edge(src, dst, kind, len(inputs) * dt, inputs, trace)
-        if (src, dst) not in best or edge.cost < best[(src, dst)].cost:
-            best[(src, dst)] = edge
+        home = graph.points[src][0]
+        for shift in (0.0,) + _SHIFTS:
+            start = graph.point_pos(src) + Vector2(shift, 0)
+            if shift and graph.segment_at(start) != home:
+                continue
+            result = simulate(template, start, prefix, tail, tilemap, dt)
+            if result is None:
+                if shift:
+                    continue
+                return
+            body, inputs, top, trace = result
+            max_speed = max(max_speed, top)
+            seg = graph.segment_at(body.hitbox.pos)
+            if seg is None or seg == home:
+                if shift:
+                    continue
+                return
+            dst = graph.nearest_point(seg, body.hitbox.pos.x)
+            edge = Edge(src, dst, kind, len(inputs) * dt, inputs, trace, shift)
+            if (src, dst) in best and edge.cost >= best[(src, dst)].cost:
+                return
+            if lands_on(seg, start, prefix, tail):  # a near miss would fail in play
+                best[(src, dst)] = edge
+                return
 
     for seg in segments:
         pids = graph.seg_points[seg.id]
         ends = {pids[0]: "LEFT", pids[-1]: "RIGHT"}
         for pid, outward in ends.items():
             held = frozenset({outward})
-            record(pid, "fall", simulate(template, graph.point_pos(pid), (), held, tilemap, dt))
+            record(pid, "fall", (), held)
         starts = sorted(set(pids[::2]) | set(ends))
         for pid in starts:
             for direction in ("LEFT", "RIGHT", None):
                 tail = frozenset({direction}) if direction else frozenset()
                 for prefix in _variants(direction, holds, runup):
-                    record(pid, "jump", simulate(template, graph.point_pos(pid), prefix, tail, tilemap, dt))
+                    record(pid, "jump", prefix, tail)
 
     edges: dict[int, list[Edge]] = {pid: [] for pid in range(len(graph.points))}
     for seg in segments:

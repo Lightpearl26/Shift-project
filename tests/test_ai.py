@@ -293,3 +293,26 @@ def test_page_switch_releases_ai_keys() -> None:
     state["page"] = 0
     _tick(engine, level, eid)
     assert engine.get_component(eid, C.CONTROLLED).key_state == {}
+
+
+def test_unknown_state_flag_is_an_attribute_error() -> None:
+    from game_libs.ecs_core.components import State
+    with pytest.raises(AttributeError):
+        State().add_flag("WALKIN")
+    with pytest.raises(AttributeError):
+        State().has_flag("FOO")
+
+
+def test_move_to_with_a_bad_target_fails_cleanly(tmp_path, sounds) -> None:
+    engine = Engine()
+    level = _level(engine, FLOOR, player_pos=(900, GROUND_Y), nav_folder=tmp_path)
+    eid = _ai(engine, 100, GROUND_Y, """
+        page:
+            condition: True
+            commands:
+                move_to plaer
+                set_variable done True
+                wait 100
+    """)
+    assert _run_until(engine, level, eid, "done", 1)
+    assert engine.get_component(eid, C.AI)._ai_state["move_failed"] is True

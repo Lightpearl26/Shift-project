@@ -269,6 +269,13 @@ class NextPosition(Component):
 _STATE_VALUES: dict[str, int] = {name: member.value for name, member in EntityState.__members__.items()}
 
 
+
+def _state_value(flag: str) -> int:
+    try:
+        return _STATE_VALUES[flag]
+    except KeyError:
+        raise AttributeError(f"Unknown entity state {flag!r}") from None
+
 @dataclass
 class State(Component):
     """
@@ -284,14 +291,14 @@ class State(Component):
         Add states to the current flags
         """
         for flag in flags:
-            self.flags |= _STATE_VALUES[flag]
+            self.flags |= _state_value(flag)
 
     def remove_flag(self: State, *flags: str) -> None:
         """
         Remove states from the current flags
         """
         for flag in flags:
-            self.flags &= ~_STATE_VALUES[flag]
+            self.flags &= ~_state_value(flag)
 
     def has_flag(self: State, *flags: str) -> bool:
         """
@@ -299,7 +306,7 @@ class State(Component):
         """
         current = self.flags
         for flag in flags:
-            if not current & _STATE_VALUES[flag]:
+            if not current & _state_value(flag):
                 return False
         return True
 
@@ -313,7 +320,7 @@ class State(Component):
         """
         Test if Entity has any of the states listed
         """
-        return any(self.flags & _STATE_VALUES[flag] for flag in flags)
+        return any(self.flags & _state_value(flag) for flag in flags)
 
 
 @dataclass

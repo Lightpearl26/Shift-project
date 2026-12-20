@@ -16,6 +16,7 @@ from ..ecs_core.ai_input import set_ai_keys
 from ..ecs_core.physics import Body
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
+from .build import START_DISTANCE, START_SPEED
 from .predict import predict_landing, stop_x
 from .search import find_path
 
@@ -27,9 +28,7 @@ if TYPE_CHECKING:
 REPLAN_PERIOD = 0.5     # s, replan at least this often
 STUCK_TIME = 0.5        # s, holding a direction without moving this long means blocked
 STUCK_MOVE = 2.0        # px, movement under which the entity counts as not moving
-MAX_STUCK = 3           # successive blocks before giving up
-START_DISTANCE = 4.0    # px, how close to an edge's start point before playing it
-START_SPEED = 20.0      # px/s, how still the entity must be before playing an edge
+MAX_STUCK = 3           # successive blocks (or failed jumps) before giving up
 NO_KEYS: frozenset[str] = frozenset()
 
 
@@ -61,6 +60,7 @@ class PathFollower:
         self._stuck_time = 0.0
         self._stuck_x: float | None = None
         self._stuck_count = 0
+        self._failed_edges = 0
 
     # ----- public ----- #
     def update(self, engine: Engine, eid: int, level, target: Target, dt: float) -> str:
@@ -80,6 +80,8 @@ class PathFollower:
         on_ground = body.state.has_flag("ON_GROUND")
         if self._edge is not None:
             held = self._play_edge(body, on_ground)
+            if self.status != "running":
+                return self._finish(engine, eid, self.status)
             if held is not None:
                 set_ai_keys(engine, eid, held)
                 return self.status
@@ -95,7 +97,7 @@ class PathFollower:
         if here is None:
             here = self.graph.project(body.hitbox.pos)
 
-        if self._needs_replan(goal_seg) and self.service.try_search():
+        if self._needs_replan(goal_seg) and self.service.try_search(self):
             path = find_path(self.graph, self.graph.nearest_point(here, body.hitbox.pos.x), goal_seg, goal.x)
             if path is None:
                 return self._finish(engine, eid, "failed")
@@ -115,10 +117,14 @@ class PathFollower:
         if target.eid is not None:
             other = engine.get_component(target.eid, C.HITBOX).rect.inflate(2, 2)
             return body.hitbox.rect.colliderect(other)
+        if not body.state.has_flag("ON_GROUND") \
+                or abs(body.hitbox.pos.x - target.pos.x) > self.tolerance:
+            return False
+        goal = self.graph.project(target.pos)
         here = self.graph.segment_at(body.hitbox.pos)
-        return (here is not None and here == self.graph.project(target.pos)
-                and abs(body.hitbox.pos.x - target.pos.x) <= self.tolerance
-                and body.state.has_flag("ON_GROUND"))
+        if here is None:        # standing on another entity: as close as it gets if above the goal
+            return self.graph.project(body.hitbox.pos) == goal
+        return here == goal
 
     def _goal(self, engine: Engine, level, target: Target) -> Vector2:
         """Where to go: the target, or where an airborne target entity will land."""
@@ -142,7 +148,7 @@ class PathFollower:
             expected = self._edge_start + Vector2(dx, dy)
             if (body.hitbox.pos - expected).length() > self.graph.tile_size / 2:
                 self._edge = None                   # knocked off the planned trajectory
-                self._force_replan = True
+                self._edge_failed()
                 return NO_KEYS if not on_ground else None
         if not on_ground:
             self._airborne = True
@@ -157,11 +163,18 @@ class PathFollower:
         if self.graph.segment_at(body.hitbox.pos) == self.graph.points[edge.dst][0]:
             if self.path and self.path[0] is edge:
                 self.path.pop(0)
-            self._stuck_count = 0
+            self._stuck_count = self._failed_edges = 0
         else:
-            self._force_replan = True
+            self._edge_failed()
         self._edge = None
         return None
+
+    def _edge_failed(self) -> None:
+        """A jump or fall did not land where planned: replan, give up after MAX_STUCK in a row."""
+        self._force_replan = True
+        self._failed_edges += 1
+        if self._failed_edges >= MAX_STUCK:
+            self.status = "failed"
 
     def _walk_or_start(self, engine: Engine, eid: int, body: Body, level, here: int,
                        goal_seg: int, goal_x: float, dt: float) -> frozenset[str]:
@@ -170,7 +183,7 @@ class PathFollower:
         if here == goal_seg or nxt is None:
             aim, tolerance = goal_x, min(self.tolerance, START_DISTANCE)
         else:
-            aim, tolerance = self.graph.point_pos(nxt.src).x, START_DISTANCE
+            aim, tolerance = self.graph.point_pos(nxt.src).x + nxt.offset, START_DISTANCE
         x = body.hitbox.pos.x
         prev = engine.get_component(eid, C.CONTROLLED)
         prev_held = prev.prev_held if prev is not None else NO_KEYS
@@ -191,15 +204,11 @@ class PathFollower:
         return held
 
     def _steer(self, body: Body, level, aim: float, tolerance: float) -> frozenset[str]:
-        """Hold toward aim, releasing early enough to stop on it."""
-        x = body.hitbox.pos.x
-        if abs(aim - x) <= tolerance:
-            return NO_KEYS
-        key = "RIGHT" if aim > x else "LEFT"
+        """Hold toward aim, releasing once the body would coast to a stop on it, braking if past."""
         rest = stop_x(body, level.tilemap, self.service.dt)
-        if (key == "RIGHT" and rest >= aim) or (key == "LEFT" and rest <= aim):
+        if abs(aim - rest) <= tolerance:
             return NO_KEYS
-        return frozenset({key})
+        return frozenset({"RIGHT" if aim > rest else "LEFT"})
 
     def _watch_stuck(self, x: float, held: frozenset[str], dt: float, engine: Engine, eid: int) -> None:
         if not held:

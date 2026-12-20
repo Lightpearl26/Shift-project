@@ -41,6 +41,7 @@ class Edge:
     cost: float                             # seconds
     inputs: tuple[frozenset[str], ...] = () # held keys per tick, empty for "walk"
     trace: tuple[tuple[float, float], ...] = ()  # simulated offset from the start after each tick
+    offset: float = 0.0                     # px, the edge starts this far from src's position
 
 
 @dataclass

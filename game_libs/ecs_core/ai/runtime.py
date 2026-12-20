@@ -10,6 +10,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import Any, TYPE_CHECKING
 from operator import eq, ne, lt, le, gt, ge
+from ... import logger
 from ...geometry import Vector2
 
 from .registry import AI_CMD_REGISTRY, AI_COND_REGISTRY, ai_command, ai_condition
@@ -127,7 +128,12 @@ def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, target: Any,
         if y is None and str(target) == "player":
             goal = Target("player", Vector2(0, 0), level.player.eid)
         else:
-            goal = Target("point", Vector2(float(target), float(y)))
+            try:
+                goal = Target("point", Vector2(float(target), float(y)))
+            except (TypeError, ValueError):
+                logger.error(f"move_to: expected `player` or `x y`, got {target!r} {y!r}")
+                ai_comp._ai_state["move_failed"] = True
+                return 1
         ai_comp._cmd_state["follower"] = follower
         ai_comp._cmd_state["follower_target"] = goal
 

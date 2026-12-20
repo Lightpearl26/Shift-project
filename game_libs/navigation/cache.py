@@ -10,7 +10,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from hashlib import sha1
 from os import makedirs
-from os.path import join
+from os.path import dirname, join
 import pickle
 from typing import TYPE_CHECKING
 
@@ -23,8 +23,18 @@ if TYPE_CHECKING:
     from .graph import NavGraph
 
 DEFAULT_FOLDER = join("cache", "navgraphs")
-# bump when the graph format or the build algorithm changes
-FORMAT_VERSION = 3
+# bump when the graph format changes
+FORMAT_VERSION = 4
+# source files whose code shapes trajectories: editing one rebuilds every graph
+CODE_FILES = (join(dirname(dirname(__file__)), "ecs_core", "physics.py"), join(dirname(__file__), "build.py"))
+
+
+def _code_hash() -> str:
+    digest = sha1()
+    for path in CODE_FILES:
+        with open(path, "rb") as file:
+            digest.update(file.read())
+    return digest.hexdigest()
 
 
 def profile_key(template: Body, dt: float) -> str:
@@ -36,8 +46,8 @@ def profile_key(template: Body, dt: float) -> str:
         template.mass.value if template.mass else None,
         (walk.walk_speed, walk.run_speed) if walk else None,
         (jump.strength, jump.duration) if jump else None,
-        template.wstick is not None,
-        config.GRAVITY, config.DRAG_BASE, round(dt, 9),
+        template.wstick.duration if template.wstick is not None else None,
+        config.GRAVITY, config.DRAG_BASE, round(dt, 9), _code_hash(),
     )
     return sha1(repr(parts).encode()).hexdigest()[:16]
 

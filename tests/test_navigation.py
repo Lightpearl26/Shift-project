@@ -458,3 +458,118 @@ def test_full_jump_reaches_four_tiles_up() -> None:
     """A mass-60 body rises 161 px with 4 ticks of jump key, 223 px with the full 5."""
     graph = build_navgraph(_tilemap(_rows(r4=(8, 12))), _template(60.0), DT)
     assert (_seg(graph, 8).id, _seg(graph, 4).id) in _links(graph, "jump")
+
+
+# ----- Final review fixes ----- #
+def test_template_caught_mid_scripted_jump_still_gets_jump_edges() -> None:
+    template = _template()
+    template.jump.forced = True
+    template.jump.time_left = 0.1
+    graph = build_navgraph(_tilemap(_rows(r6=(8, 12))), template, DT)
+    assert (_seg(graph, 8).id, _seg(graph, 6).id) in _links(graph, "jump")
+
+
+def test_follower_standing_on_an_entity_above_the_target_ends(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    from tests.helpers_ecs import _level
+    from game_libs.navigation.service import NavService
+    engine = Engine()
+    level = _level(engine, _rows(), player_pos=(17 * TILE, 8 * TILE - 24))
+    level.nav = NavService(level.tilemap, DT, str(tmp_path))
+    block = engine.new_entity()
+    engine.add_component(block, C.HITBOX, {"x": 10 * TILE + 24, "y": 8 * TILE - 24, "width": 48, "height": 48})
+    engine.add_component(block, C.PROPERTIES, {})
+    eid = _body(engine, 10 * TILE + 24, 7 * TILE - 24, controlled=True)
+    engine.add_component(eid, C.ENTITYCOLLISION, {})
+    engine.get_component(eid, C.MASS).value = 60.0
+    for _ in range(5):
+        engine.update(level, DT)
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    target = Target("point", Vector2(10 * TILE + 24, 8 * TILE - 24))
+    assert _run(engine, level, [(PathFollower(graph, level.nav), eid, target)], seconds=5) != ["running"]
+
+
+def test_follower_gives_up_on_an_edge_that_keeps_failing(tmp_path, mute_audio) -> None:
+    """Graph built without the low ceiling that now stops every jump (stale graph)."""
+    from game_libs.navigation.follower import PathFollower, Target
+    from game_libs.navigation.service import NavService
+    engine, level, eid = _chase_setup(tmp_path, _rows(r6=(8, 12)))
+    graph = NavService(level.tilemap, DT, str(tmp_path)).graph_for(physics.Body.from_engine(engine, eid))
+    level.tilemap = _tilemap(_rows(r6=(8, 12), r7=(0, 7)))
+    target = Target("point", Vector2(10 * TILE + 24, _seg(graph, 6).y))
+    assert _run(engine, level, [(PathFollower(graph, level.nav), eid, target)], seconds=30) == ["failed"]
+
+
+def test_profile_key_tracks_physics_code(tmp_path, monkeypatch) -> None:
+    from game_libs.navigation import cache
+    fake = tmp_path / "physics_copy.py"
+    fake.write_text("A = 1\n")
+    monkeypatch.setattr(cache, "CODE_FILES", (str(fake),))
+    before = cache.profile_key(_template(), DT)
+    fake.write_text("A = 2\n")
+    assert cache.profile_key(_template(), DT) != before
+
+
+def test_profile_key_tracks_wall_stick_duration() -> None:
+    from game_libs.navigation.cache import profile_key
+    from game_libs.ecs_core.components import WallSticking
+    a, b = _template(), _template()
+    a.wstick, b.wstick = WallSticking(duration=0.5), WallSticking(duration=0.9)
+    assert profile_key(a, DT) != profile_key(b, DT)
+
+
+def test_search_budget_serves_a_turned_down_requester_first() -> None:
+    from game_libs.navigation.service import NavService
+    service = NavService(None, DT)
+    greedy, patient = object(), object()
+    served = []
+    for _ in range(4):
+        service.new_tick()
+        if service.try_search(greedy):      # asks first every tick (replans every tick)
+            served.append("greedy")
+        if service.try_search(patient):
+            served.append("patient")
+    assert "patient" in served[:2]
+    assert served.count("greedy") >= 1
+
+
+def test_air_edges_tolerate_the_follower_start_slack() -> None:
+    """The follower starts an edge up to START_DISTANCE away and below START_SPEED: still lands."""
+    from game_libs.navigation.build import START_DISTANCE, START_SPEED, place
+    tilemap = _tilemap_from_assets("tests")
+    template = _template(60.0)
+    template.walk.walk_speed, template.walk.run_speed = 150, 600
+    graph = build_navgraph(tilemap, template, DT)
+    for edges in graph.edges.values():
+        for edge in edges:
+            if edge.kind == "walk":
+                continue
+            for dx, vx in ((-START_DISTANCE, -START_SPEED), (START_DISTANCE, START_SPEED),
+                           (-START_DISTANCE, START_SPEED), (START_DISTANCE, -START_SPEED)):
+                body = place(template, graph.point_pos(edge.src) + Vector2(edge.offset + dx, 0))
+                body.vel.x = vx * 0.99
+                prev, airborne = frozenset(), False
+                for i in range(200):
+                    cur = edge.inputs[i] if i < len(edge.inputs) else edge.inputs[-1]
+                    physics.step(body, physics.key_states(prev, cur), tilemap, DT)
+                    prev = cur
+                    if not body.state.has_flag("ON_GROUND"):
+                        airborne = True
+                    elif airborne:
+                        break
+                assert graph.segment_at(body.hitbox.pos) == graph.points[edge.dst][0], (edge.kind, graph.point_pos(edge.src), dx, vx)
+
+
+def test_tight_jump_gets_a_shifted_start_instead_of_being_dropped() -> None:
+    """Tests map, TestAI_ifelse body: the only way up to the left ledge is a run-up jump that
+    misses from the grid point itself but lands from a few pixels further."""
+    tilemap = _tilemap_from_assets("tests")
+    template = _template(60.0)
+    template.walk.walk_speed, template.walk.run_speed = 150, 600
+    graph = build_navgraph(tilemap, template, DT)
+    ledge = graph.segment_at(Vector2(45, 312))
+    into = [e for es in graph.edges.values() for e in es
+            if e.kind != "walk" and graph.points[e.dst][0] == ledge and graph.points[e.src][0] != ledge]
+    assert into
+    assert all(graph.segment_at(graph.point_pos(e.src) + Vector2(e.offset, 0)) == graph.points[e.src][0]
+               for e in into)

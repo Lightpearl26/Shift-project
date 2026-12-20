@@ -29,6 +29,8 @@ class NavService:
         self.searches = 0
         self._graphs: dict[str, NavGraph] = {}
         self._budget = True
+        self._queue: list[int] = []         # requesters denied a search, served first
+        self._asked: set[int] = set()       # requesters seen this tick
 
     def graph_for(self, template: Body) -> NavGraph:
         """Graph for bodies with template's physics profile (memory, then disk cache)."""
@@ -40,11 +42,22 @@ class NavService:
     def new_tick(self) -> None:
         """Start a physics tick: one A* search becomes available."""
         self._budget = True
+        self._queue = [who for who in self._queue if who in self._asked]   # drop the ones who left
+        self._asked = set()
 
-    def try_search(self) -> bool:
-        """Take this tick's search if nobody did yet."""
-        if not self._budget:
+    def try_search(self, requester: object = None) -> bool:
+        """
+        Take this tick's search if nobody did yet. Requesters that were turned down are served
+        first, in order, so one entity replanning every tick cannot starve the others.
+        """
+        who = id(requester)
+        self._asked.add(who)
+        if not self._budget or (self._queue and self._queue[0] != who):
+            if who not in self._queue:
+                self._queue.append(who)
             return False
+        if self._queue:
+            self._queue.pop(0)
         self._budget = False
         self.searches += 1
         return True
