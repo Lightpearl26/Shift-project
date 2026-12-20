@@ -35,7 +35,7 @@ def place(template: Body, pos: Vector2) -> Body:
     body.hitbox.pos = Vector2(pos)
     body.next_pos.value = Vector2(pos)
     body.vel.value = Vector2(0, 0)
-    body.state.flags = EntityState.ON_GROUND
+    body.state.flags = int(EntityState.ON_GROUND)
     body.keys = {}
     if body.jump is not None:
         body.jump.time_left = 0.0

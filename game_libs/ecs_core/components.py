@@ -265,44 +265,55 @@ class NextPosition(Component):
 
 
 # ----- Flags Components ----- #
+# flag name -> int value (plain int operations are far cheaper than IntFlag ones)
+_STATE_VALUES: dict[str, int] = {name: member.value for name, member in EntityState.__members__.items()}
+
+
 @dataclass
 class State(Component):
     """
-    Current State of the Entity
+    Current State of the Entity (flags stored as a plain int of EntityState values)
     """
-    flags: EntityState = EntityState.NONE
+    flags: int = 0
+
+    def __post_init__(self: State) -> None:
+        self.flags = int(self.flags)
 
     def add_flag(self: State, *flags: str) -> None:
         """
         Add states to the current flags
         """
         for flag in flags:
-            self.flags |= getattr(EntityState, flag)
+            self.flags |= _STATE_VALUES[flag]
 
     def remove_flag(self: State, *flags: str) -> None:
         """
         Remove states from the current flags
         """
         for flag in flags:
-            self.flags &= ~getattr(EntityState, flag)
+            self.flags &= ~_STATE_VALUES[flag]
 
     def has_flag(self: State, *flags: str) -> bool:
         """
         Do same as has_all_flags but with str reference of flags
         """
-        return self.has_all_flags(*(getattr(EntityState, flag) for flag in flags))
+        current = self.flags
+        for flag in flags:
+            if not current & _STATE_VALUES[flag]:
+                return False
+        return True
 
     def has_all_flags(self: State, *flags: EntityState) -> bool:
         """
         Test if Entity has all states listed
         """
-        return all(self.flags & flag for flag in flags)
+        return all(self.flags & int(flag) for flag in flags)
 
     def has_any_flags(self: State, *flags: str) -> bool:
         """
         Test if Entity has any of the states listed
         """
-        return any(self.flags & getattr(EntityState, flag) for flag in flags)
+        return any(self.flags & _STATE_VALUES[flag] for flag in flags)
 
 
 @dataclass
@@ -310,33 +321,36 @@ class Properties(Component):
     """
     Current Properties of the Entity
     """
-    flags: EntityProperty = EntityProperty.NONE
+    flags: int = 0
+
+    def __post_init__(self: Properties) -> None:
+        self.flags = int(self.flags)
 
     def add_flag(self: Properties, *flags: EntityProperty) -> None:
         """
         Add properties to the current flags
         """
         for flag in flags:
-            self.flags |= flag
+            self.flags |= int(flag)
 
     def remove_flag(self: Properties, *flags: EntityProperty) -> None:
         """
         Remove properties from the current flags
         """
         for flag in flags:
-            self.flags &= ~flag
+            self.flags &= ~int(flag)
 
     def has_all_flags(self: Properties, *flags: EntityProperty) -> bool:
         """
         Test if Entity has all properties listed
         """
-        return all(self.flags & flag for flag in flags)
+        return all(self.flags & int(flag) for flag in flags)
 
     def has_any_flags(self: Properties, *flags: EntityProperty) -> bool:
         """
         Test if Entity has any of the properties listed
         """
-        return any(self.flags & flag for flag in flags)
+        return any(self.flags & int(flag) for flag in flags)
 
 
 # ----- Control Components ----- #

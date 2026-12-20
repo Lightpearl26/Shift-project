@@ -165,3 +165,61 @@ def test_edges_replay_exactly() -> None:
             physics.step(body, physics.key_states(prev, cur), tilemap, DT)
             prev = cur
         assert graph.segment_at(body.hitbox.pos) == graph.points[edge.dst][0]
+
+
+# ----- Cache and build budget ----- #
+def _tilemap_from_assets(name: str):
+    """Tilemap read from its JSON without loading any texture."""
+    import json
+    from os.path import join
+    from game_libs import config
+    from game_libs.level.tilemap import TileData, TilesetData, TilemapData
+    with open(join(config.TILEMAP_FOLDER, f"{name}.json"), encoding="utf-8") as file:
+        data = json.load(file)
+    with open(join(config.TILESET_DATA_FOLDER, f"{data['tileset']}.json"), encoding="utf-8") as file:
+        tileset = json.load(file)
+    tiles = [TileData(graphics=(), hitbox=t.get("hitbox")) for t in tileset["tiles"]]
+    width, height = data["size"]
+    return TilemapData(name, width, height, TilesetData(data["tileset"], tiles, tileset.get("tile_size", 48)),
+                       "", "", data["tiles"], [])
+
+
+def test_cache_roundtrip(tmp_path, monkeypatch) -> None:
+    from game_libs.navigation import cache
+    tilemap, template = _tilemap(_rows(r6=(8, 12))), _template()
+    first = cache.load_or_build(tilemap, template, DT, folder=str(tmp_path))
+    monkeypatch.setattr(cache, "build_navgraph", lambda *a: pytest.fail("rebuilt instead of cached"))
+    second = cache.load_or_build(tilemap, template, DT, folder=str(tmp_path))
+    assert second.edges == first.edges and second.segments == first.segments
+
+
+def test_map_key_changes_with_grid() -> None:
+    from game_libs.navigation.cache import map_key
+    assert map_key(_tilemap(_rows())) != map_key(_tilemap(_rows(r6=(8, 12))))
+    assert map_key(_tilemap(_rows())) == map_key(_tilemap(_rows()))
+
+
+def test_profile_key_changes_with_physics() -> None:
+    from game_libs.navigation.cache import profile_key
+    assert profile_key(_template(60), DT) != profile_key(_template(100), DT)
+    assert profile_key(_template(60), DT) != profile_key(_template(60), 1 / 60)
+
+
+def test_corrupt_cache_file_is_rebuilt(tmp_path) -> None:
+    from game_libs.navigation import cache
+    tilemap, template = _tilemap(_rows()), _template()
+    cache.load_or_build(tilemap, template, DT, folder=str(tmp_path))
+    for f in tmp_path.iterdir():
+        f.write_bytes(b"garbage")
+    assert cache.load_or_build(tilemap, template, DT, folder=str(tmp_path)).segments
+
+
+@pytest.mark.parametrize("mass", [60.0, 100.0])
+def test_build_budget_tests_map(mass) -> None:
+    import time
+    tilemap = _tilemap_from_assets("tests")
+    start = time.perf_counter()
+    graph = build_navgraph(tilemap, _template(mass), DT)
+    elapsed = time.perf_counter() - start
+    assert graph.segments
+    assert elapsed <= 2.0, f"build took {elapsed:.2f} s"
