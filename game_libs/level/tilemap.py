@@ -138,6 +138,21 @@ class TilemapData:
                         return True
         return False
 
+    def line_is_clear(self, start: tuple[float, float], end: tuple[float, float]) -> bool:
+        """
+        Test if the segment start -> end (pixels) crosses no colliding tile
+        (sampled every quarter tile)
+        """
+        tile_size = self.tileset.tile_size
+        (x0, y0), (x1, y1) = start, end
+        steps = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) / (tile_size / 4)))
+        for i in range(steps + 1):
+            t = i / steps
+            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            if self._hitbox_at(int(x // tile_size), int(y // tile_size)):
+                return False
+        return True
+
     def touch(self, rect: Rect) -> dict[str, bool]:
         """
         Test if a rect is touching a colliding tile in all 4 directions

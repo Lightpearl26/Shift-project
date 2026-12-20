@@ -74,13 +74,12 @@ def ai_idle(eid: int, engine: Engine, level: Level, dt: float, **kwargs: dict) -
 @ai_command("wait")
 def ai_wait(eid: int, engine: Engine, level: Level, dt: float, duration: float = 1.0) -> int:
     """AI wait command."""
-    ai_comp = engine.get_component(eid, "AI")
-    timer = ai_comp._ai_state.setdefault("wait_timer", 0.0)
-    timer += dt
-    ai_comp._ai_state["wait_timer"] = timer
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    timer = cmd_state.get("wait_timer", 0.0) + dt
     if timer >= duration:
-        ai_comp._ai_state["wait_timer"] = 0.0
+        cmd_state.pop("wait_timer", None)
         return 1
+    cmd_state["wait_timer"] = timer
     return 0
 
 
@@ -94,8 +93,7 @@ def ai_dialog(eid: int, engine: Engine, level: Level, dt: float, name: str, forc
 @ai_command("jump_to")
 def ai_jump_to(eid: int, engine: Engine, level: Level, dt: float, commandline: int) -> int:
     """AI jump to command."""
-    ai_comp = engine.get_component(eid, "AI")
-    ai_comp.page_logic.command_index = commandline
+    engine.get_component(eid, "AI").logic.goto(int(commandline))
     return 1
 
 
@@ -160,16 +158,25 @@ def ai_if(
     then: list,
     otherwise: list = None
 ) -> int:
-    """Conditional command for AI scripts."""
+    """
+    Conditional command for AI scripts.
+    The condition is evaluated once when the command starts; the chosen branch then runs
+    in sequence (each command once) until its end, even if the condition changes meanwhile.
+    """
     ai_comp = engine.get_component(eid, "AI")
     runtime = ai_comp.runtime
-    cond = AICondition.from_dict(condition)
-    cmds = then if cond.resolve(runtime, eid, engine, level) else (otherwise or [])
-    for cmd_dict in cmds:
-        cmd = AICommand.from_dict(cmd_dict)
-        result = cmd.run(runtime, eid, engine, level, dt)
-        if result == 0:
+    key = ("if", id(condition))
+    progress = ai_comp._cmd_state.get(key)
+    if progress is None:
+        branch = AICondition.from_dict(condition).resolve(runtime, eid, engine, level)
+        progress = ai_comp._cmd_state[key] = {"branch": branch, "index": 0}
+    cmds = then if progress["branch"] else (otherwise or [])
+    while progress["index"] < len(cmds):
+        cmd = AICommand.from_dict(cmds[progress["index"]])
+        if cmd.run(runtime, eid, engine, level, dt) == 0:
             return 0
+        progress["index"] += 1
+    del ai_comp._cmd_state[key]
     return 1
 
 
@@ -178,7 +185,7 @@ def ai_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     """Initialize a jump and wait until landing."""
     jump = engine.get_component(eid, "Jump")
     state = engine.get_component(eid, "State")
-    ai_state = engine.get_component(eid, "AI")._ai_state
+    ai_state = engine.get_component(eid, "AI")._cmd_state
     jumping = ai_state.get("jump", False)
     if not jumping:
         if state.has_flag("CAN_JUMP"):
@@ -188,23 +195,32 @@ def ai_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
             AudioManager.play_se("JUMP", position=tuple(engine.get_component(eid, "Hitbox").pos))
         return 0
     if state.has_flag("ON_GROUND"):
-        ai_state["jump"] = False
+        ai_state.pop("jump", None)
         return 1
     return 0
 
 
+def _move_by(eid: int, engine: Engine, level: Level, dt: float, dx: float) -> int:
+    """Move `dx` pixels from where the entity stood when the command started."""
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    pos = engine.get_component(eid, "Hitbox").pos
+    target = cmd_state.setdefault("move_by_target", (pos.x + dx, pos.y))
+    result = ai_move_to(eid, engine, level, dt, *target)
+    if result == 1:
+        cmd_state.pop("move_by_target", None)
+    return result
+
+
 @ai_command("move_left")
-def ai_move_left(eid: int, engine: Engine, level: Level, dt: float) -> int:
-    """Move the entity to the left."""
-    pos = engine.get_component(level.player.eid, "Hitbox").pos
-    return ai_move_to(eid, engine, level, dt, pos.x - 48, pos.y)
+def ai_move_left(eid: int, engine: Engine, level: Level, dt: float, distance: float = 48) -> int:
+    """Move the entity `distance` pixels to the left."""
+    return _move_by(eid, engine, level, dt, -float(distance))
 
 
 @ai_command("move_right")
-def ai_move_right(eid: int, engine: Engine, level: Level, dt: float) -> int:
-    """Move the entity to the right."""
-    pos = engine.get_component(level.player.eid, "Hitbox").pos
-    return ai_move_to(eid, engine, level, dt, pos.x + 48, pos.y)
+def ai_move_right(eid: int, engine: Engine, level: Level, dt: float, distance: float = 48) -> int:
+    """Move the entity `distance` pixels to the right."""
+    return _move_by(eid, engine, level, dt, float(distance))
 
 
 @ai_command("change_state")
@@ -341,9 +357,9 @@ def ai_condition_variable(
 ) -> bool:
     """Check a variable stored in AI state."""
     ai_comp = engine.get_component(eid, "AI")
-    var_value = ai_comp._ai_state.get(name)
-    if not var_value:
+    if name not in ai_comp._ai_state:
         return False
+    var_value = ai_comp._ai_state[name]
 
     ops = {
         "=": eq, "==": eq,
@@ -356,11 +372,7 @@ def ai_condition_variable(
     op_func = ops.get(operator)
     if not op_func:
         raise ValueError(f"Unknown operator '{operator}' in variable condition.")
-    right = _cast_literal(value)
-    left = var_value
-    if operator in ("<", "<=", ">", ">="):
-        left = _cast_literal(left)
-    return op_func(left, right)
+    return op_func(_cast_literal(var_value), _cast_literal(value))
 
 
 @ai_condition("distance_to_player")
@@ -414,10 +426,11 @@ def ai_condition_line_of_sight(
     level: Level,
     target_eid: int = None
 ) -> bool:
-    """Line of sight condition (not implemented yet)."""
-    if target_eid is None:
-        target_eid = level.player.eid
-    raise NotImplementedError
+    """True when no solid tile lies between the entity's center and the target's center."""
+    target_eid = level.player.eid if target_eid is None else int(target_eid)
+    start = engine.get_component(eid, "Hitbox").pos
+    end = engine.get_component(target_eid, "Hitbox").pos
+    return level.tilemap.line_is_clear(start, end)
 
 
 @ai_condition("collision_at")

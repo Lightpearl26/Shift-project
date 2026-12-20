@@ -15,7 +15,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import Any, Optional
 from enum import IntFlag, auto
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ..geometry import Rect, Vector2
 
 # import configs
@@ -361,6 +361,8 @@ class AI(Component):
     _ai_state: dict[str, any]
     logic: ai.Logic = ai.Idle()
     runtime: any = None
+    # progress of running commands (timers, latched targets); cleared on page change
+    _cmd_state: dict[Any, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict) -> AI:

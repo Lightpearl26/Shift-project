@@ -94,6 +94,12 @@ class AIPageLogic(Logic):
         self.pages = pages
         self.current_page = 0
         self.command_index = 0
+        self._jumped = False
+
+    def goto(self: AIPageLogic, index: int) -> None:
+        """Continue the current page at command `index` (used by jump_to)."""
+        self.command_index = index
+        self._jumped = True
 
     def __call__(self: AIPageLogic, eid: int, engine: Engine, level: Level, dt: float, runtime: AIRuntime) -> None:
         active_page = next(
@@ -104,6 +110,9 @@ class AIPageLogic(Logic):
         if active_page != self.current_page:
             self.current_page = active_page
             self.command_index = 0
+            ai_comp = engine.get_component(eid, "AI")
+            if ai_comp is not None:
+                ai_comp._cmd_state.clear()
 
         if self.current_page == -1:
             return
@@ -111,8 +120,9 @@ class AIPageLogic(Logic):
         page = self.pages[self.current_page]
         if self.command_index < len(page.commands):
             command = page.commands[self.command_index]
+            self._jumped = False
             result = command.run(runtime, eid, engine, level, dt)
-            if result == 1:
+            if result == 1 and not self._jumped:
                 self.command_index += 1
         else:
             self.command_index = 0
@@ -164,6 +174,23 @@ def _try_cast_literal(val):
     return _try_cast_number(val)
 
 
+def _split_top_level(params: str) -> list[str]:
+    """Split on commas that are not inside parentheses."""
+    parts, depth, current = [], 0, []
+    for char in params:
+        if char == ',' and depth == 0:
+            parts.append(''.join(current).strip())
+            current = []
+            continue
+        if char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+        current.append(char)
+    parts.append(''.join(current).strip())
+    return [p for p in parts if p]
+
+
 def parse_condition(line: str) -> dict[str, Any]:
     """Parse a condition line into a dict for runtime resolution."""
     m = re.match(r"([\w_]+)\((.*)\)", line.strip())
@@ -172,9 +199,15 @@ def parse_condition(line: str) -> dict[str, Any]:
         params = params.strip()
         if not params:
             return {'type': name, 'params': {}}
+        if name in ('and', 'or'):
+            return {'type': name, 'params': {
+                'conditions': [parse_condition(p) for p in _split_top_level(params)]
+            }}
+        if name == 'not':
+            return {'type': name, 'params': {'condition': parse_condition(params)}}
         if name in AI_COND_ARGS:
             arg_names = AI_COND_ARGS[name]
-            param_list = [p.strip() for p in re.split(r',\s*', params) if p.strip()]
+            param_list = _split_top_level(params)
             kargs = {}
             if (
                 len(arg_names) >= 2
