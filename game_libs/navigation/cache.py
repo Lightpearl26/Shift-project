@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 DEFAULT_FOLDER = join("cache", "navgraphs")
 # bump when the graph format changes
-FORMAT_VERSION = 5
+FORMAT_VERSION = 6
 # source files whose code shapes trajectories: editing one rebuilds every graph
 CODE_FILES = (join(dirname(dirname(__file__)), "ecs_core", "physics.py"), join(dirname(__file__), "build.py"),
               join(dirname(__file__), "graph.py"))

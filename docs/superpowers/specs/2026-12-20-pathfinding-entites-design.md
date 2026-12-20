@@ -105,29 +105,47 @@ clé : il n'est reconstruit que si l'un des deux change.
 l'entité peut se tenir debout (tuile solide dessous, hauteur de hitbox libre au-dessus). Un
 segment a des points d'appui échantillonnés tous les 1 tuile.
 
+**États = point d'appui + classe de vitesse.** La vitesse au sol est découpée en cinq
+classes : arrêté, demi-course et pleine course, dans chaque sens. Une classe correspond à une
+bande de vitesses : moins de 8 px/s pour l'arrêt, 40 à 60 % de la vitesse de course maximale
+pour la demi-course, 90 à 100 % pour la pleine course. Un saut depuis un état en course
+s'enchaîne dans la foulée, sans s'arrêter.
+
 **Arêtes**, chacune avec sa durée simulée (le coût) et la séquence d'entrées qui la réalise :
-- **marche :** implicite à l'intérieur d'un segment, coût = distance / vitesse max ;
-- **chute :** quitter un bord avec ou sans entrée horizontale maintenue ;
+- **marche :** d'un point au point voisin, depuis chaque classe, en tenant gauche, droite ou
+  rien. La durée et la classe d'arrivée sont mesurées une fois par profil, sur un sol plat ;
+- **freinage :** depuis chaque classe en mouvement, contre-braquer jusqu'à l'arrêt. L'arête
+  arrive au point où le corps s'arrête, dans l'état « arrêté » ;
+- **chute :** quitter un bord, arrêté, en demi-course ou en pleine course ;
 - **saut :** depuis des points d'appui, en combinant :
   - un appui sur JUMP court, moyen ou plein ;
   - une direction gauche, aucune ou droite ;
-  - une vitesse de départ nulle ou maximale. Une arête « vitesse max » mémorise l'élan
-    nécessaire, et n'est valable que si le segment offre cette place.
+  - un départ arrêté (avec ou sans élan rejoué depuis l'arrêt) ou un départ en demi-course
+    ou pleine course. Un départ en course n'existe que là où le corps peut réellement passer
+    à cette vitesse : pas de mur dans le dernier tick de course, ni dans la marge de départ.
 
 Une arête est retenue si la simulation atterrit sur un segment avant un délai maximal
 (3 s). Il est inutile de garder deux arêtes qui mènent au même segment depuis le même point.
 
-**Construction.** Hors collision, la physique est invariante par translation : on simule
-donc une fois par profil chaque trajectoire type depuis l'origine, puis on la balaie contre
-la carte depuis chaque point d'appui. On ne re-simule complètement avec `step` que les cas
-qui touchent une tuile avant l'atterrissage (plafond, mur). Budget : ≤ 2,5 s par graphe pour une
-carte 70×40 non mise en cache (le premier chargement d'un niveau reste sous 5 s, masqué au besoin
-par une transition), ≈ 0 avec le cache.
+**Construction.** La physique ne dépend de la carte que par les questions que pose
+`map_collide` (`colliderect`, `free_steps`, `touch`). On simule donc chaque trajectoire type une
+fois dans un monde de référence vide, en enregistrant ces questions et leurs réponses. On la
+balaie ensuite contre la vraie carte, décalée : tant que la carte répond pareil, la trajectoire
+est exacte. Dès qu'elle diverge, ce tick est simulé sur la vraie carte, puis une nouvelle
+référence prend le relais quand le corps est de nouveau à l'air libre.
+
+Les simulations tournent dans un pool de processus (8 au plus), démarré en arrière-plan au
+lancement du jeu. Chaque processus traite un lot de points de départ, vérification de marge
+comprise, et le processus principal fusionne les arêtes. Les nœuds de mur s'échangent par
+position. Budget : ≤ 2,5 s par graphe pour une carte 70×40 non mise en cache (le premier
+chargement d'un niveau reste sous 5 s, masqué au besoin par une transition), ≈ 0 avec le cache.
 
 ### 5. Recherche et réactivité
 
-- **A\*** sur le graphe, de la position courante (segment et point) au segment de la cible.
-  Heuristique : distance / vitesse maximale du profil. Budget : ≈ 1 ms.
+- **A\*** sur les états (point, classe de vitesse), de l'état courant au segment de la cible.
+  En pleine course, l'état de départ est le prochain point devant l'entité, pas le plus proche
+  (un point déjà dépassé ne peut plus lancer un saut dans la foulée). Heuristique :
+  distance / vitesse maximale du profil. Budget : quelques ms.
 - **Cible au sol :** son segment. **Cible en l'air :** on simule sa trajectoire avec `step`
   (ses entrées actuelles maintenues) jusqu'à l'atterrissage prévu, 1,5 s au plus ; ce
   segment devient la cible.
@@ -138,9 +156,10 @@ par une transition), ≈ 0 avec le cache.
   - et au minimum toutes les 0,5 s.
 - **Jamais en plein vol :** un saut lancé est mené à son terme, la physique ne permettant que
   30 % de contrôle en l'air. On replanifie à l'atterrissage.
-- **Couche locale :** sur le même segment que la cible, l'IA court directement vers elle et
-  freine pour s'arrêter à la tolérance. C'est aussi ce qui suit une cible mobile au sol à
-  chaque frame.
+- **Couche locale :** sur le même segment que la cible, l'IA court directement vers elle.
+  Pour une entité (arrivée au contact), elle garde la touche enfoncée sans freiner, tant que
+  son point d'arrêt reste sur la plateforme. Pour un point fixe, elle freine pour s'arrêter à
+  la tolérance. C'est aussi ce qui suit une cible mobile au sol à chaque frame.
 - Les recalculs de plusieurs poursuivants sont étalés : au plus une recherche A\* par frame,
   les autres attendent la frame suivante.
 
@@ -148,8 +167,11 @@ par une transition), ≈ 0 avec le cache.
 
 Un `PathFollower` par entité, rangé dans `AI._cmd_state` pour être remis à zéro avec la
 page :
-1. il court jusqu'au point de départ de l'arête suivante, avec l'élan voulu si l'arête
-   l'exige ;
+1. il court jusqu'au point de départ de l'arête suivante :
+   - pour un départ arrêté, il s'arrête dessus (à 4 px près, sous 8 px/s) ;
+   - pour un départ en course, il saute au tick le plus proche du point, si sa vitesse est
+     dans la classe prévue et qu'il tenait déjà la direction. Sinon il replanifie. Un
+     demi-tour d'élan prévu par A\* est suivi tel quel ;
 2. il rejoue la séquence d'entrées de l'arête ;
 3. à l'atterrissage, il vérifie le segment atteint et passe à l'arête suivante, ou
    replanifie.

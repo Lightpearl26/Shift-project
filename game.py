@@ -19,6 +19,7 @@ from game_libs.managers.scene import SceneManager
 from game_libs.managers.display import DisplayManager
 from game_libs.managers.options import OptionsManager
 from game_libs.assets_registry import AssetsRegistry
+from game_libs.navigation import build as navigation_build
 
 from game_libs import logger
 
@@ -39,6 +40,7 @@ def run_frame() -> None:
 def main() -> None:
     """Main function to run the game."""
     logger.info("======= Start Game =======")
+    navigation_build.warm_up(wait=False)    # pathfinding workers start while the game loads
     DisplayManager.init()
     AudioManager.init()
     AssetsRegistry.load_all_assets()
@@ -52,6 +54,7 @@ def main() -> None:
 
     logger.info("======= Shutdown Game =======")
     OptionsManager.save()
+    navigation_build.shut_down()
     AudioManager.shutdown()
     DisplayManager.shutdown()
     logger.info("======= Game Closed =======")

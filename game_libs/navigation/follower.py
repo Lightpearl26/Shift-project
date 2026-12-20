@@ -3,7 +3,9 @@
 """navigation.follower
 ___________________________________________________________________________________________________
 Drives an AI entity along a navigation path by holding keys, exactly like a player would, and
-replans whenever the target moves to another segment or the entity strays from the plan.
+replans whenever the target moves to another segment or the entity strays from the plan. Paths
+go through (point, speed class) states: a jump planned from a running state is taken in the
+stride, without stopping first.
 ___________________________________________________________________________________________________
 (c) Lafiteau Franck 2026
 """
@@ -17,6 +19,7 @@ from ..ecs_core.physics import Body
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
 from .build import START_DISTANCE, START_SPEED
+from .graph import nominal_speed, speed_band
 from .predict import predict_rest, stop_x
 from .search import find_path
 
@@ -109,10 +112,11 @@ class PathFollower:
             here = self.graph.segment_at(body.hitbox.pos)
             if here is None:
                 here = self.graph.project(body.hitbox.pos)
-            start = self.graph.nearest_point(here, body.hitbox.pos.x)
+            start = self._start_point(here, body)
+        speed = 0 if wall is not None else self.graph.speed_class(body.vel.x)
 
         if self._needs_replan(goal_key) and self.service.try_search(self):
-            path = find_path(self.graph, start, goal_seg, goal.x, goal_wall)
+            path = find_path(self.graph, start, goal_seg, goal.x, goal_wall, speed)
             if path is None:
                 return self._finish(engine, eid, "failed")
             self.path, self._planned, self._goal_key = path, True, goal_key
@@ -124,7 +128,8 @@ class PathFollower:
         if wall is not None:
             held = self._jump_off(engine, eid, body, wall)
         else:
-            held = self._walk_or_start(engine, eid, body, level, here, goal_seg, goal.x, dt)
+            held = self._walk_or_start(engine, eid, body, level, here, goal_seg, goal.x, dt,
+                                       target.eid is not None)
         if self.status == "running":
             set_ai_keys(engine, eid, held)
         return self.status
@@ -208,32 +213,96 @@ class PathFollower:
         if self._failed_edges >= MAX_STUCK:
             self.status = "failed"
 
+    def _start_point(self, here: int, body: Body) -> int:
+        """Point to plan from: the nearest one standing, the next one ahead when running (a
+        point already passed cannot start a jump in the stride)."""
+        graph, x, vx = self.graph, body.hitbox.pos.x, body.vel.x
+        if graph.speed_class(vx) == 0:
+            return graph.nearest_point(here, x)
+        way = 1 if vx > 0 else -1
+        margin = abs(vx) * self.service.dt / 2
+        pids = graph.seg_points[here]
+        for pid in (pids if way > 0 else pids[::-1]):
+            if (graph.points[pid][1] - x) * way > margin:
+                return pid
+        return graph.nearest_point(here, x)
+
     def _walk_or_start(self, engine: Engine, eid: int, body: Body, level, here: int,
-                       goal_seg: int, goal_x: float, dt: float) -> frozenset[str]:
-        """Walk toward the next jump/fall start (or the goal) and start the edge when ready."""
+                       goal_seg: int, goal_x: float, dt: float, chase: bool) -> frozenset[str]:
+        """Walk toward the next jump/fall start (or the goal) and start the edge when ready;
+        chase: the goal is an entity, reached on contact, so there is no stopping on it."""
         nxt = next((e for e in self.path if e.kind != "walk"), None)
-        if here == goal_seg or nxt is None:
-            aim, tolerance = goal_x, min(self.tolerance, START_DISTANCE)
-        else:
-            aim, tolerance = self.graph.point_pos(nxt.src).x + nxt.offset, START_DISTANCE
         x = body.hitbox.pos.x
         prev = engine.get_component(eid, C.CONTROLLED)
         prev_held = prev.prev_held if prev is not None else NO_KEYS
-
-        if nxt is not None and here != goal_seg and abs(aim - x) <= START_DISTANCE \
-                and abs(body.vel.x) < START_SPEED:
-            if prev_held:
-                return NO_KEYS                  # edges were simulated from released keys
-            while self.path and self.path[0] is not nxt:
-                self.path.pop(0)
-            self._edge, self._edge_tick, self._airborne, self._off_wall = nxt, 0, False, True
-            self._edge_start = Vector2(body.hitbox.pos)
-            self._reset_stuck()
-            return self._play_edge(body, True) or NO_KEYS
-
-        held = self._steer(body, level, aim, tolerance)
-        self._watch_stuck(x, held, dt, engine, eid)
+        if (here == goal_seg or nxt is None) and chase and self._stays_on(body, level, here):
+            held = frozenset({"RIGHT" if goal_x > x else "LEFT"})
+        elif here == goal_seg or nxt is None:
+            held = self._steer(body, level, goal_x, min(self.tolerance, START_DISTANCE))
+        elif nxt.speed_in != 0:
+            held = self._run_in(body, nxt, prev_held)
+        else:
+            aim = self.graph.point_pos(nxt.src).x + nxt.offset
+            if abs(aim - x) <= START_DISTANCE and abs(body.vel.x) < START_SPEED:
+                if prev_held:
+                    return NO_KEYS              # edges were simulated from released keys
+                return self._start_edge(body, nxt)
+            held = self._steer(body, level, aim, START_DISTANCE)
+        if self._edge is None:
+            self._watch_stuck(x, held, dt, engine, eid)
         return held
+
+    def _stays_on(self, body: Body, level, here: int) -> bool:
+        """Released now, the body would still come to rest on segment `here`."""
+        seg, ts = self.graph.segments[here], self.graph.tile_size
+        half = self.graph.body_size[0] / 2
+        rest = stop_x(body, level.tilemap, self.service.dt)
+        return seg.x0 * ts + half <= rest <= (seg.x1 + 1) * ts - half
+
+    def _start_edge(self, body: Body, edge: Edge) -> frozenset[str]:
+        """Start playing ground edge `edge` (the path's walks before it are done)."""
+        while self.path and self.path[0] is not edge:
+            self.path.pop(0)
+        self._edge, self._edge_tick, self._airborne, self._off_wall = edge, 0, False, True
+        self._edge_start = Vector2(body.hitbox.pos)
+        self._reset_stuck()
+        return self._play_edge(body, True) or NO_KEYS
+
+    def _run_in(self, body: Body, edge: Edge, prev_held: frozenset[str]) -> frozenset[str]:
+        """
+        Run toward the start of `edge`, a jump or fall planned in the stride, and start it on
+        the tick nearest to its start point, provided the speed is in the planned class and the
+        direction key was already held (as when the edge was simulated); else replan.
+        """
+        graph, dt = self.graph, self.service.dt
+        x, vx = body.hitbox.pos.x, body.vel.x
+        way = 1 if edge.speed_in > 0 else -1
+        direction = "RIGHT" if way > 0 else "LEFT"
+        ahead = (graph.point_pos(edge.src).x + edge.offset - x) * way   # < 0: start point passed
+        lo, hi = speed_band(edge.speed_in, graph.run_speed)
+        reach = round(max(abs(lo), abs(hi)) * dt / 2 + 2.0)
+        stride = abs(vx) * dt
+        if ahead <= stride / 2:                 # nearest tick to the start point
+            if ahead >= -reach and graph.in_class(vx, edge.speed_in) \
+                    and prev_held == frozenset({direction}):
+                return self._start_edge(body, edge)
+            self._force_replan = True           # came in too slow, too fast or too late
+            return frozenset({direction}) if ahead >= -reach else NO_KEYS
+        # a planned run-up away from the start point first: follow the path's walks
+        while self.path and self.path[0].kind == "walk":
+            walk = self.path[0]
+            back = graph.point_pos(walk.dst).x - graph.point_pos(walk.src).x
+            if (x - graph.point_pos(walk.dst).x) * back >= 0:
+                self.path.pop(0)                # walked past its end
+                continue
+            if back * way < 0:
+                return walk.action
+            break
+        if abs(edge.speed_in) == 2 or ahead <= 2.5 * stride + reach:
+            return frozenset({direction})       # full run, or the last ticks: key held
+        # half run: hold the key below the class speed, coast above it
+        return frozenset({direction}) if abs(vx) < abs(nominal_speed(edge.speed_in, graph.run_speed)) \
+            or vx * way < 0 else NO_KEYS
 
     def _jump_off(self, engine: Engine, eid: int, body: Body, wall: int) -> frozenset[str]:
         """Stuck to wall node `wall`: play the path's next edge, which starts there."""

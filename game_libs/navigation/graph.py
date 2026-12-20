@@ -42,6 +42,18 @@ class Edge:
     inputs: tuple[frozenset[str], ...] = () # held keys per tick, empty for "walk"
     trace: tuple[tuple[float, float], ...] = ()  # simulated offset from the start after each tick
     offset: float = 0.0                     # px, the edge starts this far from src's position
+    speed_in: int = 0                       # speed class at the start (see SPEEDS)
+    speed_out: int = 0                      # speed class at the end
+    action: frozenset[str] = frozenset()    # "walk": key held while walking it
+
+
+# Speed classes of a body on the ground: sign = direction (1 right, -1 left), 1 = half run,
+# 2 = full run, 0 = standing. A graph state is (point, speed class).
+SPEEDS = (-2, -1, 0, 1, 2)
+
+
+def state_id(pid: int, speed: int) -> int:
+    return pid * len(SPEEDS) + speed + 2
 
 
 # px: wall nodes sit on a vertical grid of this step; a body stuck to a wall is on the node of
@@ -68,6 +80,7 @@ class NavGraph:
     points: list[tuple[int, float]]         # (segment id, body center x); wall nodes: (-1 - wall id, x)
     edges: dict[int, list[Edge]]            # by src point
     max_speed: float                        # px/s, bound used by the A* heuristic
+    run_speed: float = 0.0                  # px/s, full ground run speed (speed class 2)
     seg_points: dict[int, list[int]] = field(init=False, repr=False)
     walls: list[WallNode] = field(default_factory=list)
 
@@ -83,6 +96,17 @@ class NavGraph:
         if seg < 0:
             return Vector2(x, self.walls[-1 - seg].y)
         return Vector2(x, self.segments[seg].y)
+
+    def speed_class(self, vx: float) -> int:
+        """Nearest speed class of a horizontal speed."""
+        half = abs(vx) / max(self.run_speed, 1e-6) * 2       # 0, 1 or 2 at the nominal speeds
+        size = min(2, int(half + 0.5))
+        return 0 if size == 0 else (size if vx > 0 else -size)
+
+    def in_class(self, vx: float, speed: int) -> bool:
+        """vx is close enough to speed class `speed` to start an edge simulated from it."""
+        lo, hi = speed_band(speed, self.run_speed)
+        return lo <= vx <= hi
 
     def is_wall(self, pid: int) -> bool:
         return self.points[pid][0] < 0
@@ -159,6 +183,30 @@ class NavGraph:
     def nearest_point(self, seg: int, x: float) -> int:
         """Point of segment seg closest to x."""
         return min(self.seg_points[seg], key=lambda pid: abs(self.points[pid][1] - x))
+
+
+# speed bands (fractions of the full run speed) an edge from each speed class must tolerate
+STAND_SPEED = 8.0       # px/s: below this a body counts as standing
+HALF_BAND = (0.4, 0.6)
+FULL_BAND = (0.9, 1.0)
+
+
+def speed_band(speed: int, run_speed: float) -> tuple[float, float]:
+    """Horizontal speeds (px/s, signed) belonging to speed class `speed`."""
+    if speed == 0:
+        return -STAND_SPEED, STAND_SPEED
+    lo, hi = HALF_BAND if abs(speed) == 1 else FULL_BAND
+    if speed > 0:
+        return lo * run_speed, hi * run_speed
+    return -hi * run_speed, -lo * run_speed
+
+
+def nominal_speed(speed: int, run_speed: float) -> float:
+    """Typical horizontal speed of class `speed`."""
+    if speed == 0:
+        return 0.0
+    lo, hi = HALF_BAND if abs(speed) == 1 else FULL_BAND
+    return (lo + hi) / 2 * run_speed * (1 if speed > 0 else -1)
 
 
 def find_segments(tilemap: TilemapData, body_size: tuple[int, int]) -> list[Segment]:

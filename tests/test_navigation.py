@@ -148,7 +148,12 @@ def test_ceiling_blocks_jump() -> None:
 def test_walk_edges_link_neighbour_points() -> None:
     graph = build_navgraph(_tilemap(_rows()), _template(), DT)
     walks = [e for e in graph.edges[0] if e.kind == "walk"]
-    assert [e.dst for e in walks] == [1] and walks[0].cost > 0
+    seg = graph.points[0][0]
+    assert all(graph.points[e.dst][0] == seg for e in walks) and all(e.cost > 0 for e in walks)
+    assert {e.dst for e in walks if e.speed_in == 0} == {1}     # one tile, from standing
+    # from standing, holding RIGHT walks there; a full run gets there faster than a start
+    starts = {(e.speed_in, tuple(sorted(e.action))): e for e in walks}
+    assert starts[(0, ("RIGHT",))].cost > starts[(2, ("RIGHT",))].cost
 
 
 def test_edges_replay_exactly() -> None:
@@ -158,15 +163,25 @@ def test_edges_replay_exactly() -> None:
     jumps = [e for edges in graph.edges.values() for e in edges if e.kind != "walk"]
     assert jumps
     for edge in jumps:
-        body = template.copy()
-        body.hitbox.pos = graph.point_pos(edge.src)
-        body.next_pos.value = Vector2(body.hitbox.pos)
-        body.state.add_flag("ON_GROUND")
-        prev = frozenset()
+        body, prev = _edge_start(graph, template, edge)
         for cur in edge.inputs:
             physics.step(body, physics.key_states(prev, cur), tilemap, DT)
             prev = cur
         assert graph.segment_at(body.hitbox.pos) == graph.points[edge.dst][0]
+
+
+def _edge_start(graph, template, edge, dx: float = 0.0, dvx: float = 0.0):
+    """Body on edge's start point at its speed class (nudged by dx, dvx), and the keys held
+    on the tick before."""
+    from game_libs.navigation.build import place
+    from game_libs.navigation.graph import nominal_speed
+    body = template.copy()
+    body = place(template, graph.point_pos(edge.src) + Vector2(edge.offset + dx, 0))
+    body.vel.x = nominal_speed(edge.speed_in, graph.run_speed) + dvx
+    if edge.speed_in:
+        body.xdir.value = 1.0 if edge.speed_in > 0 else -1.0
+        return body, frozenset({"RIGHT" if edge.speed_in > 0 else "LEFT"})
+    return body, frozenset()
 
 
 # ----- Cache and build budget ----- #
@@ -220,6 +235,8 @@ def test_corrupt_cache_file_is_rebuilt(tmp_path) -> None:
 def test_build_budget_tests_map(mass) -> None:
     import time
     tilemap = _tilemap_from_assets("tests")
+    from game_libs.navigation.build import warm_up
+    warm_up()      # the game starts the worker processes ahead of the first level load
     start = time.perf_counter()
     graph = build_navgraph(tilemap, _template(mass), DT)
     elapsed = time.perf_counter() - start
@@ -233,6 +250,8 @@ def test_build_budget_tests_map_with_wall_jumps() -> None:
     tilemap = _tilemap_from_assets("tests")
     template = _wall_template()
     template.walk.walk_speed, template.walk.run_speed = 150, 600
+    from game_libs.navigation.build import warm_up
+    warm_up()      # the game starts the worker processes ahead of the first level load
     start = time.perf_counter()
     graph = build_navgraph(tilemap, template, DT)
     elapsed = time.perf_counter() - start
@@ -549,8 +568,10 @@ def test_search_budget_serves_a_turned_down_requester_first() -> None:
 
 
 def test_air_edges_tolerate_the_follower_start_slack() -> None:
-    """The follower starts an edge up to START_DISTANCE away and below START_SPEED: still lands."""
-    from game_libs.navigation.build import START_DISTANCE, START_SPEED, place
+    """The follower starts an edge up to START_DISTANCE away and below START_SPEED (standing),
+    or anywhere in the speed band within half a tick of travel (running): still lands."""
+    from game_libs.navigation.build import START_DISTANCE, START_SPEED
+    from game_libs.navigation.graph import nominal_speed, speed_band
     tilemap = _tilemap_from_assets("tests")
     template = _template(60.0)
     template.walk.walk_speed, template.walk.run_speed = 150, 600
@@ -559,11 +580,17 @@ def test_air_edges_tolerate_the_follower_start_slack() -> None:
         for edge in edges:
             if edge.kind == "walk":
                 continue
-            for dx, vx in ((-START_DISTANCE, -START_SPEED), (START_DISTANCE, START_SPEED),
-                           (-START_DISTANCE, START_SPEED), (START_DISTANCE, -START_SPEED)):
-                body = place(template, graph.point_pos(edge.src) + Vector2(edge.offset + dx, 0))
-                body.vel.x = vx * 0.99
-                prev, airborne = frozenset(), False
+            if edge.speed_in == 0:
+                starts = [(dx * START_DISTANCE, dv * START_SPEED * 0.99)
+                          for dx in (-1, 1) for dv in (-1, 1)]
+            else:
+                lo, hi = speed_band(edge.speed_in, graph.run_speed)
+                reach = round(max(abs(lo), abs(hi)) * DT / 2 + 2.0)
+                nominal = nominal_speed(edge.speed_in, graph.run_speed)
+                starts = [(dx, (v - nominal) * 0.995) for dx in (-reach, reach) for v in (lo, hi)]
+            for dx, dvx in starts:
+                body, prev = _edge_start(graph, template, edge, dx, dvx)
+                airborne = False
                 for i in range(200):
                     cur = edge.inputs[i] if i < len(edge.inputs) else edge.inputs[-1]
                     physics.step(body, physics.key_states(prev, cur), tilemap, DT)
@@ -572,7 +599,7 @@ def test_air_edges_tolerate_the_follower_start_slack() -> None:
                         airborne = True
                     elif airborne:
                         break
-                assert graph.segment_at(body.hitbox.pos) == graph.points[edge.dst][0], (edge.kind, graph.point_pos(edge.src), dx, vx)
+                assert graph.segment_at(body.hitbox.pos) == graph.points[edge.dst][0], (edge.kind, edge.speed_in, graph.point_pos(edge.src), dx, dvx)
 
 
 def test_tight_jump_gets_a_shifted_start_instead_of_being_dropped() -> None:
@@ -678,3 +705,117 @@ def test_predict_rest_of_a_body_jumping_onto_a_wall() -> None:
     body.keys = {"RIGHT": KeyState.HELD, "JUMP": KeyState.HELD}
     pos, facing = predict_rest(body, tilemap, DT)
     assert facing == 1.0 and pos.x == pytest.approx(8 * TILE + 24, abs=2)
+
+
+# ----- Speed classes ----- #
+def _gap_rows() -> list[str]:
+    """Floor on row 8 with a 3-tile pit (cols 9..11) running down to the bottom."""
+    rows = [EMPTY_ROW] * 8 + ["#########...########", "#########...########"]
+    return rows
+
+
+def test_running_jump_edges_exist() -> None:
+    graph = build_navgraph(_tilemap(_gap_rows()), _template(), DT)
+    running = [e for es in graph.edges.values() for e in es if e.kind == "jump" and abs(e.speed_in) == 2]
+    assert running
+
+
+def test_path_from_a_running_state_jumps_without_stopping() -> None:
+    from game_libs.navigation.search import find_path
+    graph = build_navgraph(_tilemap(_gap_rows()), _template(), DT)
+    left, right = sorted((s for s in graph.segments if s.row == 8), key=lambda s: s.x0)
+    start = graph.seg_points[left.id][1]
+    path = find_path(graph, start, right.id, 16 * TILE, speed=2)
+    assert path is not None
+    air = [e for e in path if e.kind != "walk"]
+    assert air and all(e.speed_in != 0 for e in air)
+
+
+def test_follower_jumps_the_pit_in_its_stride(tmp_path, mute_audio) -> None:
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _gap_rows(), entity_tile=1, player_tile=18)
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    target = Target("point", Vector2(17 * TILE + 24, 8 * TILE - 24))
+    follower = PathFollower(graph, level.nav)
+    vel, state = engine.get_component(eid, C.VELOCITY), engine.get_component(eid, C.STATE)
+    speeds, took_off = [], []
+
+    def watch(tick):
+        if state.has_flag("ON_GROUND") and not took_off:
+            speeds.append(abs(vel.x))
+        elif not state.has_flag("ON_GROUND"):
+            took_off.append(tick)
+    assert _run(engine, level, [(follower, eid, target)], seconds=10, each_tick=watch) == ["arrived"]
+    top = max(speeds)
+    after_speedup = speeds[speeds.index(next(v for v in speeds if v >= 0.85 * top)):]
+    assert min(after_speedup) >= 0.4 * top      # no braking at the edge of the pit
+
+
+def test_running_entity_can_brake_to_a_standing_state() -> None:
+    graph = build_navgraph(_tilemap(_rows()), _template(), DT)
+    middle = graph.seg_points[_seg(graph, 8).id][5]
+    brakes = [e for e in graph.edges[middle] if e.kind == "walk" and e.speed_in == 2 and e.speed_out == 0]
+    assert brakes and all(e.action == frozenset({"LEFT"}) for e in brakes)
+
+
+def test_parallel_build_matches_serial_build() -> None:
+    template = _wall_template()
+    tilemap = _tilemap(_chimney())
+
+    def signature(graph):
+        def point(pid):
+            if graph.is_wall(pid):
+                wall = graph.wall_of(pid)
+                return ("wall", wall.x, wall.y, wall.facing)
+            return pid
+        return {(point(e.src), point(e.dst), e.kind, e.speed_in, e.speed_out, e.inputs, e.offset)
+                for edges in graph.edges.values() for e in edges}
+    parallel = build_navgraph(tilemap, template, DT)
+    serial = build_navgraph(tilemap, template, DT, parallel=False)
+    assert serial.walls and signature(parallel) == signature(serial)
+
+
+def test_follower_runs_into_a_player_on_its_platform_without_braking(tmp_path, mute_audio) -> None:
+    """Same floor, the player walks away: the chaser keeps the key held until contact."""
+    from game_libs.navigation.follower import PathFollower, Target
+    engine, level, eid = _chase_setup(tmp_path, _rows(), entity_tile=2, player_tile=8)
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    player = level.player.eid
+    if engine.get_component(player, C.CONTROLLED) is None:
+        engine.add_component(player, C.CONTROLLED, {"source": "player"})
+    engine.get_component(player, C.WALK).run_speed = 300.0     # slower than the chaser
+    released = []
+
+    def walk_away(tick):
+        engine.get_component(player, C.CONTROLLED).key_state = \
+            physics.key_states(frozenset({"RIGHT"}) if tick else frozenset(), frozenset({"RIGHT"}))
+        held = engine.get_component(eid, C.CONTROLLED).prev_held
+        if tick > 2 and not held:
+            released.append(tick)
+    target = Target("player", Vector2(0, 0), player)
+    assert _run(engine, level, [(PathFollower(graph, level.nav), eid, target)], seconds=6,
+                each_tick=walk_away) == ["arrived"]
+    assert not released
+
+
+def test_build_falls_back_to_serial_when_worker_processes_die(monkeypatch) -> None:
+    from concurrent.futures import Future
+    from concurrent.futures.process import BrokenProcessPool
+    from game_libs.navigation import build
+
+    class DeadPool:
+        def submit(self, *args, **kwargs):
+            future = Future()
+            future.set_exception(BrokenProcessPool("a worker died"))
+            return future
+
+        def shutdown(self, *args, **kwargs):
+            pass
+    monkeypatch.setattr(build, "_POOL", DeadPool())
+    monkeypatch.setattr(build, "WORKERS", 4)
+    monkeypatch.setattr(build, "_BREAKS", 0)
+    graph = build_navgraph(_tilemap(_rows(r6=(8, 12))), _template(), DT)
+    assert [e for edges in graph.edges.values() for e in edges if e.kind == "jump"]
+    assert build._POOL is None          # dropped: the next build starts fresh workers
+    build._BREAKS = build.MAX_BREAKS
+    assert build._pool() is None        # ...unless they keep dying: builds stay serial
