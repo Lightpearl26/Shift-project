@@ -44,6 +44,7 @@ from .level.components import Camera
 
 # import AssetsCache
 from .assets_cache import AssetsCache
+from .managers.display import DisplayManager
 
 # import config
 from . import config
@@ -247,6 +248,7 @@ class AssetsRegistry:
             entity = cls.new_entity(engine, entity_data)
             level.entities.append(entity)
 
+        DisplayManager.reset_history()
         logger.info(f"Level [{level_name}] loaded successfully")
         return level
 

@@ -29,6 +29,7 @@ from ..rendering.tilemap_renderer import TilemapRenderer
 from ..dialog.runtime import DialogRuntime
 from ..managers.dialog import DialogManager
 from ..managers.audio import AudioManager
+from ..managers.display import DisplayManager
 from ..managers.event import KeyState
 from .base import BaseScene
 from ..transitions import FadeIn, FadeOut
@@ -95,10 +96,12 @@ class GameTestScene(BaseScene):
         self._dialog_runtime = None
         self._dialog_runtime_name = None
         DialogManager.clear()
+        DisplayManager.enter_gameplay()
         logger.info(f"[GameTestScene] Entered scene '{self.name}'.")
 
     def on_exit(self) -> None:
         """Log when leaving the scene."""
+        DisplayManager.leave_gameplay()
         logger.info(f"[GameTestScene] Exited scene '{self.name}'.")
 
     def update(self, dt: float) -> None:

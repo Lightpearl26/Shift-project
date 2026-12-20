@@ -230,11 +230,13 @@ class OptionsManager:
     def set_dlss(cls, enabled: bool) -> None:
         """Request DLSS in gameplay (applied on the next gameplay entry)."""
         cls._set("dlss", enabled)
+        DisplayManager.set_dlss(enabled)
 
     @classmethod
     def set_reflex(cls, enabled: bool) -> None:
         """Request NVIDIA Reflex low latency."""
         cls._set("reflex", enabled)
+        DisplayManager.set_reflex(enabled)
 
     @classmethod
     def set_fps_cap(cls, fps: int) -> None:
@@ -326,6 +328,8 @@ class OptionsManager:
         try:
             DisplayManager.set_vsync(o["vsync"])
             DisplayManager.set_fps_cap(o["fps_cap"])
+            DisplayManager.set_dlss(o["dlss"])
+            DisplayManager.set_reflex(o["reflex"])
             DisplayManager.set_luminosity(o["luminosity"])
             DisplayManager.set_contrast(o["contrast"])
             DisplayManager.set_gamma(o["gamma"])

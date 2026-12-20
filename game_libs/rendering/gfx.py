@@ -6,12 +6,14 @@ ________________________________________________________________________________
 File infos:
 
     - Author: Franck Lafiteau
-    - Version: 1.0
+    - Version: 1.1
 ___________________________________________________________________________________________________
 Description:
     Gfx is the only drawing entry point of the game: scenes, renderers and transitions draw
     through it, and it alone talks to pyvkgame. Colours are Shift's (r, g, b[, a]) ints in
-    0-255. Two passes: world() draws under the world camera, ui() draws the interface.
+    0-255. Two passes: world() draws under the world camera in 1920x1080 world units
+    whatever the canvas size (reduced in gameplay for DLSS / the upscaler), ui() draws the
+    interface in 1920x1080 units, into the full-resolution UI layer when it is enabled.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -56,12 +58,40 @@ class Gfx:
         self.size: tuple[int, int] = logical_size
         self.color_grade: pv.Effect | None = None
         self._world_camera: pv.Camera = pv.Camera()
+        self._ui_camera: pv.Camera = pv.Camera()
+        self._ui_layer: pv.Texture | None = None
+        self._in_ui: bool = False
         self._polygons: dict[tuple, tuple[pv.Texture, tuple[int, int]]] = {}
+
+    @property
+    def world_camera(self) -> pv.Camera:
+        """Camera of the world pass (DLSS motion vectors follow it)."""
+        return self._world_camera
+
+    def use_ui_layer(self, enabled: bool) -> None:
+        """Draw the interface into a full-resolution layer over the scaled canvas, or not."""
+        self._ui_layer = None
+        self.renderer.set_ui_layer(None)
+        if enabled:
+            self._ui_layer = self.renderer.create_render_target(*self.renderer.swapchain_size)
+            self.renderer.set_ui_layer(self._ui_layer)
 
     # ----- Frame and passes ----- #
     def begin(self) -> None:
-        """Start drawing a frame (UI pass by default)."""
+        """Start drawing a frame: clear the UI layer and fit its camera to the canvas."""
         self.renderer.camera = None
+        if self._ui_layer is None:
+            return
+        if self._ui_layer.size != self.renderer.swapchain_size:
+            self.use_ui_layer(True)
+        with self.layer(self._ui_layer):
+            self.renderer.clear()
+        x, y, w, h = self.renderer.viewport
+        lw, lh = self._ui_layer.size
+        cam = self._ui_camera
+        cam.zoom = w / self.size[0]
+        cam.x = self.size[0] / 2 - lw / 2 - (x + w / 2 - lw / 2) / cam.zoom
+        cam.y = self.size[1] / 2 - lh / 2 - (y + h / 2 - lh / 2) / cam.zoom
 
     def end(self) -> None:
         """Finish drawing a frame."""
@@ -69,8 +99,10 @@ class Gfx:
 
     def set_world_camera(self, x: float, y: float, zoom: float = 1.0) -> None:
         """Place the world camera: (x, y) is the world point at the top-left of the view."""
+        width, height = self.renderer.logical_size
         cam = self._world_camera
-        cam.x, cam.y, cam.zoom = x, y, zoom
+        cam.zoom = zoom * width / self.size[0]
+        cam.x, cam.y = x + (self.size[0] - width) / 2, y + (self.size[1] - height) / 2
 
     @contextmanager
     def world(self) -> Iterator[None]:
@@ -81,10 +113,20 @@ class Gfx:
 
     @contextmanager
     def ui(self) -> Iterator[None]:
-        """Draw the interface (no camera)."""
-        previous, self.renderer.camera = self.renderer.camera, None
-        yield
-        self.renderer.camera = previous
+        """Draw the interface (nested calls stay in the same pass)."""
+        if self._in_ui:
+            yield
+            return
+        previous, self._in_ui = self.renderer.camera, True
+        if self._ui_layer is not None:
+            self.renderer.set_target(self._ui_layer)
+        self.renderer.camera = self._ui_camera if self._ui_layer is not None else None
+        try:
+            yield
+        finally:
+            if self._ui_layer is not None:
+                self.renderer.set_target(None)
+            self.renderer.camera, self._in_ui = previous, False
 
     @contextmanager
     def layer(self, target: pv.Texture) -> Iterator[None]:

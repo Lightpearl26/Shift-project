@@ -25,6 +25,7 @@ from time import perf_counter, sleep
 # import external modules
 import cv2
 import pyvkgame as pv
+from pyvkgame import streamline
 
 # import config
 from .. import config
@@ -38,6 +39,7 @@ from ..rendering.gfx import Gfx
 from .event import EventManager
 
 COLORBLIND_MODES: tuple[str, ...] = ("none", "protanopia", "deuteranopia", "tritanopia")
+UPSCALE_FACTOR: float = 0.67  # gameplay canvas / 1920x1080 (DLSS picks the closest mode)
 
 
 # ----- DisplayManager class ----- #
@@ -56,6 +58,8 @@ class DisplayManager:
     _dt: float = 0.0
     _last: float = 0.0
     _screenshot: Path | None = None
+    _dlss: bool = False
+    _reflex: bool = False
 
     @classmethod
     def init(cls, window: pv.Window | None = None, renderer: pv.Renderer | None = None) -> None:
@@ -161,6 +165,54 @@ class DisplayManager:
     def set_fps_cap(cls, fps: int) -> None:
         """FPS cap applied when vsync is off (0 = unlimited)."""
         cls._fps_cap = max(0, fps)
+
+    # ----- Gameplay scaling ----- #
+    @classmethod
+    def set_dlss(cls, enabled: bool) -> None:
+        """Use DLSS in gameplay when available (applied on the next enter_gameplay())."""
+        cls._dlss = enabled
+
+    @classmethod
+    def set_reflex(cls, enabled: bool) -> None:
+        """Use NVIDIA Reflex low latency when available."""
+        cls._reflex = enabled
+        if cls.renderer is not None and cls.renderer.reflex_low_latency_available:
+            cls.renderer.reflex_mode = (pv.ReflexMode.LOW_LATENCY if enabled
+                                        else pv.ReflexMode.OFF)
+
+    @classmethod
+    def dlss_available(cls) -> bool:
+        """DLSS can run on this machine."""
+        return cls.renderer.dlss_available
+
+    @classmethod
+    def enter_gameplay(cls) -> None:
+        """Render the world on a reduced canvas upscaled by DLSS, or else by the upscaler."""
+        r = cls.renderer
+        width, height = config.WINDOW_SIZE
+        if cls._dlss and cls.dlss_available():
+            r.scale_mode = pv.ScaleMode.DLSS
+            r.logical_size = r.dlss_render_size(streamline.dlss_quality_for_ratio(1 / UPSCALE_FACTOR))
+        else:
+            r.scale_mode = pv.ScaleMode.UPSCALE
+            r.logical_size = (round(width * UPSCALE_FACTOR), round(height * UPSCALE_FACTOR))
+        r.motion_camera = cls.gfx.world_camera
+        cls.gfx.use_ui_layer(True)
+        cls.reset_history()
+        logger.info(f"[DisplayManager] Gameplay: {r.scale_mode.name} at {r.logical_size}")
+
+    @classmethod
+    def leave_gameplay(cls) -> None:
+        """Back to the full 1920x1080 canvas fitted to the window."""
+        r = cls.renderer
+        r.scale_mode, r.logical_size, r.motion_camera = pv.ScaleMode.FIT, config.WINDOW_SIZE, None
+        cls.gfx.use_ui_layer(False)
+
+    @classmethod
+    def reset_history(cls) -> None:
+        """Drop the DLSS history (scene cut, level load)."""
+        if cls.renderer is not None:
+            cls.renderer.dlss_reset()
 
     # ----- Post-process ----- #
     @classmethod
