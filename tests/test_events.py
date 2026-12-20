@@ -28,11 +28,11 @@ def em(window):
     EventManager.bind(window)
     EventManager.set_key_mapping(config.DEFAULT_KEY_BINDINGS)
     EventManager.set_gamepad_mapping(config.DEFAULT_GAMEPAD_BINDINGS)
-    window.clear_virtual_gamepad(0)
+    window.set_virtual_gamepad(0)
     window.poll_events()
     EventManager.update(0.0)
     yield EventManager
-    window.clear_virtual_gamepad(0)
+    window.set_virtual_gamepad(0)
     for key in window.keyboard.down_keys:
         window.inject_key(key, down=False)
     window.poll_events()

@@ -37,9 +37,11 @@ def pytest_collection_modifyitems(config, items) -> None:
 
 @pytest.fixture(scope="session")
 def window():
-    """Hidden 1920x1080 window."""
+    """Hidden 1920x1080 window; a neutral virtual pad hides any real pad in slot 0."""
     import pyvkgame as pv
-    return pv.Window("Shift tests", 1920, 1080, visible=False)
+    win = pv.Window("Shift tests", 1920, 1080, visible=False)
+    win.set_virtual_gamepad(0)
+    return win
 
 
 @pytest.fixture(scope="session")

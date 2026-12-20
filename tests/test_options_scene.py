@@ -40,7 +40,7 @@ def options(window, renderer, monkeypatch):
     monkeypatch.setattr(OptionsManager, "save", classmethod(lambda cls: None))
     SceneManager.change_scene("Options")
     yield SceneManager.get_current_scene()
-    window.clear_virtual_gamepad(0)
+    window.set_virtual_gamepad(0)
     for key in window.keyboard.down_keys:
         window.inject_key(key, down=False)
     game.run_frame()
