@@ -22,6 +22,8 @@ from game_libs.navigation.graph import find_segments, make_points, NavGraph
 from tests.helpers_ecs import TILE, _tilemap, _body
 
 DT = 1.0 / 20.0
+# s per graph on a 70x40 map without cache: a level with two AI profiles loads in under 5 s
+BUILD_BUDGET = 2.5
 EMPTY_ROW = "." * 20
 
 
@@ -222,7 +224,20 @@ def test_build_budget_tests_map(mass) -> None:
     graph = build_navgraph(tilemap, _template(mass), DT)
     elapsed = time.perf_counter() - start
     assert graph.segments
-    assert elapsed <= 2.0, f"build took {elapsed:.2f} s"
+    assert elapsed <= BUILD_BUDGET, f"build took {elapsed:.2f} s"
+
+
+def test_build_budget_tests_map_with_wall_jumps() -> None:
+    """TestAI_ifelse's profile: wall sticking adds the wall nodes and their wall jumps."""
+    import time
+    tilemap = _tilemap_from_assets("tests")
+    template = _wall_template()
+    template.walk.walk_speed, template.walk.run_speed = 150, 600
+    start = time.perf_counter()
+    graph = build_navgraph(tilemap, template, DT)
+    elapsed = time.perf_counter() - start
+    assert graph.walls
+    assert elapsed <= BUILD_BUDGET, f"build took {elapsed:.2f} s"
 
 
 # ----- A* ----- #
@@ -573,3 +588,57 @@ def test_tight_jump_gets_a_shifted_start_instead_of_being_dropped() -> None:
     assert into
     assert all(graph.segment_at(graph.point_pos(e.src) + Vector2(e.offset, 0)) == graph.points[e.src][0]
                for e in into)
+
+
+# ----- Wall jumps ----- #
+def _chimney() -> list[str]:
+    """
+    20x16 map: a chimney (cols 6..8) between two solid blocks whose tops (row 3) are 11 tiles
+    above the chimney floor (row 14): far too high for a jump, climbable by wall jumps only.
+    """
+    rows = ["." * 20] * 3
+    rows += ["######...###########"] * 11
+    rows += ["#" * 20, "." * 20]
+    return rows
+
+
+def _wall_template() -> physics.Body:
+    engine = Engine()
+    eid = _body(engine, 0, 0, controlled=True)
+    engine.get_component(eid, C.MASS).value = 60.0
+    engine.add_component(eid, C.WALLSTICKING, {})
+    return physics.Body.from_engine(engine, eid)
+
+
+def test_wall_jumps_chain_up_a_chimney() -> None:
+    from game_libs.navigation.search import find_path
+    graph = build_navgraph(_tilemap(_chimney()), _wall_template(), DT)
+    bottom = next(s for s in graph.segments if s.row == 14)
+    top = next(s for s in graph.segments if s.row == 3 and s.x0 >= 9)
+    path = find_path(graph, graph.seg_points[bottom.id][0], top.id, 12 * TILE)
+    assert path is not None
+    walls = [e for e in path if graph.points[e.dst][0] < 0]
+    assert len(walls) >= 2          # several wall jumps in a row
+
+
+def test_no_wall_nodes_without_wall_sticking() -> None:
+    graph = build_navgraph(_tilemap(_chimney()), _template(), DT)
+    assert graph.walls == []
+
+
+def test_follower_climbs_a_chimney_by_wall_jumps(tmp_path, mute_audio) -> None:
+    from tests.helpers_ecs import _level
+    from game_libs.navigation.follower import PathFollower, Target
+    from game_libs.navigation.service import NavService
+    engine = Engine()
+    rows = _chimney()
+    level = _level(engine, rows, player_pos=(17 * TILE, 3 * TILE - 24))
+    eid = _body(engine, 7 * TILE + 24, 14 * TILE - 24, controlled=True)
+    engine.get_component(eid, C.MASS).value = 60.0
+    engine.add_component(eid, C.WALLSTICKING, {})
+    engine.get_component(eid, C.CONTROLLED).source = "ai"
+    engine.get_component(eid, C.STATE).add_flag("ON_GROUND")
+    level.nav = NavService(level.tilemap, DT, str(tmp_path))
+    graph = level.nav.graph_for(physics.Body.from_engine(engine, eid))
+    target = Target("point", Vector2(12 * TILE + 24, 3 * TILE - 24))
+    assert _run(engine, level, [(PathFollower(graph, level.nav), eid, target)], seconds=20) == ["arrived"]

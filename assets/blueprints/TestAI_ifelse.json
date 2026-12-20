@@ -11,7 +11,8 @@
         "Properties",
         "NextPosition",
         "MapCollision",
-        "EntityCollision"
+        "EntityCollision",
+        "WallSticking"
     ],
     "overrides": {
         "Hitbox": {"width": 48, "height": 48},

@@ -60,3 +60,29 @@ def test_body_view_shares_components_and_copy_does_not() -> None:
     copy = physics.Body.from_engine(engine, eid)
     engine.get_component(eid, C.HITBOX).pos.x = 99
     assert view.hitbox.pos.x == 99 and copy.hitbox.pos.x == 10
+
+
+def test_free_steps_matches_moving_pixel_by_pixel() -> None:
+    import random
+    from game_libs.geometry import Rect
+    from tests.helpers_ecs import _tilemap
+    random.seed(7)
+    rows = ["".join(random.choice("#....") for _ in range(20)) for _ in range(12)]
+    tilemap = _tilemap(rows)
+
+    def brute(rect, axis, sign, n):
+        r = rect.copy()
+        for k in range(n):
+            if axis == "x":
+                r.x += sign
+            else:
+                r.y += sign
+            if tilemap.colliderect(r):
+                return k
+        return n
+
+    for _ in range(20000):
+        rect = Rect(random.randint(-60, 20 * 48 + 60), random.randint(-60, 12 * 48 + 60),
+                    random.choice([1, 47, 48, 50]), random.choice([1, 48, 60]))
+        axis, sign, n = random.choice("xy"), random.choice((-1, 1)), random.randint(0, 120)
+        assert tilemap.free_steps(rect, axis, sign, n) == brute(rect, axis, sign, n), (rect, axis, sign, n)

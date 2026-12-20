@@ -57,6 +57,7 @@ class PathFollower:
         self._edge_tick = 0
         self._edge_start = Vector2(0, 0)
         self._airborne = False
+        self._off_wall = True               # the edge being played has left its starting wall
         self._stuck_time = 0.0
         self._stuck_x: float | None = None
         self._stuck_count = 0
@@ -85,7 +86,10 @@ class PathFollower:
             if held is not None:
                 set_ai_keys(engine, eid, held)
                 return self.status
-        if not on_ground:
+        wall = None
+        if not on_ground and body.state.has_flag("WALL_STICKING"):
+            wall = self.graph.wall_at(body.hitbox.pos, body.xdir.value)
+        if not on_ground and wall is None:
             set_ai_keys(engine, eid, NO_KEYS)
             return self.status
 
@@ -93,12 +97,18 @@ class PathFollower:
         goal_seg = self.graph.project(goal)
         if goal_seg is None:
             return self._finish(engine, eid, "failed")
-        here = self.graph.segment_at(body.hitbox.pos)
-        if here is None:
-            here = self.graph.project(body.hitbox.pos)
+        if wall is not None:
+            here, start = None, wall
+            if not (self.path and self.path[0].src == wall):
+                self._force_replan = True       # stuck to another cell than planned
+        else:
+            here = self.graph.segment_at(body.hitbox.pos)
+            if here is None:
+                here = self.graph.project(body.hitbox.pos)
+            start = self.graph.nearest_point(here, body.hitbox.pos.x)
 
         if self._needs_replan(goal_seg) and self.service.try_search(self):
-            path = find_path(self.graph, self.graph.nearest_point(here, body.hitbox.pos.x), goal_seg, goal.x)
+            path = find_path(self.graph, start, goal_seg, goal.x)
             if path is None:
                 return self._finish(engine, eid, "failed")
             self.path, self._planned, self._goal_seg = path, True, goal_seg
@@ -107,7 +117,10 @@ class PathFollower:
             set_ai_keys(engine, eid, NO_KEYS)
             return self.status
 
-        held = self._walk_or_start(engine, eid, body, level, here, goal_seg, goal.x, dt)
+        if wall is not None:
+            held = self._jump_off(engine, eid, body, wall)
+        else:
+            held = self._walk_or_start(engine, eid, body, level, here, goal_seg, goal.x, dt)
         if self.status == "running":
             set_ai_keys(engine, eid, held)
         return self.status
@@ -150,17 +163,25 @@ class PathFollower:
                 self._edge = None                   # knocked off the planned trajectory
                 self._edge_failed()
                 return NO_KEYS if not on_ground else None
+        on_wall = body.state.has_any_flags("WALL_STICKING", "WALL_SLIDING")
         if not on_ground:
             self._airborne = True
-        landed = on_ground and self._airborne
+        if not on_wall:
+            self._off_wall = True
+        stuck = self._off_wall and body.state.has_flag("WALL_STICKING")
+        landed = (on_ground and self._airborne) or stuck
         if not landed and self._edge_tick < len(edge.inputs):
             held = edge.inputs[self._edge_tick]
             self._edge_tick += 1
             return held
-        if not on_ground:
+        if not landed:
             return NO_KEYS                      # inputs played, still falling
-        # landed: check the plan held
-        if self.graph.segment_at(body.hitbox.pos) == self.graph.points[edge.dst][0]:
+        # landed (or stuck to a wall): check the plan held
+        if self.graph.is_wall(edge.dst):
+            held = stuck and self.graph.same_face(edge.dst, body.hitbox.pos, body.xdir.value)
+        else:
+            held = on_ground and self.graph.segment_at(body.hitbox.pos) == self.graph.points[edge.dst][0]
+        if held:
             if self.path and self.path[0] is edge:
                 self.path.pop(0)
             self._stuck_count = self._failed_edges = 0
@@ -194,7 +215,7 @@ class PathFollower:
                 return NO_KEYS                  # edges were simulated from released keys
             while self.path and self.path[0] is not nxt:
                 self.path.pop(0)
-            self._edge, self._edge_tick, self._airborne = nxt, 0, False
+            self._edge, self._edge_tick, self._airborne, self._off_wall = nxt, 0, False, True
             self._edge_start = Vector2(body.hitbox.pos)
             self._reset_stuck()
             return self._play_edge(body, True) or NO_KEYS
@@ -202,6 +223,17 @@ class PathFollower:
         held = self._steer(body, level, aim, tolerance)
         self._watch_stuck(x, held, dt, engine, eid)
         return held
+
+    def _jump_off(self, engine: Engine, eid: int, body: Body, wall: int) -> frozenset[str]:
+        """Stuck to wall node `wall`: play the path's next edge, which starts there."""
+        if not (self.path and self.path[0].src == wall):
+            return NO_KEYS
+        prev = engine.get_component(eid, C.CONTROLLED)
+        if prev is not None and prev.prev_held:
+            return NO_KEYS                      # edges were simulated from released keys
+        self._edge, self._edge_tick, self._airborne, self._off_wall = self.path[0], 0, True, False
+        self._edge_start = Vector2(body.hitbox.pos)
+        return self._play_edge(body, False) or NO_KEYS
 
     def _steer(self, body: Body, level, aim: float, tolerance: float) -> frozenset[str]:
         """Hold toward aim, releasing once the body would coast to a stop on it, braking if past."""

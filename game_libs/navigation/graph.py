@@ -44,26 +44,73 @@ class Edge:
     offset: float = 0.0                     # px, the edge starts this far from src's position
 
 
+# px: wall nodes sit on a vertical grid of this step; a body stuck to a wall is on the node of
+# its grid cell (within half a step)
+WALL_STEP = 48.0
+WALL_SNAP = WALL_STEP / 2
+
+
+@dataclass
+class WallNode:
+    """Where a body hangs stuck to a wall (wall sticking), ready to wall jump."""
+    id: int
+    x: float            # body center while stuck
+    y: float
+    facing: float       # 1.0: the wall is on the right, -1.0: on the left
+
+
 @dataclass
 class NavGraph:
     """Walkable segments, standing points and edges for one body profile on one map."""
     tile_size: int
     body_size: tuple[int, int]
     segments: list[Segment]
-    points: list[tuple[int, float]]         # (segment id, body center x)
+    points: list[tuple[int, float]]         # (segment id, body center x); wall nodes: (-1 - wall id, x)
     edges: dict[int, list[Edge]]            # by src point
     max_speed: float                        # px/s, bound used by the A* heuristic
     seg_points: dict[int, list[int]] = field(init=False, repr=False)
+    walls: list[WallNode] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.seg_points = {s.id: [] for s in self.segments}
         for pid, (seg, _) in enumerate(self.points):
-            self.seg_points[seg].append(pid)
+            if seg >= 0:
+                self.seg_points[seg].append(pid)
 
     def point_pos(self, pid: int) -> Vector2:
-        """Body center when standing on point pid."""
+        """Body center when standing on point pid (or stuck to its wall)."""
         seg, x = self.points[pid]
+        if seg < 0:
+            return Vector2(x, self.walls[-1 - seg].y)
         return Vector2(x, self.segments[seg].y)
+
+    def is_wall(self, pid: int) -> bool:
+        return self.points[pid][0] < 0
+
+    def wall_of(self, pid: int) -> WallNode:
+        return self.walls[-1 - self.points[pid][0]]
+
+    def add_wall(self, x: float, y: float, facing: float) -> int:
+        """New wall node at the grid cell of y; returns its point id."""
+        wall = WallNode(len(self.walls), x, round(y / WALL_STEP) * WALL_STEP, facing)
+        self.walls.append(wall)
+        self.points.append((-1 - wall.id, x))
+        return len(self.points) - 1
+
+    def wall_at(self, pos: Vector2, facing: float) -> int | None:
+        """Point id of the wall node a body stuck at pos (facing the wall) is on, if any."""
+        cell = round(pos.y / WALL_STEP) * WALL_STEP
+        for pid in range(len(self.points) - len(self.walls), len(self.points)):
+            seg, x = self.points[pid]
+            wall = self.walls[-1 - seg]
+            if wall.facing == facing and wall.y == cell and abs(x - pos.x) <= 2.0:
+                return pid
+        return None
+
+    def same_face(self, pid: int, pos: Vector2, facing: float) -> bool:
+        """A body stuck at pos (facing the wall) hangs on the wall face of node pid."""
+        wall = self.wall_of(pid)
+        return wall.facing == facing and abs(wall.x - pos.x) <= 2.0
 
     def _span(self, seg: Segment) -> tuple[float, float]:
         ts = self.tile_size

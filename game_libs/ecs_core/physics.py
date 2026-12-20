@@ -249,27 +249,20 @@ def map_collide(body: Body, tilemap: TilemapData, dt: float) -> None:
         # On cherche la distance maximale sans collision sur chaque axe séparément
         temp_rect = hitbox.rect.copy()
         temp_rect.center = hitbox.pos
+        # (the same as moving pixel by pixel until a collision, computed directly)
         dx = d.x
         if dx != 0:
             step_x = 1 if dx > 0 else -1
-            for _ in range(int(abs(dx))):
-                temp_rect.centerx += step_x
-                if tilemap.colliderect(temp_rect):
-                    temp_rect.centerx -= step_x
-                    break
+            temp_rect.x += step_x * tilemap.free_steps(temp_rect, "x", step_x, int(abs(dx)))
         dy = d.y
         if dy != 0:
             step_y = 1 if dy > 0 else -1
-            for _ in range(int(abs(dy))):
-                temp_rect.centery += step_y
-                if tilemap.colliderect(temp_rect):
-                    temp_rect.centery -= step_y
-                    break
+            temp_rect.y += step_y * tilemap.free_steps(temp_rect, "y", step_y, int(abs(dy)))
         test_rect = temp_rect
 
-    # Si toujours collision (cas extrême), on annule le mouvement
-    if tilemap.colliderect(test_rect):
-        test_rect = hitbox.rect.copy()
+        # Si toujours collision (cas extrême), on annule le mouvement
+        if tilemap.colliderect(test_rect):
+            test_rect = hitbox.rect.copy()
 
     # Now that collisions are resolved we check for boundary collisions
     touching = tilemap.touch(test_rect)

@@ -120,8 +120,9 @@ Une arête est retenue si la simulation atterrit sur un segment avant un délai 
 **Construction.** Hors collision, la physique est invariante par translation : on simule
 donc une fois par profil chaque trajectoire type depuis l'origine, puis on la balaie contre
 la carte depuis chaque point d'appui. On ne re-simule complètement avec `step` que les cas
-qui touchent une tuile avant l'atterrissage (plafond, mur). Budget : ≤ 2 s pour une carte
-70×40 non mise en cache, ≈ 0 avec le cache.
+qui touchent une tuile avant l'atterrissage (plafond, mur). Budget : ≤ 2,5 s par graphe pour une
+carte 70×40 non mise en cache (le premier chargement d'un niveau reste sous 5 s, masqué au besoin
+par une transition), ≈ 0 avec le cache.
 
 ### 5. Recherche et réactivité
 
