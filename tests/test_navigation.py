@@ -223,3 +223,43 @@ def test_build_budget_tests_map(mass) -> None:
     elapsed = time.perf_counter() - start
     assert graph.segments
     assert elapsed <= 2.0, f"build took {elapsed:.2f} s"
+
+
+# ----- A* ----- #
+def _manual_graph(edges: list[tuple[int, int, float]]) -> NavGraph:
+    """Three one-point segments on the same row; edges given as (src, dst, cost)."""
+    from game_libs.navigation.graph import Edge, Segment
+    segments = [Segment(i, 8, c, c, 360.0) for i, c in enumerate((0, 5, 10))]
+    graph = NavGraph(TILE, (48, 48), segments, make_points(segments, TILE), {0: [], 1: [], 2: []}, 1000.0)
+    for src, dst, cost in edges:
+        graph.edges[src].append(Edge(src, dst, "jump", cost, (frozenset(),)))
+    return graph
+
+
+def test_path_prefers_fastest() -> None:
+    from game_libs.navigation.search import find_path
+    graph = _manual_graph([(0, 2, 10.0), (0, 1, 1.0), (1, 2, 1.0)])
+    path = find_path(graph, 0, 2, graph.point_pos(2).x)
+    assert [(e.src, e.dst) for e in path] == [(0, 1), (1, 2)]
+
+
+def test_no_path_to_island() -> None:
+    from game_libs.navigation.search import find_path
+    graph = _manual_graph([(0, 1, 1.0), (1, 0, 1.0)])
+    assert find_path(graph, 0, 2, graph.point_pos(2).x) is None
+
+
+def test_same_segment_returns_empty() -> None:
+    from game_libs.navigation.search import find_path
+    graph = _manual_graph([])
+    assert find_path(graph, 1, 1, 0.0) == []
+
+
+def test_path_on_built_graph_reaches_platform() -> None:
+    from game_libs.navigation.search import find_path
+    graph = build_navgraph(_tilemap(_rows(r6=(8, 12), r4=(14, 17))), _template(), DT)
+    start = graph.nearest_point(_seg(graph, 8).id, 2 * TILE)
+    goal = _seg(graph, 4)
+    path = find_path(graph, start, goal.id, 15 * TILE)
+    assert path and graph.points[path[-1].dst][0] == goal.id
+    assert all(a.dst == b.src for a, b in zip(path, path[1:]))
