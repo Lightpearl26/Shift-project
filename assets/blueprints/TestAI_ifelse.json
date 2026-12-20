@@ -18,7 +18,7 @@
         "Velocity": {"x": 0, "y": 0},
         "XDirection": {"value": 1},
         "Walk": {"walk_speed": 150, "run_speed": 300},
-        "Mass": {"value": 100},
+        "Mass": {"value": 60},
         "AI": {
             "name": "AIPageLogic",
             "script": "example",
