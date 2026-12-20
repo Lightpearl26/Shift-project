@@ -1,0 +1,99 @@
+# -*- coding: utf-8 -*-
+
+"""
+tests.test_navigation
+___________________________________________________________________________________________________
+Description:
+    Entity pathfinding: walkable segments, simulated edges, cache, A*, prediction, path following.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import external modules
+import pytest
+
+# import game_libs
+from game_libs.geometry import Vector2
+from game_libs.navigation.graph import find_segments, make_points, NavGraph
+from tests.helpers_ecs import TILE, _tilemap
+
+DT = 1.0 / 20.0
+EMPTY_ROW = "." * 20
+
+
+def _rows(**solid) -> list[str]:
+    """10x20 map with a full floor on row 8; solid={'r5': (6, 10)} adds tiles on row 5, cols 6..10."""
+    rows = [EMPTY_ROW] * 8 + ["#" * 20, EMPTY_ROW]
+    for key, (c0, c1) in solid.items():
+        r = int(key[1:])
+        rows[r] = rows[r][:c0] + "#" * (c1 - c0 + 1) + rows[r][c1 + 1:]
+    return rows
+
+
+def _graph(rows: list[str]) -> NavGraph:
+    segments = find_segments(_tilemap(rows), (48, 48))
+    return NavGraph(TILE, (48, 48), segments, make_points(segments, TILE), {}, 300.0)
+
+
+# ----- Segments ----- #
+def test_find_segments_floor_and_platform() -> None:
+    segments = find_segments(_tilemap(_rows(r5=(6, 10))), (48, 48))
+    spans = sorted((s.row, s.x0, s.x1) for s in segments)
+    assert spans == [(5, 6, 10), (8, 0, 19)]
+    floor = next(s for s in segments if s.row == 8)
+    assert floor.y == 8 * TILE - 24
+
+
+def test_segment_needs_headroom() -> None:
+    segments = find_segments(_tilemap(_rows(r7=(3, 4))), (48, 48))
+    floor = sorted((s.x0, s.x1) for s in segments if s.row == 8)
+    assert floor == [(0, 2), (5, 19)]
+
+
+def test_tall_body_needs_more_headroom() -> None:
+    segments = find_segments(_tilemap(_rows(r6=(3, 4))), (48, 96))
+    assert sorted((s.x0, s.x1) for s in segments if s.row == 8) == [(0, 2), (5, 19)]
+
+
+def test_points_are_tile_centers() -> None:
+    graph = _graph(_rows(r5=(6, 10)))
+    plat = next(s for s in graph.segments if s.row == 5)
+    xs = [x for seg, x in graph.points if seg == plat.id]
+    assert xs == [c * TILE + TILE / 2 for c in range(6, 11)]
+
+
+# ----- Localisation ----- #
+def test_segment_at_standing_body() -> None:
+    graph = _graph(_rows(r5=(6, 10)))
+    plat = next(s for s in graph.segments if s.row == 5)
+    assert graph.segment_at(Vector2(8 * TILE, plat.y)) == plat.id
+    assert graph.segment_at(Vector2(8 * TILE, plat.y - 30)) is None
+
+
+def test_segment_at_body_overhanging_an_edge() -> None:
+    graph = _graph(_rows(r5=(6, 10)))
+    plat = next(s for s in graph.segments if s.row == 5)
+    assert graph.segment_at(Vector2(11 * TILE + 10, plat.y)) == plat.id
+
+
+def test_project_point_in_air_lands_on_segment_below() -> None:
+    graph = _graph(_rows(r5=(6, 10)))
+    plat = next(s for s in graph.segments if s.row == 5)
+    floor = next(s for s in graph.segments if s.row == 8)
+    assert graph.project(Vector2(8 * TILE, 2 * TILE)) == plat.id
+    assert graph.project(Vector2(2 * TILE, 2 * TILE)) == floor.id
+    assert graph.project(Vector2(8 * TILE, 7 * TILE)) == floor.id
+
+
+def test_project_falls_back_to_nearest_segment() -> None:
+    rows = [EMPTY_ROW] * 10
+    rows[5] = "......#####........."
+    graph = _graph(rows)
+    assert graph.project(Vector2(17 * TILE, 8 * TILE)) == graph.segments[0].id
+
+
+def test_nearest_point_and_point_pos() -> None:
+    graph = _graph(_rows(r5=(6, 10)))
+    plat = next(s for s in graph.segments if s.row == 5)
+    pid = graph.nearest_point(plat.id, 9 * TILE + 3)
+    assert graph.point_pos(pid) == Vector2(9 * TILE + TILE / 2, plat.y)
