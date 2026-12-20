@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from pygame import Rect, Vector2
+from ..geometry import Rect, Vector2
 
 from .. import config
 
@@ -27,7 +27,7 @@ class Camera:
     @property
     def rect(self: Camera) -> Rect:
         """
-        Get the pygame Rect of the Camera
+        Get the Rect of the Camera
         """
         topleft = self.pos - Vector2(self.size[0]/2, self.size[1]/2)
         return Rect(topleft, self.size)

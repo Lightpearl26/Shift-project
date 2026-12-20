@@ -7,40 +7,50 @@ ________________________________________________________________________________
 File infos:
 
     - Author: Franck Lafiteau
-    - Version: 1.0
+    - Version: 2.0
 ___________________________________________________________________________________________________
 Description:
     This module manages event functionalities for the game,
-    it handles user inputs and system events then translate it into game actions.
+    it reads the pyvkgame keyboard and first gamepad, translates them into game actions
+    and runs the game timers.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import needed built-in modules
 from __future__ import annotations
-from typing import TYPE_CHECKING
-
-# Import enum
 from enum import IntFlag, auto
 
-# Import pygame
-from pygame.key import get_pressed as key_state
-from pygame.joystick import (
-    Joystick,
-    init as joystick_init,
-    get_count,
-)
+# import external modules
+import pyvkgame as pv
+from pyvkgame import keys
 
-# Import config
+# import config
 from .. import config
 
-# Import logger
+# import logger
 from .. import logger
 
-if TYPE_CHECKING:
-    from pygame.key import ScancodeWrapper
-    from pygame.joystick import JoystickType
+GB = pv.GamepadButton
+STICK_THRESHOLD: float = 0.5
+_STICK = {"LEFT": (0, -1), "RIGHT": (0, 1), "UP": (1, -1), "DOWN": (1, 1)}  # axis, sign
+_KEY_LABELS: dict[int, str] = {
+    keys.UP: "Flèche haut", keys.DOWN: "Flèche bas", keys.LEFT: "Flèche gauche",
+    keys.RIGHT: "Flèche droite", keys.ESCAPE: "Échap", keys.SPACE: "Espace",
+    keys.ENTER: "Entrée", keys.TAB: "Tab", keys.BACKSPACE: "Retour arrière",
+    keys.DELETE: "Suppr", keys.LEFT_SHIFT: "Maj gauche", keys.RIGHT_SHIFT: "Maj droite",
+    keys.LEFT_CONTROL: "Ctrl gauche", keys.RIGHT_CONTROL: "Ctrl droite",
+    keys.LEFT_ALT: "Alt", keys.RIGHT_ALT: "Alt Gr",
+    **{getattr(keys, f"F{i}"): f"F{i}" for i in range(1, 13)},
+}
+_BUTTON_LABELS: dict[str, str] = {
+    "LEFT_BUMPER": "LB", "RIGHT_BUMPER": "RB", "LEFT_THUMB": "L3", "RIGHT_THUMB": "R3",
+    "DPAD_UP": "Croix haut", "DPAD_DOWN": "Croix bas", "DPAD_LEFT": "Croix gauche",
+    "DPAD_RIGHT": "Croix droite", "START": "Start", "BACK": "Select", "GUIDE": "Guide",
+}
 
-# ------ KeyState enum -----
+
+# ------ KeyState enum ----- #
 class KeyState(IntFlag):
     """
     KeyState enum to handle key states.
@@ -50,340 +60,81 @@ class KeyState(IntFlag):
     HELD = auto()
 
 
-# ----- KeyMapping class -----
-class KeyMapping:
-    """
-    KeyMapping class to handle key mappings using pygame.key.get_pressed().
-    """
-    def __init__(self) -> None:
-        """
-        Initialize the KeyMapping with default key mappings from config.
-        """
-        # Define key mappings
-        self.UP: set[int] = config.KEYS_UP
-        self.DOWN: set[int] = config.KEYS_DOWN
-        self.LEFT: set[int] = config.KEYS_LEFT
-        self.RIGHT: set[int] = config.KEYS_RIGHT
-        self.ACTION: set[int] = config.KEYS_ACTION
-        self.JUMP: set[int] = config.KEYS_JUMP
-        self.GRAB: set[int] = config.KEYS_GRAB
-        self.PAUSE: set[int] = config.KEYS_PAUSE
-        self.SPELL: set[int] = config.KEYS_SPELL
-        self.FUSION: set[int] = config.KEYS_FUSION
-
-        # Track which keys were down last frame
-        self._last_key_state: set[int] = set()
-
-    def serialize(self, keys: ScancodeWrapper) -> dict[str, KeyState]:
-        """
-        Get the current key states from get_pressed().
-
-        Args:
-            - keys (ScancodeWrapper): Result from pygame.key.get_pressed()
-
-        Returns:
-            - dict[str, KeyState]: Dictionary mapping action names to their current KeyState.
-        """
-        state: dict[str, KeyState] = {
-            "UP": KeyState.RELEASED,
-            "DOWN": KeyState.RELEASED,
-            "LEFT": KeyState.RELEASED,
-            "RIGHT": KeyState.RELEASED,
-            "JUMP": KeyState.RELEASED,
-            "ACTION": KeyState.RELEASED,
-            "GRAB": KeyState.RELEASED,
-            "SPELL": KeyState.RELEASED,
-            "FUSION": KeyState.RELEASED,
-            "PAUSE": KeyState.RELEASED,
-        }
-
-        # Get all currently pressed keys
-        current_down: set[int] = set()
-
-        for action, mapping in {
-            "UP": self.UP,
-            "DOWN": self.DOWN,
-            "LEFT": self.LEFT,
-            "RIGHT": self.RIGHT,
-            "JUMP": self.JUMP,
-            "ACTION": self.ACTION,
-            "GRAB": self.GRAB,
-            "SPELL": self.SPELL,
-            "FUSION": self.FUSION,
-            "PAUSE": self.PAUSE,
-        }.items():
-            for scancode in mapping:
-                try:
-                    if keys[scancode]:
-                        current_down.add(scancode)
-                        # Check if key was pressed in previous frame
-                        if scancode in self._last_key_state:
-                            state[action] = KeyState.HELD
-                        else:
-                            state[action] = KeyState.PRESSED
-                        break
-                except IndexError:
-                    # Scancode out of range, skip it
-                    continue
-        
-        # Update last key state for next frame
-        self._last_key_state = current_down
-        return state
-
-    # class method to load a key_mapping from a dictionary
-    @classmethod
-    def from_dict(cls, mapping_dict: dict[str, list[int]]) -> KeyMapping:
-        """
-        Load key mappings from a dictionary.
-
-        Args:
-            - mapping_dict: Dictionary mapping action names to lists of key codes.
-        """
-        inst = cls()
-        for action, keys in mapping_dict.items():
-            if hasattr(inst, action):
-                # Validate that all keys are valid integers (pygame key codes can be > 512)
-                if any(not isinstance(k, int) or k < 0 for k in keys):
-                    logger.error(f"[KeyMapping] Invalid key codes in action '{action}'")
-                    raise KeyError(f"Invalid key codes in action '{action}'")
-                setattr(inst, action, set(keys))
-            else:
-                logger.warning(f"[KeyMapping] Unknown action '{action}' in mapping dictionary")
-        logger.info("[EventManager] Key mappings loaded from dictionary")
-        return inst
-
-
-# ----- GamepadMapping class -----
-class GamepadMapping:
-    """
-    GamepadMapping class to handle gamepad mappings.
-
-    - Reads D-Pad via hat (preferred) or left stick with a threshold.
-    - Maps buttons to ACTION/CANCEL/PAUSE/SHIFT/WHEEL.
-    - Serializes into the same action keys as keyboard.
-    """
-
-    def __init__(self) -> None:
-        # Default button indices (common layout; can be remapped via from_dict)
-        self.ACTION: set[int] = {0}  # A / Cross
-        self.JUMP: set[int] = {0}  # A / Cross
-        self.GRAB: set[int] = {1}  # B / Circle
-        self.SPELL: set[int] = {2}  # X / Square
-        self.FUSION: set[int] = {3}  # Y / Triangle
-        self.PAUSE: set[int] = {5, 1}   # Start / Cross
-
-        # Direction config: D-Pad buttons (ZEROPLUS Pro5: UP=11, DOWN=12, LEFT=13, RIGHT=14)
-        self._dpad_up: set[int] = {11}
-        self._dpad_down: set[int] = {12}
-        self._dpad_left: set[int] = {13}
-        self._dpad_right: set[int] = {14}
-        
-        # Trigger axes (L2=axis 4, R2=axis 5)
-        self._l2_axis: int = 4
-        self._r2_axis: int = 5
-        self._axis_threshold: float = 0.5
-        
-        # Fallback to left stick if D-Pad buttons not available
-        self._use_left_stick_for_dir: bool = True
-
-        # Joystick state
-        self._initialized: bool = False
-        self._joystick: JoystickType | None = None
-
-        # Last down flags per action for HELD/PRESSED detection
-        self._last_down: dict[str, bool] = {
-            "UP": False,
-            "DOWN": False,
-            "LEFT": False,
-            "RIGHT": False,
-            "JUMP": False,
-            "ACTION": False,
-            "GRAB": False,
-            "SPELL": False,
-            "FUSION": False,
-            "PAUSE": False,
-        }
-
-    def _ensure_init(self) -> None:
-        if self._initialized:
-            return
-        try:
-            joystick_init()
-            count = get_count()
-            if count > 0:
-                self._joystick = Joystick(0)
-                self._joystick.init()
-                logger.info(f"[GamepadMapping] Gamepad detected: {self._joystick.get_name()}")
-                logger.info(f"[GamepadMapping] Hat count: {self._joystick.get_numhats()}, Axes: {self._joystick.get_numaxes()}, Buttons: {self._joystick.get_numbuttons()}")
-            else:
-                logger.info("[GamepadMapping] No gamepad detected")
-            self._initialized = True
-        except Exception as exc:
-            logger.error(f"[GamepadMapping] Initialization error: {exc}")
-            self._initialized = True
-
-    def _read_buttons_down(self) -> dict[str, bool]:
-        down: dict[str, bool] = {
-            "JUMP": False,
-            "ACTION": False,
-            "GRAB": False,
-            "SPELL": False,
-            "FUSION": False,
-            "PAUSE": False,
-        }
-        if not self._joystick:
-            return down
-        try:
-            for btn in self.PAUSE:
-                if self._joystick.get_button(btn):
-                    down["PAUSE"] = True
-                    break
-            for btn in self.JUMP:
-                if self._joystick.get_button(btn):
-                    down["JUMP"] = True
-                    break
-            for btn in self.ACTION:
-                if self._joystick.get_button(btn):
-                    down["ACTION"] = True
-                    break
-            for btn in self.GRAB:
-                if self._joystick.get_button(btn):
-                    down["GRAB"] = True
-                    break
-            for btn in self.SPELL:
-                if self._joystick.get_button(btn):
-                    down["SPELL"] = True
-                    break
-            for btn in self.FUSION:
-                if self._joystick.get_button(btn):
-                    down["FUSION"] = True
-                    break
-        except Exception as exc:
-            logger.error(f"[GamepadMapping] Button read error: {exc}")
-        return down
-
-    def _read_direction_down(self) -> dict[str, bool]:
-        dpad: dict[str, bool] = {
-            "UP": False,
-            "DOWN": False,
-            "LEFT": False,
-            "RIGHT": False,
-        }
-        if not self._joystick:
-            return dpad
-        try:
-            # Read D-Pad buttons
-            for btn in self._dpad_up:
-                if self._joystick.get_button(btn):
-                    dpad["UP"] = True
-                    break
-            for btn in self._dpad_down:
-                if self._joystick.get_button(btn):
-                    dpad["DOWN"] = True
-                    break
-            for btn in self._dpad_left:
-                if self._joystick.get_button(btn):
-                    dpad["LEFT"] = True
-                    break
-            for btn in self._dpad_right:
-                if self._joystick.get_button(btn):
-                    dpad["RIGHT"] = True
-                    break
-            
-            # Fall back to left stick if no D-Pad button press detected
-            if not any(dpad.values()) and self._use_left_stick_for_dir and self._joystick.get_numaxes() >= 2:
-                ax_x = self._joystick.get_axis(0)
-                ax_y = self._joystick.get_axis(1)
-                thr = self._axis_threshold
-                dpad["LEFT"] = ax_x < -thr
-                dpad["RIGHT"] = ax_x > thr
-                dpad["UP"] = ax_y < -thr
-                dpad["DOWN"] = ax_y > thr
-        except Exception as exc:
-            logger.error(f"[GamepadMapping] Direction read error: {exc}")
-        return dpad
-
-    def serialize(self) -> dict[str, KeyState]:
-        """
-        Read current joystick state and produce KeyState per action.
-        """
-        self._ensure_init()
-
-        # Read current down flags
-        dir_down = self._read_direction_down()
-        btn_down = self._read_buttons_down()
-        now_down: dict[str, bool] = {**self._last_down}
-        now_down.update(dir_down)
-        now_down.update(btn_down)
-
-        states: dict[str, KeyState] = {}
-        for action, is_down in now_down.items():
-            last = self._last_down.get(action, False)
-            if is_down:
-                states[action] = KeyState.HELD if last else KeyState.PRESSED
-            else:
-                states[action] = KeyState.RELEASED
-        # Update last
-        self._last_down = now_down
-        return states
-
-    @classmethod
-    def from_dict(cls, mapping_dict: dict[str, list[int]]) -> GamepadMapping:
-        """
-        Load button mappings from a dictionary (actions -> list of button indices).
-        Note: Directions use hat/stick and are not remapped via buttons.
-        """
-        inst = cls()
-        for action, btns in mapping_dict.items():
-            if hasattr(inst, action):
-                if any(not isinstance(b, int) or b < 0 for b in btns):
-                    logger.error(f"[GamepadMapping] Invalid button codes in action '{action}'")
-                    raise KeyError(f"Invalid button codes in action '{action}'")
-                setattr(inst, action, set(btns))
-            else:
-                logger.warning(f"[GamepadMapping] Unknown action '{action}' in mapping dictionary")
-        logger.info("[GamepadMapping] Gamepad button mappings loaded from dictionary")
-        return inst
-
-
-# ----- EventManager class -----
+# ----- EventManager class ----- #
 class EventManager:
     """
     EventManager class to handle events.
-    """
-    # adding default key mapping
-    key_mapping: KeyMapping = KeyMapping()
-    gamepad_mapping: GamepadMapping = GamepadMapping()
-    key_states: dict[str, KeyState] = {}
 
-    # adding timers dictionary
-    _timers: dict[str, tuple[float, float, bool, bool]] = {
-    } # name: (time_left, duration, repeat, paused)
+    An action is PRESSED on the first update() where one of its keys, buttons or stick
+    directions is down, HELD while one stays down and RELEASED otherwise: update() may run
+    several times per frame (logic substeps) without repeating PRESSED.
+    """
+    KEY_DELETE: int = keys.DELETE  # removes a binding during a key capture
+    window: pv.Window | None = None
+    key_states: dict[str, KeyState] = {}
+    _keys: dict[str, tuple[int, ...]] = {}
+    _buttons: dict[str, tuple[GB, ...]] = {}
+    _down: set[str] = set()
+
+    # name: (time_left, duration, repeat, paused)
+    _timers: dict[str, tuple[float, float, bool, bool]] = {}
     _triggered: set[str] = set()  # timers triggered this frame
     _paused: bool = False  # pause all timers
 
     # - mapping methods
     @classmethod
+    def bind(cls, window: pv.Window) -> None:
+        """Read input from this window."""
+        cls.window = window
+
+    @classmethod
     def set_key_mapping(cls, mapping: dict[str, list[int]]) -> None:
         """
-        Set a new key mapping.
+        Set the keyboard mapping.
 
         Args:
-            - mapping (KeyMapping): New key mapping to set.
+            - mapping (dict[str, list[int]]): Action name -> pyvkgame key codes.
         """
-        cls.key_mapping = KeyMapping.from_dict(mapping)
+        if any(not isinstance(k, int) or k < 0 for ks in mapping.values() for k in ks):
+            raise KeyError("Invalid key codes in key mapping")
+        cls._keys = {action: tuple(ks) for action, ks in mapping.items()}
         logger.info("[EventManager] Key mapping updated")
 
     @classmethod
-    def set_gamepad_mapping(cls, mapping: dict[str, list[int]]) -> None:
+    def set_gamepad_mapping(cls, mapping: dict[str, list[str]]) -> None:
         """
-        Set a new gamepad mapping.
+        Set the gamepad mapping.
 
         Args:
-            - mapping (GamepadMapping): New gamepad mapping to set.
+            - mapping (dict[str, list[str]]): Action name -> GamepadButton names.
         """
-        cls.gamepad_mapping = GamepadMapping.from_dict(mapping)
+        cls._buttons = {action: tuple(GB[b] for b in btns if b in GB.__members__)
+                        for action, btns in mapping.items()}
         logger.info("[EventManager] Gamepad mapping updated")
+
+    # - labels and capture (remapping screen)
+    @staticmethod
+    def key_label(code: int) -> str:
+        """Printable name of a key, as written on the player's keyboard."""
+        return _KEY_LABELS.get(code) or pv.key_name(code).upper() or f"#{code}"
+
+    @staticmethod
+    def button_label(name: str) -> str:
+        """Printable name of a gamepad button."""
+        return _BUTTON_LABELS.get(name, name)
+
+    @classmethod
+    def last_key_pressed(cls) -> int | None:
+        """First key that went down this frame, if any."""
+        return next((e.key for e in cls.window.events if e.type == pv.EventType.KEY_DOWN), None)
+
+    @classmethod
+    def last_button_pressed(cls) -> str | None:
+        """Name of a gamepad button that went down this frame, if any."""
+        pad = cls.window.gamepad(0)
+        if pad.connected:
+            return next((b.name for b in GB if pad.pressed(b)), None)
+        return None
 
     # - timer IO methods
     @classmethod
@@ -401,164 +152,102 @@ class EventManager:
 
     @classmethod
     def kill_timer(cls, name: str) -> None:
-        """
-        Kill a timer.
-
-        Args:
-            - name (str): Name of the timer to kill.
-        """
-        if name in cls._timers:
-            del cls._timers[name]
-            logger.info(f"[EventManager] Timer '{name}' killed")
-        else:
+        """Kill a timer."""
+        if cls._timers.pop(name, None) is None:
             logger.warning(f"[EventManager] Timer '{name}' not found to kill")
 
     @classmethod
     def has_timer(cls, name: str) -> bool:
-        """
-        Check if a timer exists.
-
-        Args:
-            - name (str): Name of the timer.
-
-        Returns:
-            - bool: True if timer exists, False otherwise.
-        """
+        """Check if a timer exists."""
         return name in cls._timers
 
     @classmethod
     def pause_timers(cls) -> None:
-        """
-        Pause all timers.
-        """
+        """Pause all timers."""
         cls._paused = True
-        logger.info("[EventManager] All timers paused")
 
     @classmethod
     def resume_timers(cls) -> None:
-        """
-        Resume all timers.
-        """
+        """Resume all timers."""
         cls._paused = False
-        logger.info("[EventManager] All timers resumed")
+
+    @classmethod
+    def _set_timer_paused(cls, name: str, paused: bool) -> None:
+        if name in cls._timers:
+            cls._timers[name] = (*cls._timers[name][:3], paused)
+        else:
+            logger.warning(f"[EventManager] Timer '{name}' not found")
 
     @classmethod
     def pause_timer(cls, name: str) -> None:
-        """
-        Pause a specific timer by name.
-        """
-        if name in cls._timers:
-            time_left, original_duration, repeat, _ = cls._timers[name]
-            cls._timers[name] = (time_left, original_duration, repeat, True)
-            logger.info(f"[EventManager] Timer '{name}' paused")
-        else:
-            logger.warning(f"[EventManager] Timer '{name}' not found to pause")
+        """Pause a specific timer by name."""
+        cls._set_timer_paused(name, True)
 
-    # class method to resume a specific timer
     @classmethod
     def resume_timer(cls, name: str) -> None:
-        """
-        Resume a specific paused timer.
-        """
-        if name in cls._timers:
-            time_left, original_duration, repeat, _ = cls._timers[name]
-            cls._timers[name] = (time_left, original_duration, repeat, False)
-            logger.info(f"[EventManager] Timer '{name}' resumed")
-        else:
-            logger.warning(f"[EventManager] Timer '{name}' not found to resume")
+        """Resume a specific paused timer."""
+        cls._set_timer_paused(name, False)
 
     # - update method
     @classmethod
     def update(cls, dt: float) -> None:
-        """
-        Update the current key states.
-        """
-        # update key_state
-        keys = key_state()
-        kb_states = cls.key_mapping.serialize(keys)
-        gp_states = cls.gamepad_mapping.serialize()
-
-        merged: dict[str, KeyState] = {}
-        for action, kb in kb_states.items():
-            gp = gp_states.get(action, KeyState.RELEASED)
-            # Merge precedence: PRESSED > HELD > RELEASED
-            if KeyState.PRESSED in (kb, gp):
-                merged[action] = KeyState.PRESSED
-            elif KeyState.HELD in (kb, gp):
-                merged[action] = KeyState.HELD
+        """Update the action states and the timers."""
+        kb, pad = cls.window.keyboard, cls.window.gamepad(0)
+        stick = pad.left_stick if pad.connected else (0.0, 0.0)
+        down: set[str] = set()
+        states: dict[str, KeyState] = {}
+        for action, codes in cls._keys.items():
+            btns = cls._buttons.get(action, ()) if pad.connected else ()
+            axis = _STICK.get(action)
+            if (any(kb.down(k) for k in codes) or any(pad.down(b) for b in btns)
+                    or (axis is not None and stick[axis[0]] * axis[1] > STICK_THRESHOLD)):
+                down.add(action)
+                states[action] = KeyState.HELD if action in cls._down else KeyState.PRESSED
             else:
-                merged[action] = KeyState.RELEASED
+                states[action] = KeyState.RELEASED
+        cls._down, cls.key_states = down, states
 
-        cls.key_states = merged
-
-        # update timers
         cls._triggered.clear()
-        to_remove = []
-        for name, (time_left, original_duration, repeat, paused) in cls._timers.items():
+        for name, (left, duration, repeat, paused) in list(cls._timers.items()):
             if not cls._paused and not paused:
-                time_left -= dt
-            if time_left <= 0:
-                logger.info(f"[EventManager] Timer '{name}' triggered")
-                cls._triggered.add(name)
-                if repeat:
-                    cls._timers[name] = (original_duration, original_duration, repeat, paused)
-                else:
-                    to_remove.append(name)
+                left -= dt
+            if left > 0:
+                cls._timers[name] = (left, duration, repeat, paused)
+                continue
+            cls._triggered.add(name)
+            if repeat:
+                cls._timers[name] = (duration, duration, repeat, paused)
             else:
-                cls._timers[name] = (time_left, original_duration, repeat, paused)
-
-        for name in to_remove:
-            cls.kill_timer(name)
-
-        logger.debug(f"[EventManager] Updated key states and timers with dt={dt}s")
+                del cls._timers[name]
 
     # - state access methods
     @classmethod
     def get_keys(cls) -> dict[str, KeyState]:
-        """
-        Get the current key states.
-
-        Returns:
-            - dict[str, KeyState]: Dictionary mapping action names to their current KeyState.
-        """
+        """Get the current action states."""
         return cls.key_states
 
     @classmethod
     def get_timer(cls, name: str) -> bool:
-        """
-        Check if a timer was triggered this frame.
-
-        Args:
-            - name (str): Name of the timer to check.
-
-        Returns:
-            - bool: True if timer was triggered, False otherwise.
-        """
+        """Check if a timer was triggered this frame."""
         return name in cls._triggered
 
     @classmethod
     def get_timer_remaining(cls, name: str) -> float | None:
-        """
-        Get the remaining time of a timer.
-
-        Args:
-            - name (str): Name of the timer.
-
-        Returns:
-            - float | None: Remaining time in seconds, or None if timer does not exist.
-        """
-        if name in cls._timers:
-            return cls._timers[name][0]
-        return None
+        """Remaining time of a timer in seconds, or None if it does not exist."""
+        timer = cls._timers.get(name)
+        return timer[0] if timer else None
 
     # - reset method
     @classmethod
     def reset(cls) -> None:
-        """
-        Reset the EventManager to its initial state.
-        """
+        """Reset the EventManager to its initial state."""
         cls.key_states = {}
+        cls._down.clear()
         cls._timers.clear()
         cls._triggered.clear()
         cls._paused = False
         logger.info("[EventManager] Reset to initial state")
+
+
+EventManager.set_key_mapping(config.DEFAULT_KEY_BINDINGS)
+EventManager.set_gamepad_mapping(config.DEFAULT_GAMEPAD_BINDINGS)

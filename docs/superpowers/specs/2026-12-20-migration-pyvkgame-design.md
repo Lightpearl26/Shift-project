@@ -1,6 +1,6 @@
 # Migration de Shift vers pyvkgame et PyAudioGame — design
 
-Date : 2026-12-20 · Statut : brouillon, en attente de validation
+Date : 2026-12-20 · Statut : validé par Franck le 2026-12-20 ; travail sur la branche `migration-pyvkgame`
 
 ## Intention
 
@@ -223,7 +223,8 @@ Sans les activer visuellement, la migration met en place :
 - **Renderer créé avec `streamline=True`** (retombe sur Vulkan normal si indisponible) ;
   options `dlss` et `reflex` dans `OptionsManager`, inactives par défaut, sans écran pour
   l'instant (à confirmer). Pour DLSS, pyvkgame doit être compilé avec
-  `PYVKGAME_STREAMLINE_SDK` pointant vers le SDK Streamline (sinon module factice).
+  `PYVKGAME_STREAMLINE_SDK` pointant vers le SDK Streamline (sinon module factice) ; sur la
+  machine de Franck : `A:\AppData\Streamline\2.14.16` (déjà défini dans l'environnement).
 - **Upscaler seulement en jeu (décision de Franck).** DLSS (ou `ScaleMode.UPSCALE` sans RTX)
   ne s'applique qu'aux scènes de jeu. `DisplayManager.enter_gameplay()` /
   `leave_gameplay()`, appelés par la scène de jeu dans `on_enter` / `on_exit`, passent le

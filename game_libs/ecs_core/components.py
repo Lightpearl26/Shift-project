@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any, Optional
 from enum import IntFlag, auto
 from dataclasses import dataclass
-from pygame import Rect, Vector2
+from ..geometry import Rect, Vector2
 
 # import configs
 from .. import config
@@ -157,7 +157,7 @@ class Hitbox(Component):
     @property
     def rect(self: Hitbox) -> Rect:
         """
-        Get the pygame Rect of the hitbox
+        Get the Rect of the hitbox
         """
         topleft = self.pos - Vector2(self.size[0]/2, self.size[1]/2)
         return Rect(topleft, self.size)

@@ -1,27 +1,37 @@
-#-*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 
 """
-SHIFT PROJECT libs
-____________________________________________________________________________________________________
-tileMap renderer lib
-version : 1.0
-____________________________________________________________________________________________________
-Contains all objects for tilmap rendering
-____________________________________________________________________________________________________
-(c) Lafiteau Franck
+game_libs.rendering.level_renderer
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 2.0
+___________________________________________________________________________________________________
+Description:
+    Renders a level in the world pass: places the world camera at the camera position
+    interpolated between two logic ticks (snapped to whole pixels), then draws the tilemap
+    and the entities.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
 """
 
-# import components
+# import external modules
 from __future__ import annotations
-from pygame import Surface, Vector2
+from typing import TYPE_CHECKING
 
 # import game components
-from ..level.level import Level
+from ..geometry import Vector2
 from ..level.components import Camera
-from .tilemap_renderer import TilemapRenderer
 from .entity_renderer import EntityRenderer
+from .tilemap_renderer import TilemapRenderer
 
-# ----- LevelRenderer ----- #
+if TYPE_CHECKING:
+    from ..level.level import Level
+    from .gfx import Gfx
+
+
+# ----- LevelRenderer class ----- #
 class LevelRenderer:
     """
     Renderer for levels
@@ -30,25 +40,18 @@ class LevelRenderer:
 
     @classmethod
     def update(cls, level: Level) -> None:
-        """
-        Update renderer state after a logic tick
-        """
+        """Remember the camera and entity positions after a logic tick."""
         cls._last_camera_pos = Vector2(level.camera.pos)
         EntityRenderer.update(level)
 
     @classmethod
-    def render(cls, surface: Surface, level: Level, alpha: float) -> None:
-        """
-        Render the level on the given surface according to the camera rect
-        """
-        prev_pos = cls._last_camera_pos or Vector2(level.camera.pos)
-        curr_pos = Vector2(level.camera.pos)
-
-        # Smooth camera for entities (keeps player smooth)
-        interp_pos = prev_pos.lerp(curr_pos, alpha) if cls._last_camera_pos is not None else curr_pos
-        interp_camera = Camera(interp_pos, level.camera.size)
-
-        # Render tilemap with interpolated camera (snapping happens inside renderer)
-        TilemapRenderer.render(level.tilemap, surface, interp_camera)
-        # Render entities with interpolated camera for smoothness
-        EntityRenderer.render(level, surface, interp_camera, alpha)
+    def render(cls, gfx: Gfx, level: Level, alpha: float) -> None:
+        """Render the level, alpha being the progress towards the next logic tick."""
+        pos = level.camera.pos
+        if cls._last_camera_pos is not None:
+            pos = cls._last_camera_pos.lerp(pos, alpha)
+        camera = Camera(Vector2(round(pos.x), round(pos.y)), level.camera.size)
+        gfx.set_world_camera(*camera.rect.topleft)
+        with gfx.world():
+            TilemapRenderer.render(level.tilemap, gfx, camera)
+            EntityRenderer.render(level, gfx, alpha)

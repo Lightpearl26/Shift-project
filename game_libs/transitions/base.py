@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 
 """
-game_libs.transition.base
+game_libs.transitions.base
 ___________________________________________________________________________________________________
 File infos:
 
     - Author: Franck Lafiteau
-    - Version: 1.0
+    - Version: 1.1
 ___________________________________________________________________________________________________
 Description:
     This module defines the base class for scene transitions.
@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from .. import logger
 
 if TYPE_CHECKING:
-    from pygame import Surface
+    from ..rendering.gfx import Gfx
 
 
 # ----- BaseTransition class ----- #
@@ -89,7 +89,6 @@ class BaseTransition:
             dt (float): Time delta since the last update in seconds.
         """
         self._elapsed_time += dt
-        logger.debug(f"[{self.__class__.__name__}] Updated elapsed time: {self._elapsed_time}s")
 
         if self._elapsed_time >= self._duration:
             self._elapsed_time = self._duration
@@ -97,12 +96,12 @@ class BaseTransition:
             self._is_playing = False
             logger.info(f"[{self.__class__.__name__}] Transition completed.")
 
-    def render(self, surface: Surface) -> None:
+    def render(self, gfx: Gfx) -> None:
         """
-        Render the transition effect on the given surface.
+        Render the transition effect over the scene (called inside gfx.ui()).
 
-        args:
-            surface (Surface): The surface to render the transition on.
+        Args:
+            - gfx (Gfx): The drawing interface.
         """
         raise NotImplementedError("render() method must be implemented by subclasses.")
 

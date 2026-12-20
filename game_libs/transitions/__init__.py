@@ -14,6 +14,7 @@ ________________________________________________________________________________
 from .base import BaseTransition
 from .fade import FadeIn, FadeOut
 from .video import VideoTransition
+from .polygon import LeftHexagonTransition
 from .particles import (
     DisintegrateRight,
     IntegrateRight,
@@ -30,6 +31,7 @@ __all__ = [
     "FadeIn",
     "FadeOut",
     "VideoTransition",
+    "LeftHexagonTransition",
     "DisintegrateRight",
     "IntegrateRight",
     "DisintegrateLeft",

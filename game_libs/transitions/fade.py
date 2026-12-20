@@ -1,101 +1,60 @@
 # -*- coding: utf-8 -*-
 
 """
-game_libs.transition.fade
+game_libs.transitions.fade
 ___________________________________________________________________________________________________
 File infos:
 
     - Author: Franck Lafiteau
-    - Version: 1.0
+    - Version: 2.0
 ___________________________________________________________________________________________________
 Description:
-    This module defines the base class for scene transitions.
+    Fade transitions: a full-screen colour whose opacity follows the eased progress.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
 # import needed built-in modules
 from __future__ import annotations
-from typing import TYPE_CHECKING
-
-# import pygame modules
-from pygame import Surface, SRCALPHA
+from typing import TYPE_CHECKING, Callable
 
 # import base transition
 from .base import BaseTransition
 
-# import logger
-from .. import logger
-
 if TYPE_CHECKING:
-    pass
-
-
-# ----- FadeIn transition class ----- #
-class FadeIn(BaseTransition):
-    """
-    Fade In Transition
-    """
-    def __init__(self,
-                 duration: float = 1000.0,
-                 color: tuple[int, int, int] = (0, 0, 0),
-                 ease_func: callable=lambda t: t) -> None:
-        """
-        Initialize the Fade In transition.
-
-        args:
-            duration (float): Duration of the transition in milliseconds.
-            color (tuple[int, int, int]): RGB color of the fade effect.
-        """
-        super().__init__(duration)
-        self._color = color
-        self._ease_func = ease_func
-        logger.info(f"[FadeIn] Initialized with duration: {duration}ms and color: {color}")
-
-    def render(self, surface: Surface) -> None:
-        """
-        Render the Fade In transition on the given surface.
-
-        args:
-            surface (Surface): The surface to render the transition on.
-        """
-        value = self._ease_func(self.progress)
-        alpha = int((1.0 - value) * 255)
-        fade_surface = Surface(surface.get_size(), SRCALPHA)
-        fade_surface.fill((*self._color, alpha))
-        surface.blit(fade_surface, (0, 0))
+    from ..rendering.gfx import Gfx
 
 
 # ----- FadeOut transition class ----- #
 class FadeOut(BaseTransition):
     """
-    Fade Out Transition
+    Fade Out Transition: the colour covers the screen.
     """
-    def __init__(self,
-                 duration: float = 1000.0, 
-                 color: tuple[int, int, int] = (0, 0, 0),
-                 ease_func: callable=lambda t: t) -> None:
+    def __init__(self, duration: float = 1000.0, color: tuple[int, int, int] = (0, 0, 0),
+                 ease_func: Callable[[float], float] = lambda t: t) -> None:
         """
-        Initialize the Fade Out transition.
+        Initialize the fade.
 
-        args:
-            duration (float): Duration of the transition in milliseconds.
-            color (tuple[int, int, int]): RGB color of the fade effect.
+        Args:
+            - duration (float): Duration of the transition in milliseconds.
+            - color (tuple[int, int, int]): RGB color of the fade effect.
+            - ease_func (Callable[[float], float]): Easing of the progress.
         """
         super().__init__(duration)
         self._color = color
         self._ease_func = ease_func
-        logger.info(f"[FadeOut] Initialized with duration: {duration}ms and color: {color}")
 
-    def render(self, surface: Surface) -> None:
-        """
-        Render the Fade Out transition on the given surface.
+    def _opacity(self) -> float:
+        return self._ease_func(self.progress)
 
-        args:
-            surface (Surface): The surface to render the transition on.
-        """
-        value = self._ease_func(self.progress)
-        alpha = int(value * 255)
-        fade_surface = Surface(surface.get_size(), SRCALPHA)
-        fade_surface.fill((*self._color, alpha))
-        surface.blit(fade_surface, (0, 0))
+    def render(self, gfx: Gfx) -> None:
+        gfx.fill((*self._color, int(self._opacity() * 255)))
+
+
+# ----- FadeIn transition class ----- #
+class FadeIn(FadeOut):
+    """
+    Fade In Transition: the colour uncovers the screen.
+    """
+    def _opacity(self) -> float:
+        return 1.0 - self._ease_func(self.progress)

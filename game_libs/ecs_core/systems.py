@@ -16,7 +16,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from math import cos, sin, radians
-from pygame import Vector2, Rect
+from ..geometry import Rect, Vector2
 
 # import config
 from .. import config
@@ -339,7 +339,8 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     Resolve entity collisions of the entity
     """
     entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION))
-    logger.debug(f"[entity_collision_system] Début, entités à tester: {entity_ids}")
+    if config.LOG_DEBUG:
+        logger.debug(f"[entity_collision_system] Début, entités à tester: {entity_ids}")
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
         if props.has_all_flags(EntityProperty.PHASABLE):
@@ -367,7 +368,8 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
                 continue
             other_hitbox: Hitbox = engine.get_component(other_eid, C.HITBOX)
             if test_rect.colliderect(other_hitbox.rect.inflate(2, 2)):
-                logger.debug(f"[entity_collision_system] Collision détectée entre entité {eid} et entité {other_eid}")
+                if config.LOG_DEBUG:
+                    logger.debug(f"[entity_collision_system] Collision détectée entre entité {eid} et entité {other_eid}")
                 # Correction stricte AABB pour chaque collision
                 dx = (other_hitbox.rect.centerx - test_rect.centerx)
                 dy = (other_hitbox.rect.centery - test_rect.centery)
@@ -420,11 +422,13 @@ def entity_action_system(engine: Engine, level: Level, dt: float) -> None:
     Handle entities actions on collision with other entities
     """
     entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION, C.ENTITYACTION))
-    logger.debug(f"[entity_action_system] Entités à tester: {entity_ids}")
+    if config.LOG_DEBUG:
+        logger.debug(f"[entity_action_system] Entités à tester: {entity_ids}")
     for eid in entity_ids:
         col: EntityCollision = engine.get_component(eid, C.ENTITYCOLLISION)
         action: EntityAction = engine.get_component(eid, C.ENTITYACTION)
-        logger.debug(f"[entity_action_system] eid={eid} collided_entities={col.collided_entities}")
+        if config.LOG_DEBUG:
+            logger.debug(f"[entity_action_system] eid={eid} collided_entities={col.collided_entities}")
         action(eid, engine, level, dt)
 
 

@@ -28,12 +28,14 @@ from ..rendering.level_renderer import LevelRenderer
 from ..rendering.tilemap_renderer import TilemapRenderer
 from ..dialog.runtime import DialogRuntime
 from ..managers.dialog import DialogManager
+from ..managers.audio import AudioManager
+from ..managers.display import DisplayManager
 from ..managers.event import KeyState
 from .base import BaseScene
 from ..transitions import FadeIn, FadeOut
 
 if TYPE_CHECKING:
-    from pygame import Surface
+    from ..rendering.gfx import Gfx
     from ..level.entity import Player
     from ..level.level import Level
 
@@ -58,7 +60,7 @@ class GameTestScene(BaseScene):
         """Reset render caches to avoid stale interpolation artifacts."""
         TilemapRenderer.clear_cache()
         LevelRenderer._last_camera_pos = None
-        EntityRenderer._last_entity_pos.clear()
+        EntityRenderer._last_pos.clear()
 
     def _apply_controls(self, keys: dict) -> None:
         """Push current input state into all controlled entities."""
@@ -94,10 +96,12 @@ class GameTestScene(BaseScene):
         self._dialog_runtime = None
         self._dialog_runtime_name = None
         DialogManager.clear()
+        DisplayManager.enter_gameplay()
         logger.info(f"[GameTestScene] Entered scene '{self.name}'.")
 
     def on_exit(self) -> None:
         """Log when leaving the scene."""
+        DisplayManager.leave_gameplay()
         logger.info(f"[GameTestScene] Exited scene '{self.name}'.")
 
     def update(self, dt: float) -> None:
@@ -106,6 +110,7 @@ class GameTestScene(BaseScene):
             return
 
         self._accumulator += dt
+        AudioManager.set_listener(*self.engine.get_component(self.player.eid, "Hitbox").pos)
 
         if self._fixed_dt <= 0.0:
             self._apply_controls(self.event_manager.get_keys())
@@ -129,14 +134,14 @@ class GameTestScene(BaseScene):
         self._alpha = min(self._accumulator / self._fixed_dt, 1.0)
         self._update_dialogs(dt)
 
-    def render(self, surface: Surface) -> None:
-        """Draw the current level using interpolated transforms."""
+    def render(self, gfx: Gfx) -> None:
+        """Draw the current level using interpolated transforms, then the dialog box."""
         if not self.level:
             return
-
-        LevelRenderer.render(surface, self.level, self._alpha)
+        LevelRenderer.render(gfx, self.level, self._alpha)
         if self._dialog_runtime and self._dialog_runtime.active:
-            self._dialog_runtime.render(surface)
+            with gfx.ui():
+                self._dialog_runtime.render(gfx)
 
     def _update_dialogs(self, dt: float) -> None:
         if not self.engine:

@@ -1,0 +1,248 @@
+# -*- coding: utf-8 -*-
+
+"""
+game_libs.rendering.gfx
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 1.1
+___________________________________________________________________________________________________
+Description:
+    Gfx is the only drawing entry point of the game: scenes, renderers and transitions draw
+    through it, and it alone talks to pyvkgame. Colours are Shift's (r, g, b[, a]) ints in
+    0-255. Two passes: world() draws under the world camera in 1920x1080 world units
+    whatever the canvas size (reduced in gameplay for DLSS / the upscaler), ui() draws the
+    interface in 1920x1080 units, into the full-resolution UI layer when it is enabled.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import needed built-in modules
+from __future__ import annotations
+from contextlib import contextmanager
+from typing import Iterator, Sequence
+
+# import external modules
+import numpy as np
+import pyvkgame as pv
+
+# import logger
+from .. import logger
+
+Color = Sequence[int]
+COLOR_GRADE_SHADER: str = "assets/shaders/color_grade.frag"
+_ALIGN = {"left": pv.TextAlign.LEFT, "center": pv.TextAlign.CENTER, "right": pv.TextAlign.RIGHT}
+
+
+def _c(color: Color) -> tuple[float, ...]:
+    """Shift 0-255 colour to pyvkgame 0-1 floats (ints <= 1 would be read as floats)."""
+    return tuple(v / 255 for v in color)
+
+
+# ----- Gfx class ----- #
+class Gfx:
+    """
+    Gfx object
+
+    Wraps the pyvkgame Renderer with Shift's drawing vocabulary.
+    """
+
+    def __init__(self, renderer: pv.Renderer, logical_size: tuple[int, int]) -> None:
+        """
+        Args:
+            - renderer (pv.Renderer): The renderer to draw with.
+            - logical_size (tuple[int, int]): Canvas size the game draws in.
+        """
+        self.renderer: pv.Renderer = renderer
+        self.size: tuple[int, int] = logical_size
+        self.color_grade: pv.Effect | None = None
+        self._world_camera: pv.Camera = pv.Camera()
+        self._ui_camera: pv.Camera = pv.Camera()
+        self._ui_layer: pv.Texture | None = None
+        self._in_ui: bool = False
+        self._polygons: dict[tuple, tuple[pv.Texture, tuple[int, int]]] = {}
+
+    @property
+    def world_camera(self) -> pv.Camera:
+        """Camera of the world pass (DLSS motion vectors follow it)."""
+        return self._world_camera
+
+    def use_ui_layer(self, enabled: bool) -> None:
+        """Draw the interface into a full-resolution layer over the scaled canvas, or not."""
+        self._ui_layer = None
+        self.renderer.set_ui_layer(None)
+        if enabled:
+            self._ui_layer = self.renderer.create_render_target(*self.renderer.swapchain_size)
+            self.renderer.set_ui_layer(self._ui_layer)
+
+    # ----- Frame and passes ----- #
+    def begin(self) -> None:
+        """Start drawing a frame: clear the UI layer and fit its camera to the canvas."""
+        self.renderer.camera = None
+        if self._ui_layer is None:
+            return
+        if self._ui_layer.size != self.renderer.swapchain_size:
+            self.use_ui_layer(True)
+        with self.layer(self._ui_layer):
+            self.renderer.clear()
+        x, y, w, h = self.renderer.viewport
+        lw, lh = self._ui_layer.size
+        cam = self._ui_camera
+        cam.zoom = w / self.size[0]
+        cam.x = self.size[0] / 2 - lw / 2 - (x + w / 2 - lw / 2) / cam.zoom
+        cam.y = self.size[1] / 2 - lh / 2 - (y + h / 2 - lh / 2) / cam.zoom
+
+    def end(self) -> None:
+        """Finish drawing a frame."""
+        self.renderer.camera = None
+
+    def set_world_camera(self, x: float, y: float, zoom: float = 1.0) -> None:
+        """Place the world camera: (x, y) is the world point at the top-left of the view."""
+        cam = self._world_camera
+        cam.x, cam.y, cam.zoom = x, y, zoom
+
+    @contextmanager
+    def world(self) -> Iterator[None]:
+        """Draw under the world camera."""
+        previous, self.renderer.camera = self.renderer.camera, self._world_camera
+        yield
+        self.renderer.camera = previous
+
+    @contextmanager
+    def ui(self) -> Iterator[None]:
+        """Draw the interface (nested calls stay in the same pass)."""
+        if self._in_ui:
+            yield
+            return
+        previous, self._in_ui = self.renderer.camera, True
+        if self._ui_layer is not None:
+            self.renderer.set_target(self._ui_layer)
+        self.renderer.camera = self._ui_camera if self._ui_layer is not None else None
+        try:
+            yield
+        finally:
+            if self._ui_layer is not None:
+                self.renderer.set_target(None)
+            self.renderer.camera, self._in_ui = previous, False
+
+    @contextmanager
+    def layer(self, target: pv.Texture) -> Iterator[None]:
+        """Draw into a render target, then back into the canvas."""
+        self.renderer.set_target(target)
+        yield
+        self.renderer.set_target(None)
+
+    # ----- Drawing ----- #
+    def fill(self, color: Color) -> None:
+        """Cover the whole canvas (blended when color has alpha)."""
+        with self.ui():
+            self.renderer.draw_rect(0, 0, *self.size, _c(color))
+
+    def draw_image(self, image: pv.Texture | pv.Region, x: float, y: float, *,
+                   size: tuple[float, float] | None = None,
+                   src: tuple[int, int, int, int] | None = None, flip_x: bool = False,
+                   alpha: float = 1.0, tint: Color | None = None, smooth: bool = False) -> None:
+        """Draw a texture or atlas region with its top-left at (x, y) (smooth: LINEAR filter)."""
+        color = None
+        if tint is not None or alpha != 1.0:
+            r, g, b = _c(tint[:3]) if tint is not None else (1.0, 1.0, 1.0)
+            color = (r, g, b, alpha)
+        w, h = size if size is not None else (None, None)
+        self.renderer.draw_sprite(image, x, y, w, h, src=src, color=color, flip_x=flip_x,
+                                  filter=pv.Filter.LINEAR if smooth else pv.Filter.NEAREST)
+
+    @staticmethod
+    def pack_color(color: Color) -> int:
+        """Colour packed for draw_rects."""
+        return pv.pack_color(_c(color))
+
+    def draw_rects(self, pos: np.ndarray, size: float, colors: np.ndarray) -> None:
+        """
+        Many plain squares in one call.
+
+        Args:
+            - pos (np.ndarray): (n, 2) top-left corners.
+            - size (float): Side of every square.
+            - colors (np.ndarray): (n,) colours from pack_color.
+        """
+        sprites = pv.sprite_array(len(pos))
+        sprites["pos"], sprites["size"], sprites["color"] = pos, size, colors
+        self.renderer.draw_sprites(sprites)
+
+    def draw_rect(self, rect: Sequence[float], color: Color, thickness: float = 0) -> None:
+        """Filled rectangle (x, y, w, h), or its outline when thickness > 0."""
+        x, y, w, h = rect
+        self.renderer.draw_rect(x, y, w, h, _c(color), thickness)
+
+    def draw_line(self, p1: Sequence[float], p2: Sequence[float], color: Color,
+                  thickness: float = 1) -> None:
+        """Line between two points."""
+        self.renderer.draw_line(p1[0], p1[1], p2[0], p2[1], _c(color), thickness)
+
+    def draw_circle(self, center: Sequence[float], radius: float, color: Color,
+                    thickness: float = 0) -> None:
+        """Disc, or a ring when thickness > 0."""
+        self.renderer.draw_circle(center[0], center[1], radius, _c(color), thickness)
+
+    def draw_text(self, font: pv.Font, text: str, x: float, y: float,
+                  color: Color = (255, 255, 255), max_width: float = 0,
+                  align: str = "left", center: bool = False) -> tuple[float, float]:
+        """
+        Draw text with the top-left of its box at (x, y), or its centre when center is True;
+        returns the box size.
+        """
+        if center:
+            w, h = font.measure(text, max_width)
+            x, y = x - w / 2, y - h / 2
+        return self.renderer.draw_text(font, text, x, y, _c(color), max_width, _ALIGN[align])
+
+    @staticmethod
+    def measure_text(font: pv.Font, text: str, max_width: float = 0) -> tuple[float, float]:
+        """Size of the text box."""
+        return font.measure(text, max_width)
+
+    def polygon_texture(self, points: Sequence[Sequence[float]], color: Color, border: int = 0,
+                        border_color: Color = (0, 0, 0)) -> tuple[pv.Texture, tuple[int, int]]:
+        """
+        Rasterise a polygon once into a cached texture.
+
+        Args:
+            - points: Polygon vertices, relative to any origin.
+            - color: Fill colour.
+            - border (int): Outline width in pixels (0: none).
+            - border_color: Outline colour.
+
+        Returns the texture and the offset of its top-left from the points' origin.
+        """
+        key = (tuple(map(tuple, points)), tuple(color), border, tuple(border_color))
+        if key not in self._polygons:
+            pts = np.asarray(points, dtype=np.float64)
+            ox, oy = np.floor(pts.min(axis=0)).astype(int)
+            w, h = np.ceil(pts.max(axis=0)).astype(int) - (ox, oy)
+            xs, ys = np.meshgrid(np.arange(w) + ox + 0.5, np.arange(h) + oy + 0.5)
+            inside = np.zeros((h, w), bool)
+            dist = np.full((h, w), np.inf)
+            for (x1, y1), (x2, y2) in zip(pts, np.roll(pts, -1, axis=0)):
+                crosses = (y1 > ys) != (y2 > ys)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    inside ^= crosses & (xs < (x2 - x1) * (ys - y1) / (y2 - y1) + x1)
+                dx, dy = x2 - x1, y2 - y1
+                t = np.clip(((xs - x1) * dx + (ys - y1) * dy) / max(dx * dx + dy * dy, 1e-9), 0, 1)
+                dist = np.minimum(dist, np.hypot(xs - x1 - t * dx, ys - y1 - t * dy))
+            img = np.zeros((h, w, 4), np.uint8)
+            img[inside] = (*color[:3], 255)
+            if border:
+                img[inside & (dist <= border)] = (*border_color[:3], 255)
+            self._polygons[key] = (self.renderer.create_texture(img), (int(ox), int(oy)))
+        return self._polygons[key]
+
+    # ----- Post-process ----- #
+    def load_color_grade(self) -> pv.Effect:
+        """Load the luminosity / contrast / gamma / colorblind effect (identity values)."""
+        self.color_grade = self.renderer.load_effect(COLOR_GRADE_SHADER)
+        for name in ("luminosity", "contrast", "gamma"):
+            self.color_grade[name] = 1.0
+        self.color_grade["colorblind_mode"] = 0
+        logger.info("[Gfx] Color grade effect loaded")
+        return self.color_grade

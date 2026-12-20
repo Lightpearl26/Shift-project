@@ -30,7 +30,7 @@ from .. import logger
 
 if TYPE_CHECKING:
     from ..transitions import BaseTransition
-    from pygame import Surface
+    from ..rendering.gfx import Gfx
 
 
 # ----- SceneState enum ----- #
@@ -131,23 +131,21 @@ class SceneManager:
         cls._current_scene.update(dt)
 
     @classmethod
-    def render(cls, surface: Surface) -> None:
+    def render(cls, gfx: Gfx) -> None:
         """
-        Render the current scene.
-        args:
-            surface (Surface): The surface to render the scene onto.
+        Render the current scene, then the running transition over it.
+
+        Args:
+            - gfx (Gfx): The drawing interface.
         """
         if cls._current_scene is None:
             return
-
-        if cls._state == SceneState.TRANSITION_OUT and cls._transition_out:
-            cls._current_scene.render(surface)
-            cls._transition_out.render(surface)
-        elif cls._state == SceneState.TRANSITION_IN and cls._transition_in:
-            cls._current_scene.render(surface)
-            cls._transition_in.render(surface)
-        else:
-            cls._current_scene.render(surface)
+        cls._current_scene.render(gfx)
+        transition = {SceneState.TRANSITION_OUT: cls._transition_out,
+                      SceneState.TRANSITION_IN: cls._transition_in}.get(cls._state)
+        if transition:
+            with gfx.ui():
+                transition.render(gfx)
 
     @classmethod
     def get_scene(cls, name: str) -> Optional[scenes.BaseScene]:

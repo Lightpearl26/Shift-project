@@ -20,16 +20,24 @@ to help him during his journey
 
 ## Installation Guide
 
-Install python version 3.13.2 or later
+Install python version 3.13.2 or later, a Vulkan 1.3 GPU driver, and get the two local
+libraries the game runs on: PyVkGame (graphics, input) and PyAudioGame (sound). The NVIDIA
+Streamline SDK is optional: with it, DLSS and Reflex are available on RTX cards.
 
 Then on terminal use:
 
-```bash
-python -m venv venv
+```powershell
+python -m venv .venv
 
-.\venv\Scripts\activate
+.\.venv\Scripts\activate
 
 pip install -r requirements.txt
 
+$env:PYVKGAME_STREAMLINE_SDK = "A:\AppData\Streamline\2.14.16"   # optional, for DLSS / Reflex
+
+pip install A:\PyProjects\PyVkGame A:\PyProjects\PyAudioGame
+
 python game.py
 ```
+
+Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).

@@ -14,38 +14,37 @@ ________________________________________________________________________________
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Dict
+from typing import TYPE_CHECKING
 
 from ..header import ComponentTypes as C
-from .. import logger
 
 if TYPE_CHECKING:
-    from pygame import Surface
+    from pyvkgame import Texture
     from ..ecs_core.engine import Engine
     from ..ecs_core.components import State
 
 
 # ----- SpriteSheet ----- #
+# (state flags, sheet row) by priority: the first state the entity has picks the row
+STATE_ROWS: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("DASHING",), 8),
+    (("CLIMBING",), 7),
+    (("WALL_STICKING", "WALL_SLIDING"), 6),
+    (("HANGING",), 5),
+    (("CROUCHING",), 4),
+    (("JUMPING",), 3),
+    (("FALLING",), 2),
+    (("MOVING",), 1),
+)
 
-ANIMATION_STATES = [
-    "IDLE",      # 0
-    "RUNNING",   # 1
-    "FALLING",   # 2
-    "JUMPING",   # 3
-    "CROUCHING", # 4
-    "HANGING",   # 5
-    "WALL",      # 6
-    "CLIMBING",  # 7
-    "DASHING"    # 8
-]
 
 @dataclass
 class SpriteSheet:
     """
-    Instance of a SpriteSheet
+    Instance of a SpriteSheet: one row per animation state, one column per frame
     """
     name: str
-    image: Surface
+    image: Texture
     frame_width: int
     frame_height: int
     animation_nb_frames: int
@@ -74,48 +73,15 @@ class SpriteSheet:
         self.frame_timer += dt
         if self.frame_timer >= self.frame_duration:
             self.frame_timer -= self.frame_duration
-            if eid not in self.current_frame:
-                self.current_frame[eid] = 0
-            self.current_frame[eid] = (self.current_frame[eid] + 1) % self.animation_nb_frames
-            logger.debug(f"Updated animation frame for entity {eid} to {self.current_frame[eid]}")
+            self.current_frame[eid] = (self.current_frame.get(eid, 0) + 1) % self.animation_nb_frames
 
-    def get_frame(self, eid: int, engine: Engine) -> Surface:
+    def get_frame(self, eid: int, engine: Engine) -> tuple[int, int, int, int]:
         """
-        Returns the frame corresponding to the current entity state.
-        Fallback to IDLE if no recognized state is found.
+        Source rect (x, y, w, h) of the frame matching the entity state (IDLE row by default).
         """
-        entity_state: State = engine.get_component(eid, C.STATE)
-        # State name to row index mapping
-        state_to_line: Dict[str, int] = {
-            "IDLE": 0,
-            "RUNNING": 1,
-            "FALLING": 2,
-            "JUMPING": 3,
-            "CROUCHING": 4,
-            "HANGING": 5,
-            "WALL": 6,
-            "CLIMBING": 7,
-            "DASHING": 8
-        }
-        # State priority detection (order of importance)
-        state_priority = [
-            ("DASHING", ["DASHING"]),
-            ("CLIMBING", ["CLIMBING"]),
-            ("WALL", ["WALL_STICKING", "WALL_SLIDING"]),
-            ("HANGING", ["HANGING"]),
-            ("CROUCHING", ["CROUCHING"]),
-            ("JUMPING", ["JUMPING"]),
-            ("FALLING", ["FALLING"]),
-            ("RUNNING", ["MOVING"]),
-            ("IDLE", ["ON_GROUND", "NONE"])
-        ]
-        line = 0  # fallback to IDLE
-        if entity_state is not None:
-            for anim, flags in state_priority:
-                if entity_state.has_any_flags(*flags):
-                    line = state_to_line[anim]
-                    break
-        column = self.current_frame.get(eid, 0)
-        return self.image.subsurface(
-            (column * self.frame_width, line * self.frame_height, self.frame_width, self.frame_height)
-        )
+        state: State = engine.get_component(eid, C.STATE)
+        row = 0
+        if state is not None:
+            row = next((r for flags, r in STATE_ROWS if state.has_any_flags(*flags)), 0)
+        w, h = self.frame_width, self.frame_height
+        return (self.current_frame.get(eid, 0) * w, row * h, w, h)

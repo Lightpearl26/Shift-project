@@ -4,16 +4,14 @@
 """
 game.py
 ___________________________________________________________________________________________________
-This file is not a module and is intended to be run as a script.
-It contains the main game loop and handles user input, game state updates, and rendering.
+This file is the game entry point: it initialises the managers and runs the main loop
+(input, audio, scene update, rendering).
 ___________________________________________________________________________________________________
 (c) Lafiteau Franck 2026
 """
 
 # import built-in modules
-
-# import pygame
-import pygame
+from time import sleep
 
 # import game_libs
 from game_libs.managers.audio import AudioManager
@@ -24,63 +22,40 @@ from game_libs.assets_registry import AssetsRegistry
 
 from game_libs import logger
 
-DEBUG_MODE = True
 
-# main function
-def main():
+def run_frame() -> None:
+    """Run one iteration of the main loop."""
+    DisplayManager.tick()
+    AudioManager.update()
+    SceneManager.update(DisplayManager.get_delta_time())
+    SceneManager.handle_events()
+    if DisplayManager.begin_frame():
+        SceneManager.render(DisplayManager.gfx)
+        DisplayManager.end_frame()
+    else:  # minimised: nothing is presented, so nothing waits on vsync
+        sleep(0.005)
+
+
+def main() -> None:
     """Main function to run the game."""
     logger.info("======= Start Game =======")
-    # Initialize pygame
-    pygame.init()
-
-    # Initialize managers
-    logger.info("======= Initialize Managers =======")
     DisplayManager.init()
-    AssetsRegistry.load_all_assets()
     AudioManager.init()
+    AssetsRegistry.load_all_assets()
     SceneManager.init()
     OptionsManager.init()
-
-    logger.info("======= Setup game =======")
-
-    # load the first scene
     SceneManager.change_scene("MainMenu")
 
     logger.info("======= Start Main Loop =======")
+    while not DisplayManager.should_close():
+        run_frame()
 
-    # Main game loop
-    running = True
-    while running:
-        # tick clock and get delta time
-        DisplayManager.tick()
-        dt = DisplayManager.get_delta_time()
-
-        # check for QUIT event
-        if pygame.event.peek(pygame.QUIT):
-            running = False
-
-        # update managers
-        AudioManager.update()
-        SceneManager.update(dt)
-
-        # handle events
-        SceneManager.handle_events()
-
-        # render scene
-        surface = DisplayManager.get_surface()
-        surface.fill((0, 0, 0))  # clear screen with black
-        SceneManager.render(surface)
-
-        # update display
-        DisplayManager.flip()
-
-    # Exit properly
     logger.info("======= Shutdown Game =======")
-    DisplayManager.shutdown()
     OptionsManager.save()
-    AudioManager.stop_all()
-    pygame.quit()
+    AudioManager.shutdown()
+    DisplayManager.shutdown()
     logger.info("======= Game Closed =======")
+
 
 if __name__ == "__main__":
     main()

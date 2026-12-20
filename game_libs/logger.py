@@ -1,239 +1,143 @@
-#-*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 
 """
-SHIFT PROJECT game_libs
-____________________________________________________________________________________________________
-logger lib
-version : 1.0
-____________________________________________________________________________________________________
-This Lib contains all logging system of the game
-____________________________________________________________________________________________________
-(c) Lafiteau Franck
+game_libs.logger
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 2.0
+___________________________________________________________________________________________________
+Description:
+    Logging system of the game: writes cache/logs/Latest.log (the previous one is archived
+    in a dated folder), echoes to the console and keeps errors and fatals in memory for
+    the final traceback.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
 """
 
-# import external modules
-from typing import Optional
+# import built-in modules
+from __future__ import annotations
+from os import getpid, listdir, makedirs, replace
 from os.path import join, getmtime, exists
-from os import listdir, mkdir, remove
 from threading import current_thread
 from time import ctime, localtime
 import traceback
 import sys
 
-# Import config
+# import config
 from . import config
 
-# Create module constants
 LOG_FOLDER: str = join("cache", "logs")
+KEPT_LEVELS: frozenset[str] = frozenset(("Error", "Fatal"))  # kept in memory for traceback()
 
-# Create object
+
+# ----- LoggerInterrupt class ----- #
 class LoggerInterrupt(Exception):
     """
     interruption of program from logger
     """
 
+
+# ----- Logger class ----- #
 class Logger:
     """
     Logger object
 
-    This object represent the logger of the game
-
-    attributs:
-        - log_folder: str = Directory of logs
-        - logs: list[dict[str, str]] = list of all logs
+    Attributes:
+        - log_folder (str): Directory of logs.
+        - logs (list[dict[str, str]]): Error and fatal logs of this run.
+        - instant_log (bool): Echo every log to the console.
     """
-    def __init__(self, folder: str=LOG_FOLDER, instant_log: bool=True) -> None:
-        self.log_folder: str = folder
-        self.logs: list[dict[str, str]] = []
-        self.instant_log: bool = instant_log
+    __slots__ = ("log_folder", "logs", "instant_log", "log_file")
 
-        # We remove the Latest.log from the folder
+    def __init__(self, folder: str = LOG_FOLDER, instant_log: bool = True) -> None:
+        self.log_folder = folder
+        self.logs: list[dict[str, str]] = []
+        self.instant_log = instant_log
+        self.log_file = None
         if not config.LOG:
             return
-        if not exists(folder):
-            mkdir(folder)
-        if exists(join(folder, "Latest.log")):
-            log_date = localtime(getmtime(join(folder, "Latest.log")))
-            date = f"{log_date[0]}-{log_date[1]}-{log_date[2]}"
-            date_folder = join(folder, date)
-            if not exists(date_folder):
-                mkdir(date_folder)
-            duplicates = len(listdir(date_folder))+1
-            with open(join(folder, "Latest.log"), "r", encoding="utf-8") as latest:
-                with open(join(date_folder, f"{duplicates}.log"), "w", encoding="utf-8") as logfile:
-                    logfile.write(latest.read())
-                    logfile.close()
-                latest.close()
-            remove(join(folder, "Latest.log"))
-
-        self.log_file = open(join(self.log_folder, "Latest.log"), "w+", encoding="utf-8")
-
-        # log that the logger is initialized
+        makedirs(folder, exist_ok=True)
+        latest = join(folder, "Latest.log")
+        if exists(latest):
+            year, month, day = localtime(getmtime(latest))[:3]
+            date_folder = join(folder, f"{year}-{month}-{day}")
+            makedirs(date_folder, exist_ok=True)
+            index = len(listdir(date_folder)) + 1
+            while exists(join(date_folder, f"{index}.log")):
+                index += 1
+            try:
+                replace(latest, join(date_folder, f"{index}.log"))
+            except OSError:  # held by another running instance: log beside it
+                latest = join(folder, f"Latest-{getpid()}.log")
+        # line buffered: each log reaches the file without an explicit flush
+        self.log_file = open(latest, "w", encoding="utf-8", buffering=1)
         self.debug("Logger initialized")
 
-    # create logging methods
-    def debug(self, message: str) -> Optional[dict[str, str]]:
-        """
-        this methods logs a debug message and return the string of the corresponding log
-        """
-        if config.LOG_DEBUG and config.LOG:
-            level = "Debug"
-            time = ctime()
-            threadname = current_thread().name
-            log = {
-                "level": level,
-                "time": time,
-                "thread": threadname,
-                "message": message
-            }
+    def _log(self, level: str, message: str) -> dict[str, str] | None:
+        if self.log_file is None:
+            return None
+        log = {"level": level, "time": ctime(), "thread": current_thread().name,
+               "message": message}
+        if level in KEPT_LEVELS:
             self.logs.append(log)
-            if self.instant_log:
-                strflog = f"[ {level} ][ {threadname} ][ {time} ]: {message}"
-                print(strflog)
-            self.log_file.write(self.get_strflog(log)+"\n")
-            self.log_file.flush()
-            return log
-
-    def info(self, message: str) -> dict[str, str]:
-        """
-        this methods logs a info message and return the string of the corresponding log
-        """
-        if not config.LOG:
-            return
-        level = "Info"
-        time = ctime()
-        threadname = current_thread().name
-        log = {
-            "level": level,
-            "time": time,
-            "thread": threadname,
-            "message": message
-        }
-        self.logs.append(log)
+        line = self.get_strflog(log)
+        self.log_file.write(line + "\n")
         if self.instant_log:
-            strflog = f"[ {level} ][ {threadname} ][ {time} ]: {message}"
-            print(strflog)
-        self.log_file.write(self.get_strflog(log)+"\n")
-        self.log_file.flush()
+            print(line)
         return log
 
-    def warning(self, message: str) -> dict[str, str]:
-        """
-        this methods logs a warning message and return the string of the corresponding log
-        """
-        if not config.LOG:
-            return
-        level = "Warning"
-        time = ctime()
-        threadname = current_thread().name
-        log = {
-            "level": level,
-            "time": time,
-            "thread": threadname,
-            "message": message
-        }
-        self.logs.append(log)
-        if self.instant_log:
-            strflog = f"[ {level} ][ {threadname} ][ {time} ]: {message}"
-            print(strflog)
-        self.log_file.write(self.get_strflog(log)+"\n")
-        self.log_file.flush()
-        return log
+    # ----- Logging methods ----- #
+    def debug(self, message: str) -> dict[str, str] | None:
+        """Log a debug message (only when config.LOG_DEBUG)."""
+        return self._log("Debug", message) if config.LOG_DEBUG else None
 
-    def error(self, message: str) -> dict[str, str]:
-        """
-        this methods logs a error message and return the string of the corresponding log
-        """
-        if not config.LOG:
-            return
-        level = "Error"
-        time = ctime()
-        threadname = current_thread().name
-        log = {
-            "level": level,
-            "time": time,
-            "thread": threadname,
-            "message": message
-        }
-        self.logs.append(log)
-        if self.instant_log:
-            strflog = f"[ {level} ][ {threadname} ][ {time} ]: {message}"
-            print(strflog)
-        self.log_file.write(self.get_strflog(log)+"\n")
-        self.log_file.flush()
-        return log
+    def info(self, message: str) -> dict[str, str] | None:
+        """Log an info message."""
+        return self._log("Info", message)
+
+    def warning(self, message: str) -> dict[str, str] | None:
+        """Log a warning message."""
+        return self._log("Warning", message)
+
+    def error(self, message: str) -> dict[str, str] | None:
+        """Log an error message."""
+        return self._log("Error", message)
 
     def fatal(self, message: str) -> None:
-        """
-        this methods logs a fatal error message and return the string of the corresponding log
-        """
-        if not config.LOG:
-            raise LoggerInterrupt
-        level = "Fatal"
-        time = ctime()
-        threadname = current_thread().name
-        log = {
-            "level": level,
-            "time": time,
-            "thread": threadname,
-            "message": message
-        }
-        self.logs.append(log)
-        if self.instant_log:
-            strflog = f"[ {level} ][ {threadname} ][ {time} ]: {message}"
-            print(strflog)
-        self.log_file.write(self.get_strflog(log)+"\n")
-        self.log_file.flush()
+        """Log a fatal error then stop the program with LoggerInterrupt."""
+        self._log("Fatal", message)
         raise LoggerInterrupt
 
+    # ----- Data access methods ----- #
     def get_logs(self, level: str) -> list[dict[str, str]]:
-        """
-        get all logs of level specified
-        """
-        output = []
-        for log in self.logs:
-            if log["level"] == level:
-                output.append(log)
-        return output
+        """Kept logs (errors and fatals) of the given level."""
+        return [log for log in self.logs if log["level"] == level]
 
-    # create data access methods
-    def get_strflog(self, log: dict[str, str]|None) -> str:
-        """
-        get the string format of a log
-        """
-        if log:
-            strflog = f"[ {log["level"]:^7} ][ {log["thread"]} ][ {log["time"]} ]: {log["message"]}"
-            return strflog
-        return ""
+    @staticmethod
+    def get_strflog(log: dict[str, str] | None) -> str:
+        """String format of a log."""
+        if not log:
+            return ""
+        return f"[ {log['level']:^7} ][ {log['thread']} ][ {log['time']} ]: {log['message']}"
 
     def get_last(self, level: str) -> dict[str, str] | None:
-        """
-        Return last log of level specified
-        """
-        last = None
-        for log in self.logs[::-1]:
-            if log["level"] == level:
-                last = log
-                break
-        return last
+        """Last kept log of the given level."""
+        return next((log for log in reversed(self.logs) if log["level"] == level), None)
 
     def save(self) -> None:
-        """
-        Save logs to Latest.log
-        """
-        self.log_file.close()
+        """Close Latest.log."""
+        if self.log_file is not None:
+            self.log_file.close()
 
     def traceback(self, tb) -> None:
-        """
-        Print the Traceback from logger errors and fatals
-        """
-        errors = self.get_logs("Error")
+        """Print the traceback of a fatal, followed by the errors of the run."""
         stacklines = traceback.format_tb(tb)[:-1]
-        stacklines[-1] = stacklines[-1].split("\n")[0]+"\n"
-        print("Traceback (most recent call last):\n"+
-              "".join(stacklines)+
-              self.get_strflog(self.get_last("Fatal")), file=sys.stderr, end="")
+        stacklines[-1] = stacklines[-1].split("\n")[0] + "\n"
+        print("Traceback (most recent call last):\n" + "".join(stacklines)
+              + self.get_strflog(self.get_last("Fatal")), file=sys.stderr, end="")
+        errors = self.get_logs("Error")
         if errors:
-            print("\n\nDuring process several errors occurs:\n"+"\n".join(
-                self.get_strflog(error) for error in errors
-            ), file=sys.stderr, end="")
+            print("\n\nDuring process several errors occurs:\n"
+                  + "\n".join(map(self.get_strflog, errors)), file=sys.stderr, end="")

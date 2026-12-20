@@ -15,7 +15,6 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from dataclasses import dataclass
-from pygame import Surface
 
 # import header
 from ..header import ComponentTypes as C
@@ -23,7 +22,8 @@ from ..header import ComponentTypes as C
 if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
     from ..ecs_core.components import Velocity, State, Jump, Walk, XDirection
-    from pygame import Vector2
+    from ..geometry import Vector2
+    from .sprite import SpriteSheet
 
 
 # ----- EntityBlueprint ----- #
@@ -45,7 +45,7 @@ class EntityData:
     """
     eid: int
     engine: Engine
-    sprite: Surface
+    sprite: SpriteSheet | None
     overrides: dict[str, dict]
 
 
@@ -57,7 +57,7 @@ class Player(EntityData):
     """
     eid: int
     engine: Engine
-    sprite: Surface
+    sprite: SpriteSheet | None
     overrides: dict[str, dict]
     
     @property
