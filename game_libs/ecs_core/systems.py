@@ -69,6 +69,9 @@ def ai_system(engine: Engine, level: Level, dt: float) -> None:
     """
     System calling AI logics for entities
     """
+    nav = getattr(level, "nav", None)
+    if nav is not None:
+        nav.new_tick()
     for eid in engine.get_entities_with(C.AI):
         ai_comp = engine.get_component(eid, C.AI)
         logic: Logic = ai_comp.logic

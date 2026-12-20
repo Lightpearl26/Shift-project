@@ -36,13 +36,20 @@ EMPTY = ["." * 20] * 10
 FLOOR = ["." * 20] * 8 + ["#" * 20] + ["." * 20]
 
 
-def _level(engine: Engine, rows: list[str] = EMPTY, player_pos=(900, 100)) -> SimpleNamespace:
+def _level(engine: Engine, rows: list[str] = EMPTY, player_pos=(900, 100),
+           nav_folder=None, nav_dt: float = DT) -> SimpleNamespace:
+    """Minimal level; with nav_folder it gets a navigation service caching graphs there."""
     player = _body(engine, *player_pos)
-    return SimpleNamespace(
+    level = SimpleNamespace(
         player=SimpleNamespace(eid=player),
         tilemap=_tilemap(rows),
         systems=list(config.SYSTEM_PRIORITY),
+        nav=None,
     )
+    if nav_folder is not None:
+        from game_libs.navigation.service import NavService
+        level.nav = NavService(level.tilemap, nav_dt, str(nav_folder))
+    return level
 
 
 def _body(engine: Engine, x: float, y: float, controlled: bool = False) -> int:

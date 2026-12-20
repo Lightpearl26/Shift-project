@@ -97,55 +97,55 @@ def ai_jump_to(eid: int, engine: Engine, level: Level, dt: float, commandline: i
     return 1
 
 
+def _nav_service(level: Level):
+    """The level's navigation service (created on first use for levels loaded without one)."""
+    if getattr(level, "nav", None) is None:
+        from ...navigation import nav_dt
+        from ...navigation.service import NavService
+        level.nav = NavService(level.tilemap, nav_dt())
+    return level.nav
+
+
 @ai_command("move_to")
-def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, x: int, y: int) -> int:
-    """Move the entity to (x, y) with acceleration/deceleration."""
-    hitbox: Hitbox = engine.get_component(eid, "Hitbox")
-    pos: Vector2 = hitbox.pos
-    vel = engine.get_component(eid, "Velocity")
-    walk = engine.get_component(eid, "Walk")
-    xdir = engine.get_component(eid, "XDirection")
-    state = engine.get_component(eid, "State")
+def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, target: Any,
+               y: Any = None, tolerance: float = 8.0) -> int:
+    """
+    Run (and jump) to a target with the game's physics: `move_to player` chases the player until
+    contact, `move_to x y` goes to a point. Ends when reached; when the target is unreachable it
+    ends too and sets the script variable move_failed to True.
+    """
+    from ...navigation.follower import PathFollower, Target
+    from ..ai_input import release_ai_keys
+    from ..physics import Body
 
-    target = Vector2(x, y)
-    delta = target - pos
-    tolerance = 2.0
-    max_speed = walk.walk_speed
-    accel = max_speed * 4
-    decel = max_speed * 6
-
-    if abs(delta.x) <= tolerance:
-        vel.x = 0
-        state.remove_flag("WALKING")
-        hitbox.pos.x = x
-        return 1
-
-    xdir.value = 1 if delta.x > 0 else -1
-    state.add_flag("WALKING")
-
-    stopping_dist = (vel.x ** 2) / (2 * decel) if decel > 0 else 0
-    if abs(delta.x) < abs(stopping_dist):
-        vel.x -= decel * dt * xdir.value
-        if xdir.value > 0:
-            vel.x = max(0, min(vel.x, max_speed))
+    ai_comp = engine.get_component(eid, "AI")
+    follower = ai_comp._cmd_state.get("follower")
+    if follower is None:
+        ai_comp._ai_state["move_failed"] = False
+        nav = _nav_service(level)
+        follower = PathFollower(nav.graph_for(Body.from_engine(engine, eid)), nav, float(tolerance))
+        if y is None and str(target) == "player":
+            goal = Target("player", Vector2(0, 0), level.player.eid)
         else:
-            vel.x = min(0, max(vel.x, -max_speed))
-    else:
-        vel.x += accel * dt * xdir.value
-        if xdir.value > 0:
-            vel.x = min(vel.x, max_speed)
-        else:
-            vel.x = max(vel.x, -max_speed)
+            goal = Target("point", Vector2(float(target), float(y)))
+        ai_comp._cmd_state["follower"] = follower
+        ai_comp._cmd_state["follower_target"] = goal
 
-    return 0
+    status = follower.update(engine, eid, level, ai_comp._cmd_state["follower_target"], dt)
+    if status == "running":
+        return 0
+    if status == "failed":
+        ai_comp._ai_state["move_failed"] = True
+    release_ai_keys(engine, eid)
+    ai_comp._cmd_state.pop("follower", None)
+    ai_comp._cmd_state.pop("follower_target", None)
+    return 1
 
 
 @ai_command("move_to_player")
 def ai_move_to_player(eid: int, engine: Engine, level: Level, dt: float) -> int:
-    """Move the entity to the player."""
-    pos = engine.get_component(level.player.eid, "Hitbox").pos
-    x, y = pos.x, pos.y
-    return ai_move_to(eid, engine, level, dt, x, y)
+    """Chase the player until contact (alias of `move_to player`)."""
+    return ai_move_to(eid, engine, level, dt, "player")
 
 
 @ai_command("if")

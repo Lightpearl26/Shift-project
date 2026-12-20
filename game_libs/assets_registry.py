@@ -248,6 +248,15 @@ class AssetsRegistry:
             entity = cls.new_entity(engine, entity_data)
             level.entities.append(entity)
 
+        # pathfinding graphs are built (or read from cache) now rather than on the first move
+        from .navigation import nav_dt
+        from .navigation.service import NavService
+        from .ecs_core.physics import Body
+        level.nav = NavService(level.tilemap, nav_dt())
+        for entity in level.entities:
+            if all(engine.has_component(entity.eid, c) for c in (C.AI, C.MASS, C.JUMP)):
+                level.nav.graph_for(Body.from_engine(engine, entity.eid))
+
         DisplayManager.reset_history()
         logger.info(f"Level [{level_name}] loaded successfully")
         return level

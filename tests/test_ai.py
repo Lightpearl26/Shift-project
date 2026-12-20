@@ -112,10 +112,23 @@ def test_page_switch_resets_command_progress() -> None:
     assert "finished" not in state
 
 
-def test_move_right_is_relative_to_the_entity() -> None:
+GROUND_Y = 8 * TILE - 24
+
+
+def _run_until(engine, level, eid, var: str, seconds: float) -> bool:
+    """Run the whole engine until the AI variable var is set (or time runs out)."""
+    ai = engine.get_component(eid, C.AI)
+    for _ in range(int(seconds / DT)):
+        engine.update(level, DT)
+        if ai._ai_state.get(var):
+            return True
+    return False
+
+
+def test_move_right_is_relative_to_the_entity(tmp_path, sounds) -> None:
     engine = Engine()
-    level = _level(engine, player_pos=(900, 100))
-    eid = _ai(engine, 100, 100, """
+    level = _level(engine, FLOOR, player_pos=(900, GROUND_Y), nav_folder=tmp_path)
+    eid = _ai(engine, 100, GROUND_Y, """
         page:
             condition: True
             commands:
@@ -123,15 +136,58 @@ def test_move_right_is_relative_to_the_entity() -> None:
                 set_variable arrived True
                 wait 100
     """)
-    hitbox = engine.get_component(eid, C.HITBOX)
-    vel = engine.get_component(eid, C.VELOCITY)
-    for _ in range(600):
-        _tick(engine, level, eid)
-        hitbox.pos = hitbox.pos + vel.value * DT
-        if engine.get_component(eid, C.AI)._ai_state.get("arrived"):
-            break
-    assert engine.get_component(eid, C.AI)._ai_state.get("arrived")
-    assert hitbox.pos.x == pytest.approx(148, abs=2)
+    assert _run_until(engine, level, eid, "arrived", 10)
+    assert engine.get_component(eid, C.HITBOX).pos.x == pytest.approx(148, abs=8)
+
+
+def test_move_to_player_script_reaches_player(tmp_path, sounds) -> None:
+    engine = Engine()
+    level = _level(engine, FLOOR, player_pos=(600, GROUND_Y), nav_folder=tmp_path)
+    eid = _ai(engine, 100, GROUND_Y, """
+        args:
+            dest: str = player
+        page:
+            condition: True
+            commands:
+                move_to $dest
+                set_variable arrived True
+                wait 100
+    """)
+    assert _run_until(engine, level, eid, "arrived", 20)
+    me = engine.get_component(eid, C.HITBOX).rect.inflate(2, 2)
+    assert me.colliderect(engine.get_component(level.player.eid, C.HITBOX).rect)
+
+
+def test_move_to_unreachable_sets_move_failed(tmp_path, sounds) -> None:
+    engine = Engine()
+    rows = list(FLOOR)
+    rows[1] = "........#####......."
+    level = _level(engine, rows, player_pos=(900, GROUND_Y), nav_folder=tmp_path)
+    eid = _ai(engine, 100, GROUND_Y, """
+        page:
+            condition: True
+            commands:
+                move_to 480 24
+                set_variable done True
+                wait 100
+    """)
+    assert _run_until(engine, level, eid, "done", 2)
+    assert engine.get_component(eid, C.AI)._ai_state["move_failed"] is True
+
+
+def test_move_to_resets_move_failed_on_start(tmp_path, sounds) -> None:
+    engine = Engine()
+    level = _level(engine, FLOOR, player_pos=(900, GROUND_Y), nav_folder=tmp_path)
+    eid = _ai(engine, 100, GROUND_Y, """
+        page:
+            condition: True
+            commands:
+                move_to 400 360
+                wait 100
+    """)
+    engine.get_component(eid, C.AI)._ai_state["move_failed"] = True
+    engine.update(level, DT)
+    assert engine.get_component(eid, C.AI)._ai_state["move_failed"] is False
 
 
 def test_line_of_sight() -> None:

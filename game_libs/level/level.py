@@ -14,7 +14,7 @@ ________________________________________________________________________________
 # import external modules
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 # import submodules of the package
 from .entity import EntityData, Player
@@ -24,6 +24,7 @@ from ..geometry import Rect
 
 if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
+    from ..navigation.service import NavService
 
 
 # ----- Level ----- #
@@ -39,6 +40,7 @@ class Level:
     player: Player
     systems: list[str]
     entities: list[EntityData]
+    nav: Optional[NavService] = None     # pathfinding graphs of the level's AI entities
 
     def solid_rects(self) -> list[Rect]:
         """
