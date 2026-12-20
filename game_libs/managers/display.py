@@ -18,9 +18,12 @@ ________________________________________________________________________________
 
 # import needed built-in modules
 from __future__ import annotations
+from datetime import datetime
+from pathlib import Path
 from time import perf_counter, sleep
 
 # import external modules
+import cv2
 import pyvkgame as pv
 
 # import config
@@ -52,6 +55,7 @@ class DisplayManager:
     _fps_cap: int = 0
     _dt: float = 0.0
     _last: float = 0.0
+    _screenshot: Path | None = None
 
     @classmethod
     def init(cls, window: pv.Window | None = None, renderer: pv.Renderer | None = None) -> None:
@@ -108,7 +112,21 @@ class DisplayManager:
     def end_frame(cls) -> None:
         """Submit and present the frame."""
         cls.gfx.end()
-        cls.renderer.end_frame()
+        if cls._screenshot is None:
+            cls.renderer.end_frame()
+            return
+        image = cls.renderer.end_frame(capture=True)
+        cls._screenshot.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(cls._screenshot), cv2.cvtColor(image, cv2.COLOR_RGBA2BGR))
+        logger.info(f"[DisplayManager] Screenshot saved to: {cls._screenshot}")
+        cls._screenshot = None
+
+    @classmethod
+    def screenshot(cls) -> Path:
+        """Save the next presented frame as a timestamped PNG; returns its path."""
+        name = f"screenshot_{datetime.now():%Y%m%d_%H%M%S_%f}.png"
+        cls._screenshot = Path(config.SCREENSHOTS_FOLDER) / name
+        return cls._screenshot
 
     @classmethod
     def should_close(cls) -> bool:
