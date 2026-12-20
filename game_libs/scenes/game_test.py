@@ -28,6 +28,7 @@ from ..rendering.level_renderer import LevelRenderer
 from ..rendering.tilemap_renderer import TilemapRenderer
 from ..dialog.runtime import DialogRuntime
 from ..managers.dialog import DialogManager
+from ..managers.audio import AudioManager
 from ..managers.event import KeyState
 from .base import BaseScene
 from ..transitions import FadeIn, FadeOut
@@ -106,6 +107,7 @@ class GameTestScene(BaseScene):
             return
 
         self._accumulator += dt
+        AudioManager.set_listener(*self.engine.get_component(self.player.eid, "Hitbox").pos)
 
         if self._fixed_dt <= 0.0:
             self._apply_controls(self.event_manager.get_keys())

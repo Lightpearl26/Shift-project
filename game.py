@@ -78,7 +78,7 @@ def main():
     logger.info("======= Shutdown Game =======")
     DisplayManager.shutdown()
     OptionsManager.save()
-    AudioManager.stop_all()
+    AudioManager.shutdown()
     pygame.quit()
     logger.info("======= Game Closed =======")
 
