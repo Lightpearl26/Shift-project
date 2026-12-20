@@ -1,22 +1,32 @@
 # -*- coding: utf-8 -*-
 
-"""dialog.runtime
+"""
+game_libs.dialog.runtime
 ___________________________________________________________________________________________________
-Simple runtime for auto-advancing dialogs during gameplay.
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 2.0
 ___________________________________________________________________________________________________
-(c) Lafiteau Franck 2026
+Description:
+    Simple runtime for auto-advancing dialogs during gameplay, drawn as a box with the text
+    typed character by character.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
 """
 
 from __future__ import annotations
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 from os.path import join
-
-from pygame import Surface, Rect, SRCALPHA
-from pygame.draw import rect as draw_rect
 
 from .. import config, logger
 from ..assets_cache import AssetsCache
 from .component import Dialog, DialogParagraph, DialogOption, DialogGoto
+
+if TYPE_CHECKING:
+    from ..rendering.gfx import Gfx
+
+MAX_LINES: int = 4
 
 
 class DialogRuntime:
@@ -91,65 +101,24 @@ class DialogRuntime:
         if self._time_left <= 0.0:
             self._advance()
 
-    def render(self, surface: Surface) -> None:
-        """Render the dialog overlay."""
+    def render(self, gfx: Gfx) -> None:
+        """Render the dialog box with the text typed so far (inside gfx.ui())."""
         if not self._active or not self._lines:
             return
-        width, height = surface.get_size()
-        panel_height = max(int(height * 0.2), 140)
-        panel_width = max(int(width * 0.6), 400)
-        panel_rect = Rect(
-            (width - panel_width - self._padding) / 2,
-            height - panel_height - self._padding,
-            panel_width,
-            panel_height,
-        )
-
-        panel = Surface(panel_rect.size, SRCALPHA)
-        panel.fill(self._panel_color)
-        draw_rect(panel, self._border_color, panel.get_rect(), width=2)
-        surface.blit(panel, panel_rect.topleft)
-
-        max_text_width = panel_rect.width - self._padding * 2
-        line_height = self._font.get_linesize()
-        max_lines = 4
-
-        rendered_lines: list[str] = []
-        remaining = self._char_index
+        width, height = gfx.size
+        pad = self._padding
+        panel_w, panel_h = max(int(width * 0.6), 400), max(int(height * 0.2), 140)
+        panel = ((width - panel_w - pad) / 2, height - panel_h - pad, panel_w, panel_h)
+        gfx.draw_rect(panel, self._panel_color)
+        gfx.draw_rect(panel, self._border_color, thickness=2)
+        shown, remaining = [], self._char_index
         for line in self._lines:
-            line_text = line
-            if remaining < len(line_text):
-                line_text = line_text[:remaining]
+            if line[:remaining] or shown:
+                shown.extend(self._font.wrap(line[:remaining], panel_w - pad * 2) or [""])
             remaining -= len(line)
-            if remaining < 0:
-                remaining = 0
-            if line_text or rendered_lines:
-                rendered_lines.extend(self._wrap_line(line_text, max_text_width))
-            if remaining == 0:
+            if remaining <= 0:
                 break
-        rendered_lines = rendered_lines[:max_lines]
-
-        y = panel_rect.top + self._padding
-        for line in rendered_lines:
-            text_surf = self._font.render(line, True, (255, 255, 255))
-            surface.blit(text_surf, (panel_rect.left + self._padding + 20, y))
-            y += line_height
-
-    def _wrap_line(self, text: str, max_width: int) -> list[str]:
-        if not text:
-            return [""]
-        words = text.split(" ")
-        lines: list[str] = []
-        current = words[0]
-        for word in words[1:]:
-            candidate = f"{current} {word}"
-            if self._font.size(candidate)[0] <= max_width:
-                current = candidate
-            else:
-                lines.append(current)
-                current = word
-        lines.append(current)
-        return lines
+        gfx.draw_text(self._font, "\n".join(shown[:MAX_LINES]), panel[0] + pad + 20, panel[1] + pad)
 
     def _advance(self) -> None:
         if self._current is None:

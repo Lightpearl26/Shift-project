@@ -65,10 +65,12 @@ class EventManager:
     """
     EventManager class to handle events.
 
-    An action is PRESSED the frame one of its keys, buttons or stick directions goes down,
-    HELD while one stays down and RELEASED otherwise. Call bind(window) once, then
-    update(dt) once per frame after the window polled its events.
+    An action is PRESSED on the first update() where one of its keys, buttons or stick
+    directions is down, HELD while one stays down and RELEASED otherwise: update() may run
+    several times per frame (logic substeps) without repeating PRESSED.
     """
+    KEY_CANCEL: int = keys.ESCAPE  # ends a key capture without change
+    KEY_DELETE: int = keys.DELETE  # removes a binding during a key capture
     window: pv.Window | None = None
     key_states: dict[str, KeyState] = {}
     _keys: dict[str, tuple[int, ...]] = {}
@@ -198,14 +200,12 @@ class EventManager:
         for action, codes in cls._keys.items():
             btns = cls._buttons.get(action, ()) if pad.connected else ()
             axis = _STICK.get(action)
-            is_down = (any(kb.down(k) for k in codes) or any(pad.down(b) for b in btns)
-                       or (axis is not None and stick[axis[0]] * axis[1] > STICK_THRESHOLD))
-            pressed = (any(kb.pressed(k) for k in codes) or any(pad.pressed(b) for b in btns)
-                       or (is_down and action not in cls._down))
-            if is_down:
+            if (any(kb.down(k) for k in codes) or any(pad.down(b) for b in btns)
+                    or (axis is not None and stick[axis[0]] * axis[1] > STICK_THRESHOLD)):
                 down.add(action)
-            states[action] = (KeyState.PRESSED if pressed
-                              else KeyState.HELD if is_down else KeyState.RELEASED)
+                states[action] = KeyState.HELD if action in cls._down else KeyState.PRESSED
+            else:
+                states[action] = KeyState.RELEASED
         cls._down, cls.key_states = down, states
 
         cls._triggered.clear()

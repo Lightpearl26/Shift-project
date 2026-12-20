@@ -34,7 +34,7 @@ from .base import BaseScene
 from ..transitions import FadeIn, FadeOut
 
 if TYPE_CHECKING:
-    from pygame import Surface
+    from ..rendering.gfx import Gfx
     from ..level.entity import Player
     from ..level.level import Level
 
@@ -59,7 +59,7 @@ class GameTestScene(BaseScene):
         """Reset render caches to avoid stale interpolation artifacts."""
         TilemapRenderer.clear_cache()
         LevelRenderer._last_camera_pos = None
-        EntityRenderer._last_entity_pos.clear()
+        EntityRenderer._last_pos.clear()
 
     def _apply_controls(self, keys: dict) -> None:
         """Push current input state into all controlled entities."""
@@ -131,14 +131,14 @@ class GameTestScene(BaseScene):
         self._alpha = min(self._accumulator / self._fixed_dt, 1.0)
         self._update_dialogs(dt)
 
-    def render(self, surface: Surface) -> None:
-        """Draw the current level using interpolated transforms."""
+    def render(self, gfx: Gfx) -> None:
+        """Draw the current level using interpolated transforms, then the dialog box."""
         if not self.level:
             return
-
-        LevelRenderer.render(surface, self.level, self._alpha)
+        LevelRenderer.render(gfx, self.level, self._alpha)
         if self._dialog_runtime and self._dialog_runtime.active:
-            self._dialog_runtime.render(surface)
+            with gfx.ui():
+                self._dialog_runtime.render(gfx)
 
     def _update_dialogs(self, dt: float) -> None:
         if not self.engine:

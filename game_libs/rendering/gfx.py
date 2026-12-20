@@ -102,16 +102,33 @@ class Gfx:
     def draw_image(self, image: pv.Texture | pv.Region, x: float, y: float, *,
                    size: tuple[float, float] | None = None,
                    src: tuple[int, int, int, int] | None = None, flip_x: bool = False,
-                   alpha: float = 1.0, tint: Color | None = None,
-                   filter: pv.Filter = pv.Filter.NEAREST) -> None:  # pylint: disable=redefined-builtin
-        """Draw a texture or atlas region with its top-left at (x, y)."""
+                   alpha: float = 1.0, tint: Color | None = None, smooth: bool = False) -> None:
+        """Draw a texture or atlas region with its top-left at (x, y) (smooth: LINEAR filter)."""
         color = None
         if tint is not None or alpha != 1.0:
             r, g, b = _c(tint[:3]) if tint is not None else (1.0, 1.0, 1.0)
             color = (r, g, b, alpha)
         w, h = size if size is not None else (None, None)
         self.renderer.draw_sprite(image, x, y, w, h, src=src, color=color, flip_x=flip_x,
-                                  filter=filter)
+                                  filter=pv.Filter.LINEAR if smooth else pv.Filter.NEAREST)
+
+    @staticmethod
+    def pack_color(color: Color) -> int:
+        """Colour packed for draw_rects."""
+        return pv.pack_color(_c(color))
+
+    def draw_rects(self, pos: np.ndarray, size: float, colors: np.ndarray) -> None:
+        """
+        Many plain squares in one call.
+
+        Args:
+            - pos (np.ndarray): (n, 2) top-left corners.
+            - size (float): Side of every square.
+            - colors (np.ndarray): (n,) colours from pack_color.
+        """
+        sprites = pv.sprite_array(len(pos))
+        sprites["pos"], sprites["size"], sprites["color"] = pos, size, colors
+        self.renderer.draw_sprites(sprites)
 
     def draw_rect(self, rect: Sequence[float], color: Color, thickness: float = 0) -> None:
         """Filled rectangle (x, y, w, h), or its outline when thickness > 0."""
@@ -130,8 +147,14 @@ class Gfx:
 
     def draw_text(self, font: pv.Font, text: str, x: float, y: float,
                   color: Color = (255, 255, 255), max_width: float = 0,
-                  align: str = "left") -> tuple[float, float]:
-        """Draw text with the top-left of its box at (x, y); returns the box size."""
+                  align: str = "left", center: bool = False) -> tuple[float, float]:
+        """
+        Draw text with the top-left of its box at (x, y), or its centre when center is True;
+        returns the box size.
+        """
+        if center:
+            w, h = font.measure(text, max_width)
+            x, y = x - w / 2, y - h / 2
         return self.renderer.draw_text(font, text, x, y, _c(color), max_width, _ALIGN[align])
 
     @staticmethod

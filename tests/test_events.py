@@ -33,6 +33,10 @@ def em(window):
     EventManager.update(0.0)
     yield EventManager
     window.clear_virtual_gamepad(0)
+    for key in window.keyboard.down_keys:
+        window.inject_key(key, down=False)
+    window.poll_events()
+    EventManager.reset()
 
 
 def step(window, *inject) -> dict:
@@ -54,6 +58,12 @@ def test_key_pressed_then_held_then_released(em, window) -> None:
     assert step(window, lambda: window.inject_key(keys.W, down=False))["UP"] == KeyState.RELEASED
 
 
+def test_substeps_do_not_repeat_pressed(em, window) -> None:
+    assert step(window, lambda: window.inject_key(keys.SPACE))["JUMP"] == KeyState.PRESSED
+    EventManager.update(1 / 60)
+    assert EventManager.get_keys()["JUMP"] == KeyState.HELD
+
+
 def test_virtual_gamepad_actions(em, window) -> None:
     state = step(window, lambda: window.set_virtual_gamepad(0, buttons=[GB.A, GB.START]))
     assert state["JUMP"] == state["ACTION"] == state["PAUSE"] == KeyState.PRESSED
@@ -67,8 +77,8 @@ def test_left_stick_moves(em, window) -> None:
 
 def test_gamepad_absent_or_disconnected(em, window) -> None:
     step(window, lambda: window.set_virtual_gamepad(0, buttons=[GB.A]))
-    state = step(window, lambda: window.clear_virtual_gamepad(0),
-                 lambda: window.inject_key(keys.SPACE))
+    assert step(window, lambda: window.clear_virtual_gamepad(0))["JUMP"] == KeyState.RELEASED
+    state = step(window, lambda: window.inject_key(keys.SPACE))
     assert state["JUMP"] == KeyState.PRESSED and state["ACTION"] == KeyState.RELEASED
 
 
