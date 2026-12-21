@@ -36,18 +36,21 @@ from game_libs.managers.display import DisplayManager
 from game_libs.managers.event import EventManager
 from game_libs.managers.options import OptionsManager
 from game_libs.rendering.tilemap_renderer import TilemapRenderer
-from game_libs.ui import LEFT, MIDDLE, InputFrame, Ui, contains, cut_bottom, cut_left, cut_right
+from game_libs.ui import LEFT, MIDDLE, RIGHT, InputFrame, Ui, contains, cut_bottom, cut_left, cut_right
 from game_libs.ui import cut_top, pad, theme
 
 # import editor
 from .dialogs import Confirm, Dialog, NameDialog, NewLevel, OpenLevel
 from .model import Change, Document, EditorModel
+from .panels import TOOL_BUTTONS, draw_marks, panel_area, scenery_panel
 from .storage import ExternalChange, Storage, StorageError
+from .tools import ToolBox
 from .viewport import Overlays, Viewport
 
 if TYPE_CHECKING:
     from game_libs.level.level import Level
     from game_libs.level.tilemap import TilemapData
+    from .tile_ops import Cell
 
 TITLE: str = "Éditeur Shift"
 WINDOW_SIZE: tuple[int, int] = (1600, 900)
@@ -64,6 +67,7 @@ class EditorApp:
 
     Attributes:
         - model (EditorModel): Documents and actions.
+        - tools (ToolBox): Drawing tools.
         - level (Level | None): Objects of the engine mirroring the model, only for drawing.
         - dialog (Dialog | None): Window waiting for an answer.
         - failed (bool): The editor stops because of an error it could not get over.
@@ -71,6 +75,7 @@ class EditorApp:
 
     def __init__(self, root: Path = Path(".")) -> None:
         self.model: EditorModel = EditorModel(Storage(root))
+        self.tools: ToolBox = ToolBox(self.model)
         self.ui: Ui = Ui()
         self.viewport: Viewport = Viewport()
         self.overlays: Overlays = Overlays()
@@ -151,6 +156,7 @@ class EditorApp:
         count = self._errors[1] + 1 if self._errors[0] == place else 1
         self._errors = (place, count)
         self.dialog = None                      # it may be what fails
+        self.tools.finish()
         self.model.history.end()
         self.notify("Une erreur est survenue, votre travail est conservé. "
                     "Le détail est dans le journal.", error=True)
@@ -176,6 +182,7 @@ class EditorApp:
         self._draw_panels()
         if self.level is not None:
             self._update_view()
+            self._use_tools()
             for tilemap in self._tilemaps():
                 tilemap.tileset.update_animation(dt)
         if not ui.wants_keyboard and self.dialog is None:
@@ -198,6 +205,8 @@ class EditorApp:
         self._top_bar(top)
         for rect in (left, right, bottom):
             self.ui.panel(rect)
+        if self.model.level is not None:
+            scenery_panel(self, panel_area(left))
 
     def _top_bar(self, rect: Rect) -> None:
         ui, opened = self.ui, self.model.level is not None
@@ -242,13 +251,30 @@ class EditorApp:
                               ("ctrl+shift+z", self.redo)):
             if frame.shortcut(combo):
                 action()
+        if self.level is None:
+            return
+        tools = self.tools
+        for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", tools.cut), ("delete", tools.delete),
+                              ("escape", tools.cancel),
+                              ("ctrl+v", lambda: tools.paste(self._cell_for_paste()))):
+            if frame.shortcut(combo):
+                action()
+        for tool, (char, *_) in TOOL_BUTTONS.items():
+            if frame.shortcut(char):
+                tools.finish()
+                tools.tool = tool
+
+    def _cell_for_paste(self) -> Cell:
+        """Tile under the mouse, or the first one shown when it is elsewhere."""
+        view, mouse = self.viewport, self.ui.frame.mouse
+        return view.cell_at(mouse if contains(view.rect, mouse) else view.rect.topleft)
 
     # ----- Map ----- #
     def _tilemaps(self) -> list[TilemapData]:
         """Map of the engine level, then its background maps."""
         return [self.level.tilemap, *(p.tm for p in self.level.tilemap.parallax if hasattr(p, "tm"))]
 
-    def _shown_background(self) -> TilemapData | None:
+    def shown_background(self) -> TilemapData | None:
         """The background map being painted, or None when it is the map of the level."""
         if self.model.active_map == self.level.tilemap.name:
             return None
@@ -258,11 +284,11 @@ class EditorApp:
         """Move and zoom the view with the mouse."""
         view, frame = self.viewport, self.ui.frame
         if self._fit:
-            tilemap = self._shown_background() or self.level.tilemap
+            tilemap = self.shown_background() or self.level.tilemap
             ts = tilemap.tileset.tile_size
             view.fit(tilemap.width * ts, tilemap.height * ts)
             self._fit = False
-        over = contains(view.rect, frame.mouse) and not self.ui.wants_mouse and self.dialog is None
+        over = self._over_map
         if self._grab is None and over and (MIDDLE in frame.pressed
                                             or (LEFT in frame.pressed and self.panning)):
             self._grab = frame.mouse
@@ -276,6 +302,27 @@ class EditorApp:
             view.zoom_at(frame.mouse, 1 if frame.scroll > 0 else -1)
 
     @property
+    def _over_map(self) -> bool:
+        """The mouse is on the map, and the map receives it."""
+        return (contains(self.viewport.rect, self.ui.frame.mouse) and not self.ui.wants_mouse
+                and self.dialog is None)
+
+    def _use_tools(self) -> None:
+        """Give the mouse to the tool."""
+        view, frame, tools = self.viewport, self.ui.frame, self.tools
+        cell, world = view.cell_at(frame.mouse), view.world_at(frame.mouse)
+        tools.free = frame.mods.alt
+        if tools.busy:
+            tools.drag(cell, world)
+        elif self._over_map and not self.panning:
+            if LEFT in frame.pressed:
+                tools.press(cell, world)
+            elif RIGHT in frame.pressed:
+                tools.pick(cell)
+        if tools.busy and LEFT not in frame.down:
+            tools.release()
+
+    @property
     def panning(self) -> bool:
         """The space bar is held: the left button moves the view."""
         return self._grab is not None or (self.ui.frame.space and not self.ui.wants_keyboard)
@@ -286,7 +333,8 @@ class EditorApp:
                     else "Ce niveau ne peut pas être affiché : voyez les problèmes, en bas.")
             self.ui.label(self.viewport.rect, text, color=theme.DIM, align="center")
             return
-        self.viewport.render(self.ui.gfx, self.level, self.overlays, self._shown_background())
+        self.viewport.render(self.ui.gfx, self.level, self.overlays, self.shown_background(),
+                             marks=lambda gfx: draw_marks(self, gfx))
 
     # ----- Mirror of the model ----- #
     def _on_change(self, change: Change) -> None:
@@ -434,6 +482,7 @@ class EditorApp:
         """Save every document modified, then run an action; asks when a file changed outside."""
         if self.model.level is None:
             return False
+        self.tools.finish()
         try:
             written = self.model.save(force=force)
         except ExternalChange as e:
@@ -456,12 +505,14 @@ class EditorApp:
 
     def undo(self) -> None:
         """Undo the last action."""
+        self.tools.finish()
         label = self.model.undo()
         if label:
             self.notify(f"Annulé : {label.lower()}")
 
     def redo(self) -> None:
         """Do again the last action undone."""
+        self.tools.finish()
         label = self.model.redo()
         if label:
             self.notify(f"Rétabli : {label.lower()}")

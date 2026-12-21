@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Callable
 
 # import external modules
 import numpy as np
+from pyvkgame import Region
 
 # import game_libs
 from game_libs import config
@@ -34,6 +35,7 @@ from game_libs.ui import theme
 
 if TYPE_CHECKING:
     from pyvkgame import Texture
+    from game_libs.level.tilemap import TileData
     from game_libs.level.level import Level
     from game_libs.level.tilemap import TilemapData
     from game_libs.rendering.gfx import Gfx
@@ -52,6 +54,12 @@ class Overlays:
     grid: bool = False
     collisions: bool = False
     game_frame: bool = False
+
+
+def thumbnail(tile: TileData) -> Region:
+    """One tile standing for all the shapes this kind of tile takes on a map."""
+    region = tile.graphics[0]
+    return Region(region.texture, (*tuple(region.rect)[:2], tile.size, tile.size))
 
 
 # ----- Viewport class ----- #

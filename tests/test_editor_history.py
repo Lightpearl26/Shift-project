@@ -123,3 +123,14 @@ def test_can_undo_and_redo(log) -> None:
     assert log.history.can_undo and not log.history.can_redo
     log.history.undo()
     assert not log.history.can_undo and log.history.can_redo
+
+
+def test_cancel_forgets_the_group(log) -> None:
+    log.add("a")
+    log.history.begin("Trait")
+    log.add("b")
+    log.history.cancel()
+    assert log.items == ["a"] and not log.history.can_redo
+    log.history.end()
+    log.history.cancel()                # no group: nothing happens
+    assert log.items == ["a"] and log.history.undo() == "Ajouter a"

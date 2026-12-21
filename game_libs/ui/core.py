@@ -209,9 +209,12 @@ class Ui:
         return self.gfx.draw_text(theme.text_font(), text, rect.x, rect.y, color or theme.TEXT,
                                   max_width=rect.w)[1]
 
-    def button(self, id: str, rect: Rect, text: str, *, icon: str = "", enabled: bool = True,
-               selected: bool = False, tooltip: str = "") -> bool:
-        """A button; True on the frame it is clicked."""
+    def button(self, id: str, rect: Rect, text: str, *, icon: str = "",
+               image: Texture | None = None, enabled: bool = True, selected: bool = False,
+               tooltip: str = "") -> bool:
+        """
+        A button with a text, an icon (a character) or an image; True on the frame it is clicked.
+        """
         hovered, held, clicked = self.interact(id, rect)
         if not enabled:
             hovered = held = clicked = False
@@ -226,6 +229,11 @@ class Ui:
             left = Rect(inner.x, inner.y, 22 if text else inner.w, inner.h)
             self.label(left, icon, color=ink, align="center", icon=True)
             inner = Rect(inner.x + 26, inner.y, inner.w - 26, inner.h)
+        if image is not None:
+            if not selected:            # images may be dark: they need a light background
+                self.gfx.draw_rect(tuple(pad(rect, 1)), theme.TEXT if hovered else theme.IMAGE)
+            self.gfx.draw_image(image, rect.x + (rect.w - image.size[0]) // 2,
+                                rect.y + (rect.h - image.size[1]) // 2, alpha=1.0 if enabled else 0.4)
         if text:
             self.label(inner, text, color=ink, align="left" if icon else "center")
         self.tooltip(id, rect, tooltip)

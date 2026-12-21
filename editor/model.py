@@ -362,6 +362,19 @@ class EditorModel:
         self._set("Changer le son", self.map, {key: value}, "map")
 
     # ----- Level ----- #
+    def tile_size(self) -> int:
+        """Size of the tiles of the map being painted, in pixels."""
+        return tile_size(self.storage.read("tileset", self.painted.data["tileset"]))
+
+    def player_size(self) -> tuple[int, int]:
+        """Width and height of the player, in pixels."""
+        try:
+            base = self.storage.read("blueprint", "player").get("overrides", {}).get("Hitbox") or {}
+        except StorageError:
+            base = {}
+        hitbox = {"width": 48, "height": 48, **base, **(self.level.data["player"].get("Hitbox") or {})}
+        return hitbox["width"], hitbox["height"]
+
     def move_player(self, x: float, y: float) -> None:
         """Place the centre of the player."""
         player = self.level.data["player"]

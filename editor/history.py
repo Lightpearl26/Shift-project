@@ -85,6 +85,12 @@ class History:
         if self._depth == 0:
             self._close()
 
+    def cancel(self) -> None:
+        """Undo what the open group did and forget it."""
+        group, self._group, self._depth = self._group, None, 0
+        for _, undo in reversed(group.actions if group is not None else []):
+            undo()
+
     def _close(self) -> None:
         group, self._group, self._depth = self._group, None, 0
         if group is not None and group.actions:

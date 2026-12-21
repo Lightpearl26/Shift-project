@@ -32,6 +32,7 @@ SELECTED = (92, 62, 142)
 ACCENT = (155, 255, 55)
 TEXT = (236, 232, 242)
 DIM = (150, 140, 166)
+IMAGE = (190, 182, 206)       # behind the images of buttons
 WARNING = (255, 200, 80)
 ERROR = (255, 120, 110)
 SHADE = (0, 0, 0, 150)

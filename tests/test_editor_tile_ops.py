@@ -61,3 +61,7 @@ def test_resized_add_and_remove() -> None:
     assert resized(GRID, -1, 0, 1, -1) == [[0, 1, -1], [0, 1, -1]]
     grid = resized(GRID, 0, 0, 0, 0)
     assert grid == GRID and all(new is not old for new, old in zip(grid, GRID))
+
+
+def test_flood_on_rows_of_different_lengths() -> None:
+    assert set(flood([[0, 0, 0], [0]], (2, 0))) == {(0, 0), (1, 0), (2, 0), (0, 1)}

@@ -38,15 +38,15 @@ def rectangle(a: Cell, b: Cell) -> list[Cell]:
 
 def flood(grid: Grid, start: Cell) -> list[Cell]:
     """Cells holding the same tile as start and connected to it by their sides."""
-    height, width = len(grid), len(grid[0]) if grid else 0
-    if not (0 <= start[0] < width and 0 <= start[1] < height):
+    height = len(grid)
+    if not (0 <= start[1] < height and 0 <= start[0] < len(grid[start[1]])):
         return []
     tile = grid[start[1]][start[0]]
     seen, stack = {start}, [start]
     while stack:
         x, y = stack.pop()
         for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-            if (0 <= nx < width and 0 <= ny < height and (nx, ny) not in seen
+            if (0 <= ny < height and 0 <= nx < len(grid[ny]) and (nx, ny) not in seen
                     and grid[ny][nx] == tile):
                 seen.add((nx, ny))
                 stack.append((nx, ny))
