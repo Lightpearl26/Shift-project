@@ -4,7 +4,7 @@
 tests.test_logger
 ___________________________________________________________________________________________________
 Description:
-    The logger starts even when another process holds Latest.log, and never overwrites an
+    The logger starts even when another process holds or moves Latest.log, and never overwrites an
     archived log.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
@@ -12,9 +12,12 @@ ________________________________________________________________________________
 
 # import built-in modules
 import os
+import sys
 
 # import game_libs
 from game_libs.logger import Logger
+
+logger_module = sys.modules[Logger.__module__]     # game_libs.logger is the instance
 
 
 def test_starts_when_latest_is_held(tmp_path) -> None:
@@ -24,6 +27,22 @@ def test_starts_when_latest_is_held(tmp_path) -> None:
         logger.info("hello")
     assert logger.log_file is not None
     logger.log_file.close()
+
+
+def test_starts_when_latest_disappears(tmp_path, monkeypatch) -> None:
+    latest = tmp_path / "Latest.log"
+    latest.write_text("other run", encoding="utf-8")
+    real = logger_module.getmtime
+
+    def moved_by_another_instance(path):
+        latest.unlink()
+        return real(path)
+
+    monkeypatch.setattr(logger_module, "getmtime", moved_by_another_instance)
+    logger = Logger(str(tmp_path), instant_log=False)
+    logger.info("hello")
+    logger.log_file.close()
+    assert [p.name for p in tmp_path.glob("Latest-*.log")]
 
 
 def test_archives_are_never_overwritten(tmp_path) -> None:

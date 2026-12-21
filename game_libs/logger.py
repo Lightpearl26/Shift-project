@@ -61,15 +61,15 @@ class Logger:
         makedirs(folder, exist_ok=True)
         latest = join(folder, "Latest.log")
         if exists(latest):
-            year, month, day = localtime(getmtime(latest))[:3]
-            date_folder = join(folder, f"{year}-{month}-{day}")
-            makedirs(date_folder, exist_ok=True)
-            index = len(listdir(date_folder)) + 1
-            while exists(join(date_folder, f"{index}.log")):
-                index += 1
             try:
+                year, month, day = localtime(getmtime(latest))[:3]
+                date_folder = join(folder, f"{year}-{month}-{day}")
+                makedirs(date_folder, exist_ok=True)
+                index = len(listdir(date_folder)) + 1
+                while exists(join(date_folder, f"{index}.log")):
+                    index += 1
                 replace(latest, join(date_folder, f"{index}.log"))
-            except OSError:  # held by another running instance: log beside it
+            except OSError:  # held or being moved by another instance: log beside it
                 latest = join(folder, f"Latest-{getpid()}.log")
         # line buffered: each log reaches the file without an explicit flush
         self.log_file = open(latest, "w", encoding="utf-8", buffering=1)
