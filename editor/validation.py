@@ -29,7 +29,7 @@ from game_libs import config
 from .entity_rules import CAPABILITIES, capabilities, display_name, effective
 from .model import PLAYER, Document, EditorModel, tile_size
 from .script_model import CHANGES
-from .scripts import Needs, ScriptError, needs, settings
+from .scripts import Needs, ScriptError, needs, points, settings
 from .storage import StorageError
 
 Point = tuple[float, float]
@@ -206,19 +206,22 @@ class _Checker:
         if script is None:
             return
         args = ai.get("args") or {}
+        places = {end: label for x, y, label in points(script["text"]) for end in (x, y)}
         for setting in settings(script["text"]):
             if args.get(setting.name, setting.default) is None:
-                found.block(f"Donnez une valeur à « {setting.text} » pour {shown}.")
+                asked = places.get(setting.name, setting.text)
+                found.block(f"Donnez une valeur à « {asked} » pour {shown}.")
                 return
+        said = self.model.script_label(str(name))
         needed = self._needs(str(name), script["text"], args)
         if needed is None:
-            found.block(f"Le comportement « {name} » de {shown} est illisible.")
+            found.block(f"Le comportement « {said} » de {shown} est illisible.")
             return
         for capability, verb in (("walk", "se déplace"), ("jump", "saute")):
             if capability in needed.capabilities - able:
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
         for unknown in sorted(needed.unknown):
-            found.block(f"Le comportement « {name} » utilise une action inconnue : {unknown}.")
+            found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
         for dialog in sorted(needed.dialogs - set(self._names("dialog"))):
             found.block(f"Le dialogue « {dialog} » est introuvable.")
         for sound in sorted(needed.sounds - set(self._names("se"))):

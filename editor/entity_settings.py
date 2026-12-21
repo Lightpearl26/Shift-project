@@ -25,9 +25,11 @@ from game_libs.ui import checkbox, cut_left, cut_right, dropdown, number_field, 
 from game_libs.ui import theme
 
 # import editor
+from .blocks import title
 from .entity_model import PLAYER
 from .entity_panels import sheet_named
 from .entity_rules import CAPABILITIES, advanced, capabilities, effective
+from .panels import name_picker, sound_picker
 from .scripts import NUMBERS, Setting, points
 from .storage import StorageError
 
@@ -388,6 +390,13 @@ def _capability_rows(app: EditorApp, lines: _Lines, target: _Type) -> None:
 
 
 # ----- Behaviour ----- #
+def behaviours(app: EditorApp) -> list[tuple[str | None, str]]:
+    """(script, text) of the behaviours to choose from; "" for a title."""
+    templates = sorted(app.templates.items(), key=lambda item: item[1].casefold())
+    return [(None, "Immobile"), ("", "Modèles"), *templates, ("", "Comportements du projet"),
+            *((name, name) for name in app.scripts)]
+
+
 def _behaviour_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
     ui, own = app.ui, isinstance(target, _Entity)
     if "behaviour" not in capabilities(target.base):
@@ -400,13 +409,13 @@ def _behaviour_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
     script, args = target.behaviour()
     ui.label(lines.line(gap=0), "Comportement", color=theme.DIM)
     button, place = cut_right(lines.line(), theme.ROW)
-    names: list[str | None] = [None, *app.scripts]
-    labels = ["Aucun", *app.scripts]
+    names, labels = map(list, zip(*behaviours(app)))
     if script not in names:
         names.append(script)
         labels.append(f"{script} (introuvable)")
     now = names.index(script)
-    picked = dropdown(ui, f"{target.key}:script", cut_right(place, 4)[1], labels, now)
+    picked = dropdown(ui, f"{target.key}:script", cut_right(place, 4)[1], labels, now,
+                      titles=[i for i, name in enumerate(names) if name == ""])
     if picked is not None and picked != now:
         app.tools.entities.pointing = None
         target.set_behaviour(names[picked])
@@ -415,7 +424,7 @@ def _behaviour_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
         app.tools.entities.pointing = None
         app.model.reset_behaviour(target.index)
         return
-    if script not in app.scripts:
+    if script not in names[:len(behaviours(app))] or script is None:
         return
     try:
         text = app.model.text("ai_script", script)
@@ -423,7 +432,10 @@ def _behaviour_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
         lines.text(str(e), theme.ERROR)
         return
     if text.startswith("#"):
-        ui.tooltip(f"{target.key}:script:help", place, text.splitlines()[0].lstrip("# "))
+        ui.tooltip(f"{target.key}:script:help", place, title(text) or "")
+    if ui.button(f"{target.key}:edit", lines.line(), "Modifier les actions…",
+                 tooltip="Voir et changer ce que fait ce comportement"):
+        app.ask_edit_script(target)
     settings = {setting.name: setting for setting in app.model.script_settings(script)}
     pairs = {x: (y, label) for x, y, label in points(text)}
     seconds = {y for y, _ in pairs.values()}
@@ -470,6 +482,10 @@ def _setting_row(app: EditorApp, lines: _Lines, target: Target, setting: Setting
         ui.tooltip(f"{id}:text", line, setting.text)
         if setting.type in NUMBERS:
             new = _number(app, id, lines.line(), setting, value)
+        elif setting.type == "dialog":
+            new = name_picker(ui, id, lines.line(), app.dialogs, "" if value is None else str(value))
+        elif setting.type == "sound":
+            new = sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
         else:
             new = text_field(ui, id, lines.line(), "" if value is None else str(value),
                              placeholder="À remplir")

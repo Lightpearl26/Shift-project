@@ -18,7 +18,7 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from pathlib import PurePath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Sequence
 
 # import game_libs
 from game_libs.assets_cache import AssetsCache
@@ -232,24 +232,41 @@ def level_panel(app: EditorApp, rect: Rect) -> None:
         app.notify("Cadrage de départ enregistré dans le niveau.")
 
 
-def sound_picker(app: EditorApp, rect: Rect, category: str, current: str) -> str | None:
-    """List of the sounds of a category, with a listen and an import button; returns the new name."""
+def name_picker(ui: Ui, id: str, rect: Rect, names: Sequence[str], current: str,
+                none: str | None = None) -> str | None:
+    """
+    List of names of files; returns the new one. current may be empty, or a file that is gone.
+    none: how to say "no file", when it can be chosen.
+    """
+    names = ([""] if none else []) + list(names)
+    labels = [name or none for name in names]
+    if current and current not in names:
+        names.append(current)
+        labels.append(f"{current} (introuvable)")
+    now = names.index(current) if current in names else -1
+    chosen = dropdown(ui, id, rect, labels, now)
+    if now < 0:
+        ui.label(pad(rect, 8), "À choisir", color=theme.DIM)
+    return names[chosen] if chosen is not None and chosen != now else None
+
+
+def sound_picker(app: EditorApp, rect: Rect, category: str, current: str,
+                 id: str | None = None) -> str | None:
+    """
+    List of the sounds of a category, with a listen and an import button; returns the new name.
+    id: of a list where a sound must be chosen.
+    """
     ui = app.ui
+    listen_id, import_id = (f"{id}:listen", f"{id}:import") if id else (f"listen:{category}", f"import:{category}")
     choice, rest = cut_left(rect, rect.w - 76)
     listen, add = cut_left(cut_left(rest, 4)[1], 34)
-    names = ["", *app.sounds[category]]
-    if current not in names:
-        names.append(current)
-    labels = ["Aucun", *names[1:]]
-    if current and current not in app.sounds[category]:
-        labels[-1] += " (introuvable)"
-    chosen = dropdown(ui, f"sound:{category}", choice, labels, names.index(current))
+    result = name_picker(ui, id or f"sound:{category}", choice, app.sounds[category], current,
+                         none=None if id else "Aucun")
     playing = app.listening == (category, current)
-    if ui.button(f"listen:{category}", listen, "", icon="■" if playing else "▶", enabled=bool(current),
+    if ui.button(listen_id, listen, "", icon="■" if playing else "▶", enabled=bool(current),
                  tooltip="Arrêter" if playing else "Écouter"):
         app.stop_listening() if playing else app.listen(category, current)
-    result = names[chosen] if chosen is not None and names[chosen] != current else None
-    if ui.button(f"import:{category}", cut_left(cut_left(add, 4)[1], 34)[0], "", icon="+",
+    if ui.button(import_id, cut_left(cut_left(add, 4)[1], 34)[0], "", icon="+",
                  tooltip="Importer un son de l'ordinateur"):
         result = app.ask_sound(category)
     return result

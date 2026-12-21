@@ -106,7 +106,8 @@ def fixed_positions(script: str, args: dict) -> bool:
     number = r"-?\d+(?:\.\d+)?"
     if re.search(rf"^\s*move_to\s+{number}\s+{number}\b", script, re.M):
         return True
-    return any(name not in args for x, y, _ in points(script) for name in (x, y))
+    ends = {name for x, y, _ in points(script) for name in (x, y)}
+    return any(s.name in ends and s.name not in args and s.default is not None for s in settings(script))
 
 
 # ----- Needs ----- #

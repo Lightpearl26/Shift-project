@@ -20,6 +20,7 @@ from typing import Iterator
 import re
 
 # import editor
+from .blocks import title
 from .documents import Document
 from .entity_rules import display_name, effective
 from .storage import TEMPLATES, StorageError, check_name, check_word
@@ -36,6 +37,13 @@ class ScriptActions:
         """Text of a script or of a file of dialogs, with its changes not saved."""
         doc = self.documents.get((kind, name))
         return (doc.data if doc is not None else self.storage.read(kind, name))["text"]
+
+    def script_label(self, name: str) -> str:
+        """Name of a behaviour for the user: a template has a title."""
+        if name.startswith(TEMPLATES):
+            data = self.storage.peek("ai_script", name)
+            return data and title(data["text"]) or name[len(TEMPLATES):]
+        return name
 
     def set_text(self, kind: str, name: str, text: str, label: str) -> None:
         """Change a text; saved with the level."""
@@ -81,27 +89,31 @@ class ScriptActions:
             if data is not None:                # a damaged file is reported when it is opened
                 yield name, data
 
-    def _behaviours(self, saved: bool) -> Iterator[tuple[str, str, str, dict]]:
-        """("level" or "type", its name, script, settings) of each entity and of each type."""
+    def _behaviours(self, saved: bool, but: str | None = None) -> Iterator[tuple[str, str, str, dict]]:
+        """
+        ("level" or "type", its name, script, settings) of each entity and of each type. but: a
+        type left out, with the entities doing what it says.
+        """
         types = dict(self._all("blueprint", saved))
         for name, data in types.items():
             ai = _component(data, {})
-            if ai:
+            if ai and not _same_name(name, but):
                 yield "type", name, *ai
         for name, data in self._all("level", saved):
             entities = data.get("entities")
             for entity in entities if isinstance(entities, list) else ():
                 if isinstance(entity, dict):
-                    ai = _component(types.get(str(entity.get("name")), {}), entity.get("overrides"))
-                    if ai:
+                    kind, own = str(entity.get("name")), entity.get("overrides")
+                    ai = _component(types.get(kind, {}), own)
+                    if ai and not (_same_name(kind, but) and "script" not in ((own or {}).get("AI") or {})):
                         yield "level", name, *ai
 
-    def script_uses(self, name: str, saved: bool = False) -> dict[str, int]:
+    def script_uses(self, name: str, saved: bool = False, but: str | None = None) -> dict[str, int]:
         """
         How many entities of each level run a script. saved: as the files are, whatever is
-        opened.
+        opened. but: a type whose entities do not count when they do as it says.
         """
-        levels = [where for kind, where, script, _ in self._behaviours(saved)
+        levels = [where for kind, where, script, _ in self._behaviours(saved, but)
                   if kind == "level" and script.casefold() == name.casefold()]
         return {level: levels.count(level) for level in sorted(set(levels), key=str.casefold)}
 
@@ -140,6 +152,11 @@ def check_text(name: str, data: dict) -> None:
     """A script or a dialog has the expected shape."""
     if not isinstance(data, dict) or not isinstance(data.get("text"), str):
         raise StorageError(f"« {name} » est abîmé : ce n'est pas du texte.")
+
+
+def _same_name(name: str, other: str | None) -> bool:
+    """Two names of the same file, for Windows."""
+    return other is not None and name.casefold() == other.casefold()
 
 
 def _not_a_template(name: str) -> None:

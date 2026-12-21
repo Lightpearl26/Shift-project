@@ -1,0 +1,22 @@
+# Garde
+
+args:
+    point_a_x: int  # Point A X
+    point_a_y: int  # Point A Y
+    point_b_x: int  # Point B X
+    point_b_y: int  # Point B Y
+    distance: int = 200  # Distance
+    pause: float = 1.0  # Pause
+
+page:
+    condition: distance_to_player(<$distance)
+    commands:
+        move_to player
+
+page:
+    condition: True
+    commands:
+        move_to $point_a_x $point_a_y
+        wait $pause
+        move_to $point_b_x $point_b_y
+        wait $pause

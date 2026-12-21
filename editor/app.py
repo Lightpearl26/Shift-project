@@ -53,7 +53,7 @@ from .panels import panel_area, problems_bar
 from .play import PlayMode
 from .recovery import Recovery
 from .script_model import CHANGES
-from .storage import IMAGES, IMPORTS, ExternalChange, Storage, StorageError
+from .storage import IMAGES, IMPORTS, TEMPLATES, ExternalChange, Storage, StorageError, check_word
 from .tools import ToolBox
 from .validation import Problem, check, quoted
 from .viewport import Overlays, Viewport
@@ -61,6 +61,7 @@ from .viewport import Overlays, Viewport
 if TYPE_CHECKING:
     from game_libs.level.level import Level
     from game_libs.level.tilemap import TilemapData
+    from .entity_settings import Target
     from .tile_ops import Cell
 
 TITLE: str = "Éditeur Shift"
@@ -98,7 +99,10 @@ class EditorApp:
         self.chosen_type: str | None = None     # type of entity whose settings are shown
         self.types: list[str] = []              # types of entities, the player first
         self.uses: dict[str, int] = {}          # level -> its entities of the type shown
-        self.scripts: list[str] = []            # behaviours
+        self.scripts: list[str] = []            # behaviours of the project
+        self.templates: dict[str, str] = {}     # behaviours delivered with the editor -> their title
+        self.dialogs: list[str] = []            # those a behaviour can say
+        self.script: str | None = None          # behaviour whose actions are shown
         self.sprites: list[str] = []            # images of entities
         self._scenery_tool: str = "brush"       # tool to take again when leaving the entities
         self.problems: list[Problem] = []
@@ -108,7 +112,7 @@ class EditorApp:
         self.shared: list[str] = []             # other levels using the map
         self.users: dict[str, list[str]] = {}   # map opened -> other levels showing it
         self.tilesets: list[str] = []
-        self.sounds: dict[str, list[str]] = {category: [] for category in SOUNDS}
+        self.sounds: dict[str, list[str]] = {category: [] for category in (*SOUNDS, "se")}
         self.listening: tuple[str, str] | None = None   # (category, name) being played
         self.level: Level | None = None
         self.dialog: Dialog | None = None
@@ -793,6 +797,58 @@ class EditorApp:
                            "ramènera pas.",
                            (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
+    # ----- Behaviours ----- #
+    def script_label(self, name: str) -> str:
+        """Name of a behaviour for the user."""
+        return self.templates.get(name) or self.model.script_label(name)
+
+    def open_script(self, name: str) -> None:
+        """Show the actions of a behaviour."""
+        self.tools.finish()
+        self.tools.entities.pointing = None
+        self.script = name
+
+    def ask_edit_script(self, target: Target) -> None:
+        """Show the actions of the behaviour of an entity or of a type, a copy when others share it."""
+        script, model = target.behaviour()[0], self.model
+        if script.startswith(TEMPLATES):
+            self._ask_copy_script(target)
+            return
+        kind = target.type_name if target.key.startswith("type:") else None
+        uses, types = model.script_uses(script, but=kind), model.script_types(script)
+        types = [self.type_label(name) for name in types if name != kind]
+        number = sum(uses.values())
+        if not types and number <= (kind is None):
+            self.open_script(script)
+            return
+        text = f"Le type {quoted(types)} l'utilise aussi" if len(types) == 1 else f"Les types {quoted(types)} l'utilisent aussi"
+        if number:
+            many = number > 1
+            text = f"{number} entité{'s' if many else ''} l'utilise{'nt' if many else ''} ({', '.join(uses)})"
+            if types:
+                text += f", ainsi que {'les types' if len(types) > 1 else 'le type'} {quoted(types)}"
+        self._show(Confirm("Modifier un comportement partagé", f"{text}.", (
+            ("Pour toutes", lambda: self.open_script(script)),
+            ("Pour ce type seulement" if kind else "Pour celle-ci seulement",
+             lambda: self._ask_copy_script(target)),
+            ("Annuler", None))))
+
+    def _ask_copy_script(self, target: Target) -> None:
+        """Ask for the name of a copy of the behaviour of a target, which takes it."""
+        script = target.behaviour()[0]
+        label, text = self.script_label(script), self.model.text("ai_script", script)
+        if script.startswith(TEMPLATES):
+            text = text.split("\n", 1)[1].lstrip()       # its title is not the one of the copy
+
+        def copy(name: str) -> None:
+            self.model.create_text("ai_script", name, text)
+            self.refresh_files()
+            target.set_behaviour(name)
+            self.open_script(name)
+
+        self._show(NameDialog("Nouveau comportement", self.model.storage.free_name("ai_script", label), copy,
+                              f"Copie de « {label} », qui ne change pas."))
+
     def on_level(self, point: tuple[float, float]) -> bool:
         """This point is inside the map of the level."""
         tilemap = self.level.tilemap
@@ -880,7 +936,9 @@ class EditorApp:
             self.chosen_type = None
         self.scripts, self.sprites = storage.names("ai_script"), storage.names("spritesheet")
         self.sounds = {category: [Path(path).stem for path in storage.files(category)]
-                       for category in SOUNDS}
+                       for category in self.sounds}
+        self.templates = {name: self.model.script_label(name) for name in storage.templates()}
+        self.dialogs = [name for name in storage.names("dialog") if check_word(name) is None]
 
     def type_label(self, name: str) -> str:
         """Name of a type of entity for the user."""
@@ -937,12 +995,12 @@ class EditorApp:
         return copied.stem
 
     def listen(self, category: str, name: str) -> None:
-        """Play a sound until stop_listening()."""
+        """Play a sound: a sound effect once, the others until stop_listening()."""
         self.stop_listening()
-        play = AudioManager.play_bgm if category == "bgm" else AudioManager.play_bgs
+        play = {"bgm": AudioManager.play_bgm, "se": AudioManager.play_se}.get(category, AudioManager.play_bgs)
         if play(name) is None:
             self.notify(f"« {name} » ne peut pas être lu.", error=True)
-        else:
+        elif category != "se":
             self.listening = category, name
 
     def stop_listening(self) -> None:

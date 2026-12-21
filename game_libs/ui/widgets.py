@@ -19,7 +19,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from math import hypot, isfinite
-from typing import Iterator, Sequence
+from typing import Collection, Iterator, Sequence
 
 # import game_libs
 from ..geometry import Rect
@@ -31,7 +31,7 @@ from .layout import cut_left, cut_right, pad
 
 SCROLLBAR: int = 10
 WHEEL: float = 60.0         # pixels per notch
-MAX_ROWS: int = 10          # options shown by a dropdown before it scrolls
+MAX_ROWS: int = 12          # options shown by a dropdown before it scrolls
 
 
 # ----- Text ----- #
@@ -204,8 +204,12 @@ def checkbox(ui: Ui, id: str, rect: Rect, text: str, value: bool) -> bool | None
     return not value if clicked else None
 
 
-def dropdown(ui: Ui, id: str, rect: Rect, options: Sequence[str], index: int) -> int | None:
-    """One choice among options; returns the index of the new one, on the frame after the click."""
+def dropdown(ui: Ui, id: str, rect: Rect, options: Sequence[str], index: int,
+             titles: Collection[int] = ()) -> int | None:
+    """
+    One choice among options; returns the index of the new one, on the frame after the click.
+    titles: options that only name those below them.
+    """
     opened, choice = f"{id}:open", f"{id}:choice"
     text = options[index] if 0 <= index < len(options) else ""
     if ui.button(id, rect, ""):
@@ -220,7 +224,7 @@ def dropdown(ui: Ui, id: str, rect: Rect, options: Sequence[str], index: int) ->
 
         def draw() -> None:
             ui.panel(area)
-            picked = list_box(ui, f"{id}:list", area, options, index)
+            picked = list_box(ui, f"{id}:list", area, options, index, titles)
             if picked is not None:
                 ui.state[choice] = picked
             outside = LEFT in ui.frame.pressed and not ui.hovered(area)
@@ -259,14 +263,18 @@ def scroll_area(ui: Ui, id: str, rect: Rect, content_height: float) -> Iterator[
         ui.gfx.draw_rect((bar.x + 2, y, bar.w - 4, thumb), theme.BORDER)
 
 
-def list_box(ui: Ui, id: str, rect: Rect, rows: Sequence[str], selected: int | None) -> int | None:
-    """A list of lines; returns the index of the one clicked."""
+def list_box(ui: Ui, id: str, rect: Rect, rows: Sequence[str], selected: int | None,
+             titles: Collection[int] = ()) -> int | None:
+    """A list of lines; returns the index of the one clicked. titles: lines that cannot be."""
     result = None
     with scroll_area(ui, id, rect, len(rows) * theme.ROW) as content:
         first = max(0, (rect.y - content.y) // theme.ROW)
         for i in range(first, min(len(rows), first + rect.h // theme.ROW + 2)):
             row = Rect(content.x, content.y + i * theme.ROW, content.w, theme.ROW)
             hovered, _, clicked = ui.interact(f"{id}:{i}", row)
+            if i in titles:
+                ui.label(Rect(row.x + 8, row.y, row.w - 16, row.h), rows[i], color=theme.ACCENT)
+                continue
             if hovered or i == selected:
                 ui.gfx.draw_rect(tuple(row), theme.HOVERED if hovered else theme.SELECTED)
             ui.label(Rect(row.x + 8, row.y, row.w - 16, row.h), rows[i])

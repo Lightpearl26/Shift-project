@@ -54,6 +54,7 @@ def test_fixed_positions() -> None:
     assert fixed_positions("page:\n    condition: True\n    commands:\n        move_to 10 -20.5\n", {})
     assert not fixed_positions("        move_to player\n        # move_to 1 2\n", {})
     assert fixed_positions(PATROL, {})
+    assert not fixed_positions(PATROL.replace(" = 552", "").replace(" = 408", "").replace(" = 360", ""), {})
     assert not fixed_positions(PATROL, {f"target{i}_{a}": 0 for i in (1, 2) for a in "xy"})
 
 

@@ -1,0 +1,9 @@
+# Poursuit le joueur
+
+args:
+    distance: int = 400  # Distance
+
+page:
+    condition: distance_to_player(<$distance)
+    commands:
+        move_to player

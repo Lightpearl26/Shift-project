@@ -14,6 +14,7 @@ import pytest
 from pyvkgame import keys
 
 # import editor
+from editor.entity_settings import behaviours
 from editor.model import PLAYER
 
 pytestmark = pytest.mark.gpu
@@ -58,7 +59,7 @@ def _pick(app, id: str, row: int) -> None:
     """Choose a line of a list."""
     _click(app, id)
     app.drive.click_on(f"{id}:list:{row}")
-    app.drive.frame()
+    app.drive.frame(2)                  # the choice is made on the first one
 
 
 def _name(app, name: str) -> None:
@@ -225,7 +226,7 @@ def test_choose_a_behaviour(level) -> None:
     _select(level, PATROL)
     _pick(level, "entity:2:script", 0)
     assert level.model.behaviour(PATROL)[0] is None and not _ids(level, ":arg:")
-    _pick(level, "entity:2:script", 1 + level.scripts.index("patrol"))
+    _pick(level, "entity:2:script", [name for name, _ in behaviours(level)].index("patrol"))
     assert level.model.behaviour(PATROL)[0] == "patrol"
     level.model.set_arguments(PATROL, {"wait_time": 5.0})
     level.drive.frame()
