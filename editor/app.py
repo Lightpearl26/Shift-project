@@ -62,6 +62,7 @@ from .scene_editor import SceneEditor
 from .scene_panels import scene_banner, scene_list, scene_message, scene_panel
 from .script_model import CHANGES
 from .storage import IMAGES, IMPORTS, TEMPLATES, ExternalChange, Storage, StorageError, check_word
+from .timeline import TIMELINE, timeline
 from .tools import ToolBox
 from .validation import Problem, check, quoted
 from .viewport import Overlays, Viewport
@@ -290,6 +291,10 @@ class EditorApp:
 
     def _draw_panels(self, dt: float) -> None:
         top, left, right, bottom, view = self._layout()
+        keys = None
+        if self.tab == "scenes" and self.blocks.name is None and self.scene.ready:
+            keys = cut_bottom(Rect(left.x, left.y, right.right - left.x, left.h), TIMELINE)[0]
+            left, right, view = (cut_bottom(rect, TIMELINE)[1] for rect in (left, right, view))
         self._top_bar(top)
         for rect in (left, right, bottom):
             self.ui.panel(rect)
@@ -312,6 +317,8 @@ class EditorApp:
                 return
             if self.tab == "scenes":
                 view = problems_bar(self, bottom, view)
+                if keys is not None and self.scene.ready:   # the panels may have closed it
+                    timeline(self, keys)
                 self.scene.update(dt)
                 if self.scene.level is not None:
                     view = scene_banner(self, view)
@@ -414,6 +421,7 @@ class EditorApp:
         if frame.shortcut("shift+f5"):
             self.play.start(self._start_point())
         if self.tab == "scenes":
+            self.scene.shortcuts()
             return
         tools = self.tools
         for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", tools.cut), ("delete", tools.delete),
@@ -773,6 +781,7 @@ class EditorApp:
     def undo(self) -> None:
         """Undo the last action."""
         self.tools.finish()
+        self.scene.stop()
         label = self.model.undo()
         if label:
             self.notify(f"Annulé : {label.lower()}")
@@ -780,6 +789,7 @@ class EditorApp:
     def redo(self) -> None:
         """Do again the last action undone."""
         self.tools.finish()
+        self.scene.stop()
         label = self.model.redo()
         if label:
             self.notify(f"Rétabli : {label.lower()}")

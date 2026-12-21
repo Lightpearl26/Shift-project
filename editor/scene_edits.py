@@ -167,6 +167,17 @@ def paste_keys(data: dict, copied: list[tuple[str, str, dict]], t: float) -> set
     return points
 
 
+def slides(track: dict) -> list[tuple[float, float]]:
+    """(from, to) of the instants between which a value of a track goes little by little to another."""
+    names = {"entity": ("pos",), "camera": PLACES}.get(track["kind"])
+    found = set()
+    for group in ([names] if names else [("black",), ("bars",)] if track["kind"] == "screen" else []):
+        keys = [key for key in track["keys"] if any(name in key for name in group)]
+        found |= {(a["t"], b["t"]) for a, b in zip(keys, keys[1:]) if b.get("ease") != "step"
+                  and any(a.get(name) != b.get(name) for name in group)}
+    return sorted(found)
+
+
 # ----- Length ----- #
 def last_key(data: dict) -> float:
     """Instant of the last key."""

@@ -17,7 +17,6 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
-from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Callable
 
@@ -27,11 +26,15 @@ from game_libs.assets_registry import AssetsRegistry
 from game_libs.cinematic.script import CinematicError, Frame, parse
 from game_libs.cinematic.stage import Stage
 from game_libs.ecs_core.engine import Engine
+from game_libs.geometry import Rect
+from game_libs.ui import cut_left, theme
 
 # import editor
 from . import scene_edits as edits
+from .entity_model import PLAYER
 from .scene_edits import Point
 from .storage import StorageError
+from .timeline import STEP, Timeline, seconds
 
 if TYPE_CHECKING:
     from game_libs.level.level import Level
@@ -77,6 +80,9 @@ class SceneEditor:
         self._stage: Stage | None = None
         self._stale: bool = True                # the level has changed
         self._changed: bool = True              # the scene has changed
+        self._tried: bool = False               # data is not what the document says
+        self._copied: list[tuple[str, str, dict]] = []
+        self.timeline: Timeline = Timeline(self)
 
     # ----- Opening ----- #
     def refresh(self) -> None:
@@ -104,9 +110,22 @@ class SceneEditor:
         self.name = self.data = self._saved = self.problem = self.track = None
         self.level = self.frame = self._stage = None
         self.cursor, self.chosen, self.broken, self.uses, self._stale = 0.0, set(), {}, [], True
+        self.timeline.show_all()
 
     def stop(self) -> None:
         """Give up what the mouse is doing."""
+        self.pause()
+        self.timeline.cancel()
+        self._forget_try()
+
+    def pause(self) -> None:
+        """Stop playing the scene."""
+
+    def _forget_try(self) -> None:
+        """Back to what the document says."""
+        if self._tried:
+            self.data, self._tried, self._changed = edits.tidy(self._saved), False, True
+            self.cursor = min(self.cursor, self.length)
 
     def _load(self) -> None:
         """Take the document again; the scene may be gone."""
@@ -156,6 +175,7 @@ class SceneEditor:
     # ----- Changing ----- #
     def edit(self, label: str, action: Callable[[dict], object]) -> bool:
         """Change the scene as one step of the history. False, with a message, when it is refused."""
+        self._forget_try()
         data = edits.tidy(self._saved)
         action(data)
         try:
@@ -222,12 +242,93 @@ class SceneEditor:
         self._stage = Stage(self.level, replace(scene, passages=(passage,)))
         self._stage.start(passage)
 
+    # ----- Tracks ----- #
+    def rank_of(self, id: str) -> int | None:
+        """The entity of a track, or None when it is gone."""
+        return self.app.model.rank_of(id)
+
+    def who(self, rank: int) -> str:
+        """Name of an entity, with a number when others have the same."""
+        if rank == PLAYER:
+            return "Joueur"
+        entities = self.app.model.entities()
+        kind = str(entities[rank].get("name"))
+        same = [i for i, entity in enumerate(entities) if str(entity.get("name")) == kind]
+        return self.app.type_label(kind) + (f" {same.index(rank) + 1}" if len(same) > 1 else "")
+
+    def free_group(self) -> str:
+        """Name of a new group of tiles."""
+        number = 1
+        while edits.find_track(self.data, "tiles", f"Décor {number}") is not None:
+            number += 1
+        return f"Décor {number}"
+
+    def add_track(self, kind: str, target: str = "") -> None:
+        """Choose a track, added when there is none."""
+        if edits.find_track(self.data, kind, target) is None:
+            self.edit("Ajouter une piste", lambda data: edits.add_track(data, kind, target))
+        self.track, self.chosen = edits.find_track(self.data, kind, target), set()
+
+    def add_entity_track(self, rank: int) -> None:
+        """Choose the track of an entity, which gets an id when it has none."""
+        history = self.app.model.history
+        history.begin("Ajouter une piste")
+        try:
+            self.add_track("entity", self.app.model.track_entity(rank))
+        finally:
+            history.end()
+
+    def remove_track(self, track: int) -> None:
+        """Remove a track and its keys."""
+        self.edit("Supprimer une piste", lambda data: edits.remove_track(data, track))
+        self.track, self.chosen = None, set()
+
+    # ----- Keyboard ----- #
+    def copy_keys(self) -> None:
+        """Remember the keys chosen."""
+        self._copied = edits.copy_keys(self.data, self.chosen) or self._copied
+
+    def paste_keys(self) -> None:
+        """Put the keys copied at the cursor, and choose them."""
+        if not self._copied:
+            return
+        placed: set[Point] = set()
+        if self.edit("Coller des points clés",
+                     lambda data: placed.update(edits.paste_keys(data, self._copied, self.cursor))):
+            self.chosen = placed
+            self.track = min(placed)[0]
+
+    def remove_keys(self, label: str = "Supprimer des points clés") -> None:
+        """Remove the keys chosen."""
+        if self.chosen:
+            points = set(self.chosen)
+            self.edit(label, lambda data: edits.remove_keys(data, points))
+
+    def cut_keys(self) -> None:
+        """Copy the keys chosen, then remove them."""
+        self.copy_keys()
+        self.remove_keys("Couper des points clés")
+
+    def shortcuts(self) -> None:
+        """Keys pressed while the map of the scene is shown."""
+        frame = self.app.ui.frame
+        for combo, action in (("ctrl+c", self.copy_keys), ("ctrl+x", self.cut_keys), ("ctrl+v", self.paste_keys),
+                              ("delete", self.remove_keys), ("escape", self.stop),
+                              ("left", lambda: self.move_cursor(self.cursor - STEP)),
+                              ("right", lambda: self.move_cursor(self.cursor + STEP)),
+                              ("home", lambda: self.move_cursor(0)), ("end", lambda: self.move_cursor(self.length))):
+            if frame.shortcut(combo):
+                self.pause()
+                action()
+
+    # ----- Drawing ----- #
+    def draw_controls(self, rect: Rect) -> None:
+        """The instant, at the left of the first line of the timeline."""
+        self.app.ui.label(cut_left(rect, 200)[0], f" {seconds(self.cursor)}  /  {seconds(self.length)}",
+                          color=theme.TEXT)
+
     def try_out(self, action: Callable[[dict], object]) -> None:
-        """Show the scene as an action would make it, without changing it; _load() forgets it."""
+        """Show the scene as an action would make it, without changing it; stop() forgets it."""
         self.data = edits.tidy(self._saved)
         action(self.data)
-        self._changed = True
-
-    def copy(self) -> dict:
-        """The scene, free to be changed."""
-        return deepcopy(self.data)
+        self._changed = self._tried = True
