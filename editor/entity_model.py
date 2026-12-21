@@ -99,8 +99,8 @@ class EntityActions:
         return speed_of(effective(base, {}, "Walk")["run_speed"], effective(base, {}, "Mass")["value"])
 
     def copy_entities(self, indices: Iterable[int]) -> list[dict]:
-        """Copies of entities, for paste_entities(); the player is ignored."""
-        return [deepcopy(self.entity(i)) for i in sorted(indices) if i != PLAYER]
+        """Copies of entities, for paste_entities(); the player is ignored, and scenes keep the original."""
+        return [_without_id(deepcopy(self.entity(i))) for i in sorted(indices) if i != PLAYER]
 
     # ----- Entities ----- #
     def _set_entities(self, label: str, entities: list[dict]) -> None:
@@ -137,7 +137,7 @@ class EntityActions:
     def paste_entities(self, entries: list[dict], dx: float, dy: float,
                        label: str = "Coller") -> list[int]:
         """Add copies of entities, moved by (dx, dy); returns their ranks."""
-        new = deepcopy(entries)
+        new = [_without_id(deepcopy(entry)) for entry in entries]
         for entity in new:
             box = entity.setdefault("overrides", {}).setdefault("Hitbox", {})
             box.update(_place(box.get("x", 0) + dx, box.get("y", 0) + dy))
@@ -437,3 +437,8 @@ def _place(x: float, y: float) -> dict[str, int]:
 def _run_speed(speed: float, mass: float) -> float:
     run = run_speed_for(speed, mass)
     return int(run) if run == int(run) else run
+
+
+def _without_id(entity: dict) -> dict:
+    entity.pop("id", None)
+    return entity

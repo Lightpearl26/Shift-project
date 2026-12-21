@@ -29,6 +29,8 @@ from .documents import Change, Document
 from .entity_model import NUMBERS, PLAYER, EntityActions, check_type
 from .entity_rules import effective
 from .history import History
+from .scene_edits import shifted
+from .scene_model import SceneActions, check_cinematic
 from .script_model import CHANGES, ScriptActions, check_text
 from .scripts import fixed_positions, points
 from .storage import Storage, StorageError, check_name
@@ -39,7 +41,7 @@ TILE_SIZE: int = 48         # of a tileset that does not say
 
 
 # ----- EditorModel class ----- #
-class EditorModel(EntityActions, ScriptActions):
+class EditorModel(EntityActions, ScriptActions, SceneActions):
     """
     EditorModel object
 
@@ -140,9 +142,10 @@ class EditorModel(EntityActions, ScriptActions):
         maps.sort(key=lambda doc: doc.name != level.data["tilemap"])
         if maps[0].name != level.data["tilemap"]:
             raise StorageError(f"La carte du niveau « {level.name} » manque.")
-        others = [doc for doc in documents if doc.kind == "blueprint" or doc.kind in CHANGES]
+        others = [doc for doc in documents if doc.kind in ("blueprint", "cinematic", *CHANGES)]
         for doc in others:
-            (check_type if doc.kind == "blueprint" else check_text)(doc.name, doc.data)
+            checks = {"blueprint": check_type, "cinematic": check_cinematic}
+            checks.get(doc.kind, check_text)(doc.name, doc.data)
         return level, maps, others
 
     def open_documents(self, documents: list[Document]) -> None:
@@ -178,7 +181,8 @@ class EditorModel(EntityActions, ScriptActions):
 
     def save_as(self, name: str, *, force: bool = False) -> None:
         """
-        Go on with a copy of the level and of its map, saved under a new name. When a file
+        Go on with a copy of the level and of its map, saved under a new name; its scenes stay
+        with the level they were made for. When a file
         cannot be written, the level opened stays the same. force: as in save(), for the
         backgrounds modified.
         """
@@ -188,6 +192,7 @@ class EditorModel(EntityActions, ScriptActions):
         self._write_copy(name)
         self._rename_map(name)
         self._rename(level, name)
+        level.data.update(_no_scene(level.data))
         level.saved_state, tilemap.saved_state = level.state, tilemap.state
         self._notify(Change("open"))
 
@@ -200,7 +205,7 @@ class EditorModel(EntityActions, ScriptActions):
         """Write the map then the level under a free name, or nothing."""
         self.storage.write("tilemap", name, self.map.data)
         try:
-            self.storage.write("level", name, {**self.level.data, "tilemap": name})
+            self.storage.write("level", name, {**self.level.data, "tilemap": name, **_no_scene(self.level.data)})
         except StorageError:
             self.storage.discard("tilemap", name)
             raise
@@ -338,12 +343,18 @@ class EditorModel(EntityActions, ScriptActions):
             moved = self._shifted(left * ts, top * ts)
         level = self.level.data
         kept = {key: level[key] for key in moved}
+        scenes = [self._scene_document(name) for name in self.scenes_here()] if moved else []
+        docs += scenes
+        before = [scene.data["passages"] for scene in scenes]
+        after = [shifted(scene.data, left * ts, top * ts, (left, top))["passages"] for scene in scenes]
 
-        def put(values: dict, parts: dict) -> None:
+        def put(values: dict, parts: dict, passages: list) -> None:
             doc.data.update(values)
             level.update(parts)
+            for scene, its in zip(scenes, passages):
+                scene.data["passages"] = its
 
-        self._apply("Changer la taille", docs, lambda: put(new, moved), lambda: put(old, kept),
+        self._apply("Changer la taille", docs, lambda: put(new, moved, after), lambda: put(old, kept, before),
                     lambda: Change("map", doc.name))
 
     def tiles_cut(self, left: int, top: int, right: int, bottom: int) -> int:
@@ -478,6 +489,11 @@ class EditorModel(EntityActions, ScriptActions):
 
 
 # ----- Helpers ----- #
+def _no_scene(level: dict) -> dict:
+    """What to change in a copy of a level: a scene happens in one level only."""
+    return {"cinematic": ""} if level.get("cinematic") else {}
+
+
 def _check_level(name: str, data: dict) -> None:
     if not _readable(data):
         raise StorageError(f"Le niveau « {name} » est abîmé : éléments illisibles.")

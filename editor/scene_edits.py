@@ -1,0 +1,196 @@
+# -*- coding: utf-8 -*-
+
+"""
+editor.scene_edits
+___________________________________________________________________________________________________
+Description:
+    Changes of the data of a scene. A key point is known by (rank of its track, instant): tidy()
+    leaves one per track and instant. Everything but tidy() changes the data it is given.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from __future__ import annotations
+from copy import deepcopy
+from typing import Iterable
+
+# import game_libs
+from game_libs.cinematic.script import MAX_LENGTH
+
+Point = tuple[int, float]                   # (rank of the track, instant)
+TARGETS: dict[str, str] = {"entity": "entity", "tiles": "name"}     # kind -> where its target is kept
+PLACES: tuple[str, ...] = ("pos", "follow")
+STEP: float = 0.001                         # instants are kept to the millisecond
+LENGTH: float = 5
+
+
+def new_scene(level: str) -> dict:
+    """An empty scene of a level."""
+    return {"level": level, "replay": False, "passages": [{"name": "Début", "length": LENGTH, "tracks": []}]}
+
+
+def tidy(data: dict) -> dict:
+    """Copy of a scene with its keys in order, and only one by instant in a track."""
+    data = deepcopy(data)
+    for track in tracks(data):
+        found: list[dict] = []
+        for key in sorted(track.get("keys") or (), key=lambda key: key["t"]):
+            key["t"] = _instant(key["t"])
+            last = found[-1] if found else None
+            if last is not None and key["t"] <= last["t"]:
+                if last.get("ease") == key.get("ease") and not (last.keys() & key.keys()) - {"t", "ease"}:
+                    last.update({**key, "t": last["t"]})
+                    continue
+                key["t"] = _instant(last["t"] + STEP)
+            found.append(key)
+        track["keys"] = found
+    return data
+
+
+def _instant(t: float) -> float:
+    t = round(min(max(t, 0), MAX_LENGTH), 3)
+    return int(t) if t == int(t) else t
+
+
+# ----- Tracks ----- #
+def tracks(data: dict) -> list[dict]:
+    """The tracks of a scene."""
+    return data["passages"][0].setdefault("tracks", [])
+
+
+def target_of(track: dict) -> str:
+    """The id of an entity, the name of a group of tiles, or empty."""
+    return track.get(TARGETS.get(track["kind"], ""), "")
+
+
+def find_track(data: dict, kind: str, target: str = "") -> int | None:
+    """Rank of a track, or None."""
+    return next((i for i, track in enumerate(tracks(data)) if (track["kind"], target_of(track)) == (kind, target)),
+                None)
+
+
+def add_track(data: dict, kind: str, target: str = "") -> int:
+    """Rank of a track, added when there is none."""
+    rank = find_track(data, kind, target)
+    if rank is None:
+        rank = len(tracks(data))
+        tracks(data).append({"kind": kind, **({TARGETS[kind]: target} if kind in TARGETS else {}), "keys": []})
+    return rank
+
+
+def remove_track(data: dict, track: int) -> None:
+    """Remove a track and its keys."""
+    del tracks(data)[track]
+
+
+# ----- Keys ----- #
+def key_at(data: dict, track: int, t: float) -> dict | None:
+    """The key of a track at an instant."""
+    return next((key for key in tracks(data)[track]["keys"] if key["t"] == _instant(t)), None)
+
+
+def put(data: dict, track: int, t: float, values: dict, ease: str | None = None) -> Point:
+    """
+    Set values at an instant, in the key that is there or in a new one. A track whose first place
+    comes later also gets the place at the start, so that the way there shows.
+    """
+    t, keys = _instant(t), tracks(data)[track]["keys"]
+    moves = any(name in values for name in PLACES)
+    if moves and t > 0 and not any(name in key for key in keys for name in PLACES):
+        _merge(keys, {"t": 0, "pos": None})
+    _merge(keys, {"t": t, **values, **({"ease": ease} if ease else {})})
+    _stretch(data)
+    return track, t
+
+
+def _merge(keys: list[dict], new: dict) -> None:
+    """Add a key, or complete the one of this instant."""
+    key = next((key for key in keys if key["t"] == new["t"]), None)
+    if key is None:
+        key = {"t": new["t"]}
+        keys.append(key)
+        keys.sort(key=lambda key: key["t"])
+    for name, other in (PLACES, PLACES[::-1]):
+        if name in new:
+            key.pop(other, None)
+    key.update(new)
+    if key.get("ease") == "linear":
+        del key["ease"]
+
+
+def _stretch(data: dict) -> None:
+    passage = data["passages"][0]
+    passage["length"] = max(passage["length"], last_key(data))
+
+
+def move_keys(data: dict, points: Iterable[Point], dt: float) -> set[Point]:
+    """Move keys in time, together, without going before the start; returns where they are."""
+    points = set(points)
+    dt = max(dt, -min((t for _, t in points), default=0))
+    taken = [(track, key) for track, t in sorted(points) if (key := _take(data, track, t)) is not None]
+    for track, key in taken:
+        key["t"] = _instant(key["t"] + dt)
+        _merge(tracks(data)[track]["keys"], key)
+    _stretch(data)
+    return {(track, key["t"]) for track, key in taken}
+
+
+def _take(data: dict, track: int, t: float) -> dict | None:
+    key = key_at(data, track, t)
+    if key is not None:
+        tracks(data)[track]["keys"].remove(key)
+    return key
+
+
+def remove_keys(data: dict, points: Iterable[Point]) -> None:
+    """Remove keys."""
+    for track, t in points:
+        _take(data, track, t)
+
+
+def copy_keys(data: dict, points: Iterable[Point]) -> list[tuple[str, str, dict]]:
+    """(kind, target, key) of these keys, for paste_keys()."""
+    return [(tracks(data)[track]["kind"], target_of(tracks(data)[track]), deepcopy(key))
+            for track, t in sorted(points) if (key := key_at(data, track, t)) is not None]
+
+
+def paste_keys(data: dict, copied: list[tuple[str, str, dict]], t: float) -> set[Point]:
+    """Put copies of keys, the first one at t; returns where they are."""
+    first, points = min((key["t"] for *_, key in copied), default=0), set()
+    for kind, target, key in copied:
+        track = add_track(data, kind, target)
+        new = {**deepcopy(key), "t": _instant(t + key["t"] - first)}
+        _merge(tracks(data)[track]["keys"], new)
+        points.add((track, new["t"]))
+    _stretch(data)
+    return points
+
+
+# ----- Length ----- #
+def last_key(data: dict) -> float:
+    """Instant of the last key."""
+    return max((key["t"] for track in tracks(data) for key in track["keys"]), default=0)
+
+
+def length(data: dict) -> float:
+    """Length of a scene, in seconds."""
+    return max(data["passages"][0]["length"], last_key(data))
+
+
+def set_length(data: dict, seconds: float) -> None:
+    """Change the length of a scene, which keeps all its keys."""
+    data["passages"][0]["length"] = _instant(max(seconds, last_key(data), 0.1))
+
+
+def shifted(data: dict, dx: int, dy: int, cells: tuple[int, int]) -> dict:
+    """Copy of a scene whose places moved by (dx, dy) pixels, and tiles by so many cells."""
+    data = deepcopy(data)
+    for passage in data["passages"]:
+        for track in passage.get("tracks") or ():
+            for key in track.get("keys") or ():
+                if key.get("pos") is not None and track["kind"] in ("camera", "entity"):
+                    key["pos"] = [key["pos"][0] + dx, key["pos"][1] + dy]
+                if track["kind"] == "tiles":
+                    key["cells"] = [[x + cells[0], y + cells[1], tile] for x, y, tile in key["cells"]]
+    return data

@@ -1,0 +1,130 @@
+# -*- coding: utf-8 -*-
+
+"""
+tests.test_editor_scene_edits
+___________________________________________________________________________________________________
+Description:
+    Changes of the key points of a scene, on its data.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import external modules
+import pytest
+
+# import game_libs
+from game_libs.cinematic.script import parse
+
+# import editor
+from editor.scene_edits import (add_track, copy_keys, find_track, length, move_keys, new_scene, paste_keys, put,
+                                remove_keys, remove_track, set_length, tidy, tracks)
+
+HERE = {"t": 0, "pos": None}
+
+
+@pytest.fixture
+def scene() -> dict:
+    data = new_scene("Prison")
+    assert add_track(data, "entity", "e1") == 0
+    return data
+
+
+def keys(data: dict, track: int = 0) -> list[dict]:
+    return tracks(data)[track]["keys"]
+
+
+def test_a_new_scene_can_be_played() -> None:
+    assert parse("x", new_scene("Prison")).level == "Prison"
+
+
+def test_tracks_are_not_doubled(scene) -> None:
+    assert add_track(scene, "camera") == 1 and add_track(scene, "camera") == 1
+    assert add_track(scene, "entity", "e2") == 2 and add_track(scene, "entity", "e1") == 0
+    assert add_track(scene, "tiles", "Barreaux") == 3 and find_track(scene, "tiles", "Barreaux") == 3
+    remove_track(scene, 0)
+    assert find_track(scene, "entity", "e1") is None and find_track(scene, "camera") == 0
+
+
+def test_putting_a_key_twice_changes_it(scene) -> None:
+    put(scene, 0, 0, {"pos": [1, 2]})
+    put(scene, 0, 0, {"facing": 1}, "smooth")
+    put(scene, 0, 0.0004, {"pos": [3, 4]})
+    assert keys(scene) == [{"t": 0, "pos": [3, 4], "facing": 1, "ease": "smooth"}]
+    put(scene, 0, 0, {}, "linear")
+    assert "ease" not in keys(scene)[0]
+
+
+def test_first_position_starts_from_the_place(scene) -> None:
+    put(scene, 0, 1, {"facing": -1})
+    assert len(keys(scene)) == 1
+    put(scene, 0, 2, {"pos": [5, 6]})
+    assert keys(scene) == [HERE, {"t": 1, "facing": -1}, {"t": 2, "pos": [5, 6]}]
+    remove_keys(scene, {(0, 0)})
+    put(scene, 0, 3, {"pos": [7, 6]})
+    assert [key["t"] for key in keys(scene)] == [1, 2, 3]
+
+
+def test_the_camera_has_one_target(scene) -> None:
+    camera = add_track(scene, "camera")
+    put(scene, camera, 0, {"pos": [1, 1]})
+    put(scene, camera, 0, {"follow": "e1"})
+    assert keys(scene, camera) == [{"t": 0, "follow": "e1"}]
+    put(scene, camera, 0, {"pos": [1, 1]})
+    assert keys(scene, camera) == [{"t": 0, "pos": [1, 1]}]
+
+
+def test_moving_stops_at_zero(scene) -> None:
+    put(scene, 0, 1, {"pos": [1, 1]})
+    put(scene, 0, 3, {"pos": [3, 3]})
+    remove_keys(scene, {(0, 0)})
+    assert move_keys(scene, {(0, 1), (0, 3)}, -5) == {(0, 0), (0, 2)}
+    assert [key["t"] for key in keys(scene)] == [0, 2]
+
+
+def test_a_key_moved_on_another_completes_it(scene) -> None:
+    put(scene, 0, 0, {"pos": [0, 0]})
+    put(scene, 0, 1, {"facing": 1, "anim": "dash"})
+    put(scene, 0, 2, {"pos": [2, 2], "facing": -1})
+    assert move_keys(scene, {(0, 1)}, 1) == {(0, 2)}
+    assert keys(scene)[1:] == [{"t": 2, "pos": [2, 2], "facing": 1, "anim": "dash"}]
+
+
+def test_moving_together_keeps_every_key(scene) -> None:
+    for t in (0, 1, 2):
+        put(scene, 0, t, {"pos": [t, t]})
+    assert move_keys(scene, {(0, 0), (0, 1), (0, 2)}, 1) == {(0, 1), (0, 2), (0, 3)}
+    assert [key["pos"] for key in keys(scene)] == [[0, 0], [1, 1], [2, 2]]
+
+
+def test_copy_and_paste(scene) -> None:
+    camera = add_track(scene, "camera")
+    put(scene, 0, 1, {"facing": 1})
+    put(scene, camera, 2, {"follow": "e1"})
+    copied = copy_keys(scene, {(0, 1), (camera, 2)})
+    assert paste_keys(scene, copied, 4) == {(0, 4), (camera, 5)}
+    assert keys(scene)[-1] == {"t": 4, "facing": 1} and keys(scene, camera)[-1] == {"t": 5, "follow": "e1"}
+    remove_track(scene, 0)
+    assert paste_keys(scene, copied, 0) == {(1, 0), (0, 1)}
+
+
+def test_length_reaches_the_last_key(scene) -> None:
+    assert length(scene) == 5
+    set_length(scene, 2)
+    put(scene, 0, 3.5, {"facing": 1})
+    assert length(scene) == 3.5
+    set_length(scene, 1)
+    assert length(scene) == 3.5
+    set_length(scene, 10)
+    assert length(scene) == 10
+
+
+def test_keys_at_the_same_instant_are_one_or_apart() -> None:
+    data = new_scene("Prison")
+    data["passages"][0]["tracks"] = [
+        {"kind": "sound", "keys": [{"t": 3, "bgm": "b"}, {"t": 1, "se": "a", "note": 1}, {"t": 3, "bgs": ""}]},
+        {"kind": "dialog", "keys": [{"t": 2, "dialog": "a"}, {"t": 2, "dialog": "b"}]}]
+    before = str(data)
+    found = tidy(data)
+    assert str(data) == before
+    assert keys(found) == [{"t": 1, "se": "a", "note": 1}, {"t": 3, "bgm": "b", "bgs": ""}]
+    assert keys(found, 1) == [{"t": 2, "dialog": "a"}, {"t": 2.001, "dialog": "b"}]

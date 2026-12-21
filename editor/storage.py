@@ -44,7 +44,7 @@ IMPORTS: dict[str, tuple[str, tuple[str, ...]]] = {
 KIND_NAMES: dict[str, str] = {
     "level": "Le niveau", "tilemap": "La carte", "tileset": "Le jeu de tuiles",
     "blueprint": "Le type d'entité", "spritesheet": "L'apparence", "ai_script": "Le comportement",
-    "dialog": "Le dialogue",
+    "dialog": "Le dialogue", "cinematic": "La cinématique",
 }
 TEMPLATES: str = "templates/"        # behaviours delivered with the editor, in a folder of their own
 MAX_NAME: int = 100
@@ -360,6 +360,8 @@ def dump(kind: str, data: dict) -> str:
                                          for name, values in value.items()) + "\n    }"
             lines.append(f"    {dumps(key)}: {text}")
         return "{\n" + ",\n".join(lines) + "\n}"
+    if kind == "cinematic":
+        return _expanded(data, ("passages", "tracks", "keys"))
     if kind != "tilemap":
         return dumps(data, indent=4, ensure_ascii=False)
     lines = []
@@ -373,6 +375,20 @@ def dump(kind: str, data: dict) -> str:
             text = dumps(value, ensure_ascii=False)
         lines.append(f"\t{dumps(key, ensure_ascii=False)}: {text}")
     return "{\n" + ",\n".join(lines) + "\n}"
+
+
+def _expanded(data: dict, lists: tuple[str, ...], depth: int = 0) -> str:
+    """Text of an object, with the list called lists[0] one element per line, and so on inside."""
+    if not lists or not isinstance(data, dict):
+        return dumps(data, ensure_ascii=False)
+    pad, lines = "    " * (depth + 1), []
+    for key, value in data.items():
+        text = dumps(value, ensure_ascii=False)
+        if key == lists[0] and isinstance(value, list) and value:
+            rows = (f"{pad}    {_expanded(item, lists[1:], depth + 2)}" for item in value)
+            text = "[\n" + ",\n".join(rows) + f"\n{pad}]"
+        lines.append(f"{pad}{dumps(key, ensure_ascii=False)}: {text}")
+    return "{\n" + ",\n".join(lines) + f"\n{'    ' * depth}" + "}"
 
 
 def replace_file(path: Path, raw: bytes) -> None:

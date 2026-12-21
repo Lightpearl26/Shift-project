@@ -16,6 +16,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from json import dumps
 from typing import Iterator
 import re
 
@@ -135,20 +136,28 @@ class ScriptActions:
 
     def dialog_uses(self, name: str, saved: bool = False) -> list[str]:
         """What says a dialog, ready to be shown."""
+        found = self._said_by("dialog", name, saved)
+        for other, data in self._all("dialog", saved):
+            if other.casefold() != name.casefold() and re.search(rf'<goto\s+"{re.escape(name)}"', data["text"], re.I):
+                found.append(f"le dialogue « {other} »")
+        said = re.compile(rf'"dialog": "{re.escape(name)}"', re.I)
+        found += [f"la cinématique « {scene} »" for scene, data in self._all("cinematic", saved)
+                  if said.search(dumps(data, ensure_ascii=False))]
+        return list(dict.fromkeys(found))
+
+    def _said_by(self, asked: str, name: str, saved: bool) -> list[str]:
+        """Scripts, levels and types asking for a dialog or for a scene, ready to be shown."""
         word = re.escape(name)
-        said = re.compile(rf"^\s*dialog\s+{word}(?=\s|$)|^\s+\w+:\s*dialog\s*=\s*{word}(?=\s|$)", re.M | re.I)
+        said = re.compile(rf"^\s*{asked}\s+{word}(?=\s|$)|^\s+\w+:\s*{asked}\s*=\s*{word}(?=\s|$)", re.M | re.I)
         scripts = dict(self._all("ai_script", saved))
         for template in self.storage.templates():
             scripts[template] = self.storage.peek("ai_script", template) or {"text": ""}
         found = [f"le comportement « {script} »" for script, data in scripts.items() if said.search(data["text"])]
         for kind, where, script, args in self._behaviours(saved):
-            settings = re.findall(r"^\s+(\w+):\s*dialog\b", scripts.get(script, {"text": ""})["text"], re.M)
+            settings = re.findall(rf"^\s+(\w+):\s*{asked}\b", scripts.get(script, {"text": ""})["text"], re.M)
             if any(str(args.get(key)).casefold() == name.casefold() for key in settings):
                 found.append(f"le niveau « {where} »" if kind == "level"
                              else f"le type d'entité « {self._type_name(where)} »")
-        for other, data in self._all("dialog", saved):
-            if other.casefold() != name.casefold() and re.search(rf'<goto\s+"{word}"', data["text"], re.I):
-                found.append(f"le dialogue « {other} »")
         return list(dict.fromkeys(found))
 
     def _type_name(self, name: str) -> str:
