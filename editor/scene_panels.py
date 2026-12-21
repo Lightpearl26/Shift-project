@@ -55,7 +55,9 @@ def scene_banner(app: EditorApp, rect: Rect) -> Rect:
     app.ui.panel(banner)
     first, second = cut_top(pad(banner, 5), (BANNER - 10) // 2)
     app.ui.label(first, f"« {app.scene.name} » : vous modifiez la cinématique, pas le niveau.", color=theme.ACCENT)
-    app.ui.label(second, "Les personnages sans piste sont montrés à leur place de départ.", color=theme.DIM)
+    app.ui.label(second, "Les comportements ne jouent pas : F5 montre la vraie partie."
+                 if app.scene.playing else "Les personnages sans piste sont montrés à leur place de départ.",
+                 color=theme.DIM)
     app.ui.tooltip("scene:banner", banner, "En jeu, un personnage sans piste continue de suivre son comportement "
                                            "pendant la scène.")
     return rect

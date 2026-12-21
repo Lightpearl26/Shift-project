@@ -118,6 +118,8 @@ class SceneTool:
     def use_mouse(self) -> None:
         """Follow the mouse for a frame."""
         app = self.scene.app
+        if self.scene.game_view:
+            return
         frame, view = app.ui.frame, app.viewport
         world = view.world_at(frame.mouse)
         if self._gesture is not None:

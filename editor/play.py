@@ -54,11 +54,13 @@ class PlayMode:
 
     Attributes:
         - session (LevelSession | None): The game running, None until the level is loaded.
+        - scenes (bool): The scenes are played.
     """
 
     def __init__(self, app: EditorApp) -> None:
         self.app: EditorApp = app
         self.session: LevelSession | None = None
+        self.scenes: bool = True
         self._announced: bool = False           # the waiting message has been shown
         self._entered: bool = False
         self._skip: bool = False                # do not play the time spent loading
@@ -66,13 +68,14 @@ class PlayMode:
     # ----- Life cycle ----- #
     def start(self, at: tuple[float, float] | None = None) -> bool:
         """
-        Play the level from its start, or with the player at a point of the level. False, with a
-        message, when a problem prevents it.
+        Play the level from its start, or with the player at a point of the level, without the
+        scene of the start. False, with a message, when a problem prevents it.
         """
         app = self.app
         if app.model.level is None:
             return False
         app.tools.finish()
+        app.scene.stop()
         app.stop_listening()
         app.problems = app.check()
         if app.problems and app.problems[0].blocking:
@@ -94,7 +97,7 @@ class PlayMode:
 
     def _load(self) -> None:
         """Load the level; it may take a few seconds."""
-        session = LevelSession(self.app.model.level.name)
+        session = LevelSession(self.app.model.level.name, scenes=self.scenes)
         session.load()
         self.session, self._skip, self._entered = session, True, True
         session.enter()
@@ -192,8 +195,9 @@ class PlayMode:
 
 # ----- Helpers ----- #
 def _starting_at(level: dict, x: float, y: float) -> dict:
-    """Copy of the data of a level, with the player and the camera at a point."""
+    """Copy of the data of a level, with the player and the camera at a point, and no scene at the start."""
     level = deepcopy(level)
+    level.pop("cinematic", None)
     level["player"]["Hitbox"] = {**(level["player"].get("Hitbox") or {}), "x": round(x), "y": round(y)}
     level["camera"].update(x=round(x), y=round(y))
     return level

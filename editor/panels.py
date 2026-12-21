@@ -236,6 +236,9 @@ def level_panel(app: EditorApp, rect: Rect) -> None:
         if name is not None:
             model.set_map_field(category, name)
 
+    ui.label(line(theme.ROW), "Cinématique de début", color=theme.DIM)
+    start_scene_picker(app, line())
+
     ui.label(line(theme.ROW), "Cadrage de départ", color=theme.DIM)
     if ui.button("use_view", line(), "Utiliser la vue actuelle",
                  tooltip="Le niveau commencera centré sur ce que montre la vue. Le jeu suit ensuite "
@@ -273,11 +276,12 @@ def dialog_picker(app: EditorApp, rect: Rect, id: str, current: str,
 
 
 def _file_picker(app: EditorApp, rect: Rect, id: str, current: str, names: list[str], new: str,
-                 create: Callable[[], object], show: Callable[[str], object], tip: str) -> str | None:
+                 create: Callable[[], object], show: Callable[[str], object], tip: str,
+                 none: str | None = None) -> str | None:
     """List of files, with a line creating one and a button opening the one chosen."""
     ui = app.ui
     button, place = cut_right(rect, theme.ROW)
-    chosen = name_picker(ui, id, cut_right(place, 4)[1], [*names, new], current)
+    chosen = name_picker(ui, id, cut_right(place, 4)[1], [*names, new], current, none)
     if ui.button(f"{id}:open", button, "", icon="✎", enabled=current in names, tooltip=tip):
         show(current)
     if chosen == new:
@@ -291,6 +295,17 @@ def cinematic_picker(app: EditorApp, rect: Rect, id: str, current: str,
     """List of the scenes, as dialog_picker()."""
     return _file_picker(app, rect, id, current, app.cinematics, NEW_SCENE, lambda: app.ask_new_scene(then),
                         app.open_scene, "Voir et changer cette scène")
+
+
+def start_scene_picker(app: EditorApp, rect: Rect) -> None:
+    """The scene played when the level starts, among those of the level."""
+    model = app.model
+    here = [name for name, level in app.scene.rows if level == model.level.name]
+    name = _file_picker(app, rect, "start_scene", str(model.level.data.get("cinematic") or ""), here, NEW_SCENE,
+                        lambda: app.ask_new_scene(model.set_start_cinematic), app.open_scene,
+                        "Voir et changer cette scène", none="Aucune")
+    if name is not None:
+        model.set_start_cinematic(name or None)
 
 
 def sound_picker(app: EditorApp, rect: Rect, category: str, current: str,

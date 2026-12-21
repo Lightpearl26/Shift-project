@@ -144,6 +144,11 @@ class DialogRuntime:
         panel_w, panel_h = max(int(width * 0.6), 400), max(int(height * 0.2), 140)
         return (width - panel_w - self._padding) / 2, height - panel_h - self._padding, panel_w, panel_h
 
+    @property
+    def speaker_height(self) -> int:
+        """How far the name of who speaks goes above the box."""
+        return round(self._font.measure("A")[1]) + 8
+
     def rows(self, lines: list[str]) -> int:
         """How many lines a paragraph takes in the box of the game, which shows MAX_LINES."""
         width = self.panel(config.WINDOW_SIZE)[2] - self._padding * 2

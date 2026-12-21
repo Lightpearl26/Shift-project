@@ -106,3 +106,14 @@ def test_loops(links, start, expected) -> None:
     def find(name: str) -> Speech | None:
         return Speech(name, [], links[name]) if name in links else None
     assert loops(start, find) == expected
+
+
+def test_who_speaks() -> None:
+    text = '<dialog "a">\n<paragraph "Mia">\nVite !\n</paragraph>\n<paragraph>\nOui.\n</paragraph>\n</dialog>\n'
+    found, = read(text)
+    assert (found.paragraphs, found.speakers) == (["Vite !", "Oui."], ["Mia", ""])
+    assert read(write([found])) == [found] and '<paragraph "Mia">' in write([found])
+    assert parse_dialogs(write([found]))["a"].node.speaker == "Mia"
+    found.speakers[0] = 'Mia "la rapide"'
+    with pytest.raises(Unwritable):
+        write([found])

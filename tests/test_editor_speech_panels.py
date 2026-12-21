@@ -336,3 +336,26 @@ def test_closing_while_typing_asks(talk, window) -> None:
     app.drive.click_on("dialog:0")
     assert app.should_close()
     assert "un deux" in app.model.storage.path("dialog", "essai").read_text(encoding="utf-8")
+
+
+# ----- Who speaks ----- #
+def test_who_speaks(talk) -> None:
+    app = talk((["un", "deux"], None))
+    before = app.drive.rects["speech:preview"]
+    app.drive.click_on(f"{area(0)}:speaker")
+    app.drive.type("Mia")
+    app.drive.key(keys.ENTER)
+    app.drive.frame(2)
+    assert said(app).speakers == ["Mia", ""] and app.speech.runtime._speaker == "Mia"
+    assert app.drive.rects["speech:preview"].h > before.h
+    _click(app, f"{area(0)}:down")
+    assert said(app).speakers == ["", "Mia"]
+    _click(app, "speech:add")
+    assert said(app).speakers == ["", "Mia", ""]
+    _click(app, f"{area(0)}:remove")
+    assert said(app).speakers == ["Mia", ""]
+    app.drive.click_on(f"{area(0)}:speaker")
+    app.drive.type('Mia "x"')
+    app.drive.key(keys.ENTER)
+    app.drive.frame()
+    assert app.message_error and said(app).speakers == ["Mia", ""]

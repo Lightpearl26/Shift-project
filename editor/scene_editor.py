@@ -23,11 +23,15 @@ from typing import TYPE_CHECKING, Callable
 # import game_libs
 from game_libs import logger
 from game_libs.assets_registry import AssetsRegistry
-from game_libs.cinematic.script import CinematicError, Frame, Passage, parse
+from game_libs.cinematic.overlay import draw_overlay
+from game_libs.cinematic.script import CinematicError, Frame, Passage, parse, sounds_between, stops
 from game_libs.cinematic.stage import Stage
+from game_libs.dialog.runtime import DialogRuntime
+from game_libs.ecs_core import systems
 from game_libs.ecs_core.engine import Engine
 from game_libs.geometry import Rect
-from game_libs.ui import cut_left, theme
+from game_libs.managers.audio import AudioManager
+from game_libs.ui import LEFT, checkbox, cut_left
 
 # import editor
 from . import scene_edits as edits
@@ -38,7 +42,9 @@ from .storage import StorageError
 from .timeline import STEP, Timeline, seconds
 
 if TYPE_CHECKING:
+    from game_libs.level.entity import EntityData
     from game_libs.level.level import Level
+    from game_libs.rendering.gfx import Gfx
     from .app import EditorApp
     from .documents import Change
 
@@ -61,6 +67,8 @@ class SceneEditor:
         - chosen (set[Point]): Keys chosen: (track, instant).
         - level (Level | None): Copy of the level opened, put in the state of the scene.
         - frame (Frame | None): What the scene shows at the cursor.
+        - playing (bool): The cursor goes on by itself, with the sounds and the dialogs.
+        - through_camera (bool): The map shows what the camera of the game sees.
     """
 
     def __init__(self, app: EditorApp) -> None:
@@ -76,6 +84,10 @@ class SceneEditor:
         self.chosen: set[Point] = set()
         self.level: Level | None = None
         self.frame: Frame | None = None
+        self.playing: bool = False
+        self.through_camera: bool = False
+        self.talk: DialogRuntime | None = None  # what is said while playing
+        self._stops: list[tuple[float, str]] = []
         self.ranks: list[int] = []              # of the entities of level, in the document
         self.saved: dict | None = None          # the document as it was read
         self._stage: Stage | None = None
@@ -123,9 +135,97 @@ class SceneEditor:
         self.tool.cancel()
         self._forget_try()
 
-    def pause(self) -> None:
-        """Stop playing the scene."""
+    # ----- Playing ----- #
+    @property
+    def game_view(self) -> bool:
+        """The map shows what the player would see."""
+        return self.level is not None and (self.playing or self.through_camera)
 
+    def play(self) -> None:
+        """Play the scene from the cursor, or from its start when it is at the end."""
+        self.stop()
+        self.app.stop_listening()
+        self.sync()
+        if self.level is None:
+            return
+        if self.cursor >= self.length:
+            self.cursor = 0.0
+        self.tool.clear()
+        self.playing, self.chosen = True, set()
+        self._stops = [stop for stop in stops(self.passage) if stop[0] >= self.cursor]
+        self._hear(self.cursor - STEP / 1000, self.cursor)
+
+    def pause(self) -> None:
+        """Stop playing the scene, where it is."""
+        if not self.playing:
+            return
+        self.playing = False
+        if self.talk is not None:
+            self.talk.stop()
+        AudioManager.stop_bgm()
+        AudioManager.stop("bgs")
+        AudioManager.stop("se")
+        for entity in self._everyone():
+            if entity.sprite is not None:
+                entity.sprite.current_frame.pop(entity.eid, None)
+
+    def rewind(self) -> None:
+        """Stop playing, and go back to the start."""
+        self.stop()
+        self.cursor = 0.0
+
+    def _everyone(self) -> list[EntityData]:
+        return [self.level.player, *self.level.entities] if self.level is not None else []
+
+    def _advance(self, dt: float) -> None:
+        """What a frame of the game does, scripts left out."""
+        if self.level is None:
+            self.pause()
+            return
+        frame = self.app.ui.frame
+        systems.animation_system(self.level.engine, self.level, dt)
+        if self.talk is not None and self.talk.active:
+            if frame.shortcut("space") or LEFT in frame.pressed and self.app.pointing_at_map:
+                self._say(DialogRuntime.press)
+            self._say(lambda talk: talk.update(dt))
+            return
+        before, target = self.cursor, min(self.cursor + dt, self.length)
+        said = bool(self._stops) and self._stops[0][0] <= target
+        if said:
+            target, name = self._stops.pop(0)
+        self.cursor = target
+        self._hear(before, target)
+        if said:
+            self.talk = DialogRuntime.for_game(self.app.speech.loader(name))
+            self._say(lambda talk: talk.start(name))
+        elif target >= self.length:
+            self.pause()
+
+    def _say(self, step: Callable[[DialogRuntime], object]) -> None:
+        try:
+            step(self.talk)
+        except ValueError:                      # it leads to a dialog that does not exist
+            self.talk.stop()
+
+    def _hear(self, t0: float, t1: float) -> None:
+        """Start the sounds of the scene after an instant, up to another one."""
+        for kind, name in sounds_between(self.passage, t0, t1):
+            if kind == "se":
+                AudioManager.play_se(name)
+            elif kind == "bgm":
+                AudioManager.play_bgm(name) if name else AudioManager.stop_bgm()
+            else:
+                AudioManager.stop("bgs")
+                if name:
+                    AudioManager.play_bgs(name)
+
+    def draw_above(self, gfx: Gfx, size: tuple[int, int]) -> None:
+        """What the game draws above the level: black, bars, dialog."""
+        draw_overlay(gfx, size, self.frame.black, self.frame.bars, 0)
+        if self.talk is not None and self.talk.active:
+            self.talk.render(gfx, size)
+
+    # ----- Trying ----- #
     def _forget_try(self) -> None:
         """Back to what the document says."""
         if self._tried:
@@ -236,6 +336,8 @@ class SceneEditor:
 
     def update(self, dt: float) -> None:
         """Advance by a frame."""
+        if self.playing:
+            self._advance(dt)
         self.sync()
 
     def sync(self) -> None:
@@ -428,6 +530,9 @@ class SceneEditor:
     def shortcuts(self) -> None:
         """Keys pressed while the map of the scene is shown."""
         frame = self.app.ui.frame
+        if self.playing and frame.shortcut("escape"):
+            self.rewind()
+            return
         for combo, action in (("ctrl+c", self.copy_keys), ("ctrl+x", self.cut_keys), ("ctrl+v", self.paste_keys),
                               ("delete", self.remove_keys), ("escape", self._escape),
                               ("left", lambda: self.move_cursor(self.cursor - STEP)),
@@ -447,9 +552,22 @@ class SceneEditor:
 
     # ----- Drawing ----- #
     def draw_controls(self, rect: Rect) -> None:
-        """The instant, at the left of the first line of the timeline."""
-        self.app.ui.label(cut_left(rect, 200)[0], f" {seconds(self.cursor)}  /  {seconds(self.length)}",
-                          color=theme.TEXT)
+        """At the left of the first line of the timeline: play, the instant, what the map shows."""
+        ui = self.app.ui
+        button, rect = cut_left(rect, 40)
+        if ui.button("scene:play", button, "", icon="⏸" if self.playing else "▶",
+                     tooltip="Pause" if self.playing else "Jouer la scène ici, dialogues et sons compris. Espace ou un "
+                     "clic fait avancer un dialogue. F5 montre la vraie partie, comportements compris."):
+            self.pause() if self.playing else self.play()
+        button, rect = cut_left(cut_left(rect, 4)[1], 40)
+        if ui.button("scene:stop", button, "", icon="■", tooltip="Arrêter et revenir au début (Échap)"):
+            self.rewind()
+        time, rect = cut_left(cut_left(rect, 10)[1], 150)
+        ui.label(time, f"{seconds(self.cursor)}  /  {seconds(self.length)}")
+        through = checkbox(ui, "scene:camera", cut_left(rect, 220)[0], "Vue de la caméra", self.through_camera)
+        if through is not None:
+            self.tool.clear()
+            self.through_camera = through
 
     def try_out(self, action: Callable[[dict], object], rank: int | None = None) -> None:
         """

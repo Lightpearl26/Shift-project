@@ -17,6 +17,7 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from typing import Callable
 
 # import game_libs
@@ -31,12 +32,16 @@ from .blocks import Unreadable, Unwritable
 class Speech:
     """
     A dialog: paragraphs, then the dialog that follows. blocks: the whole content of one that
-    has more than that, as a choice; it is only shown.
+    has more than that, as a choice; it is only shown. speakers: who says each paragraph, or "".
     """
     name: str
     paragraphs: list[str] = field(default_factory=list)
     goto: str | None = None
     blocks: list[Block] | None = None
+    speakers: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.speakers = [*self.speakers, *[""] * (len(self.paragraphs) - len(self.speakers))]
 
 
 # ----- Reading ----- #
@@ -62,7 +67,8 @@ def _speech(name: str, blocks: list[Block]) -> Speech:
     goto = blocks[-1].target if blocks and isinstance(blocks[-1], GotoBlock) else None
     texts = blocks[:-1] if goto is not None else blocks
     if all(isinstance(block, ParagraphBlock) for block in texts):
-        return Speech(name, ["\n".join(block.lines) for block in texts], goto)
+        return Speech(name, ["\n".join(block.lines) for block in texts], goto,
+                      speakers=[block.speaker for block in texts])
     return Speech(name, blocks=blocks)
 
 
@@ -78,7 +84,8 @@ def write(speeches: list[Speech]) -> str:
     for speech in speeches:
         blocks = speech.blocks
         if blocks is None:
-            blocks = [ParagraphBlock(text.split("\n")) for text in speech.paragraphs]
+            blocks = [ParagraphBlock(text.split("\n"), speaker.strip())
+                      for text, speaker in zip_longest(speech.paragraphs, speech.speakers, fillvalue="")]
             if speech.goto is not None:
                 blocks.append(GotoBlock(speech.goto))
         texts.append("\n".join([f'<dialog "{_name(speech.name)}">', *_lines(blocks, 1), "</dialog>", ""]))
@@ -98,7 +105,10 @@ def _lines(blocks: list[Block], depth: int) -> list[str]:
             lines = [line.strip() for line in block.lines]
             if "</paragraph>" in lines:
                 raise Unwritable("Une ligne « </paragraph> » terminerait le texte : écrivez-la autrement.")
-            found += [f"{pad}<paragraph>", *(f"{pad}    {line}".rstrip() for line in lines), f"{pad}</paragraph>"]
+            if '"' in block.speaker or "\n" in block.speaker:
+                raise Unwritable('Le nom de celui qui parle ne contient pas ".')
+            speaker = f' "{block.speaker}"' if block.speaker else ""
+            found += [f"{pad}<paragraph{speaker}>", *(f"{pad}    {line}".rstrip() for line in lines), f"{pad}</paragraph>"]
         elif isinstance(block, GotoBlock):
             found.append(f'{pad}<goto "{_name(block.target)}" />')
         elif isinstance(block, ChoiceBlock):
@@ -117,7 +127,7 @@ def outline(blocks: list[Block], depth: int = 0) -> list[tuple[int, str]]:
     found = []
     for block in blocks:
         if isinstance(block, ParagraphBlock):
-            found.append((depth, "\n".join(block.lines)))
+            found.append((depth, (f"{block.speaker} : " if block.speaker else "") + "\n".join(block.lines)))
         elif isinstance(block, GotoBlock):
             found.append((depth, f"Puis : {block.target}"))
         else:

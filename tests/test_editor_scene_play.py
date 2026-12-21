@@ -1,0 +1,245 @@
+# -*- coding: utf-8 -*-
+
+"""
+tests.test_editor_scene_play
+___________________________________________________________________________________________________
+Description:
+    A scene played in its tab, seen through the camera of the game, and started with F5.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import external modules
+import numpy as np
+import pytest
+import pyvkgame as pv
+from pyvkgame import keys
+
+# import game_libs
+from game_libs import config
+from game_libs.assets_registry import AssetsRegistry
+from game_libs.cinematic.script import parse
+from game_libs.cinematic.stage import Stage
+from game_libs.ecs_core.engine import Engine
+from game_libs.managers.audio import AudioManager
+from game_libs.managers.display import DisplayManager
+from game_libs.rendering.level_renderer import LevelRenderer
+from game_libs.cinematic.overlay import draw_overlay
+
+from .helpers_scene import FLOOR_Y, actor, evasion, scene
+from .test_editor_entity_panels import _click, _name, _pick
+from .test_editor_scene import places, stage    # noqa: F401 (fixture)
+
+pytestmark = pytest.mark.gpu
+
+
+@pytest.fixture
+def heard(monkeypatch) -> list:
+    """Sounds asked to the audio manager, in order."""
+    found = []
+    for name in ("play_se", "play_bgm", "play_bgs"):
+        monkeypatch.setattr(AudioManager, name, lambda sound, *args, name=name, **kwargs: found.append((name, sound)))
+    monkeypatch.setattr(AudioManager, "stop_bgm", lambda *args, **kwargs: found.append(("stop_bgm",)))
+    return found
+
+
+def wait(app, seconds: float) -> None:
+    """Let the scene go on, by steps of 1/20 s."""
+    for _ in range(round(seconds * 20)):
+        app.scene.update(0.05)
+
+
+# ----- On the spot ----- #
+def test_play_on_the_spot(stage, heard, monkeypatch) -> None:  # noqa: F811
+    app = stage()
+    before = app.model.level.state
+    _click(app, "scene:play")
+    assert app.scene.playing and app.scene.game_view
+    texts, label = [], app.ui.label
+    monkeypatch.setattr(app.ui, "label", lambda rect, text, **k: (texts.append(text), label(rect, text, **k)))
+    app.drive.frame()
+    assert "Les comportements ne jouent pas : F5 montre la vraie partie." in texts
+    wait(app, 1)
+    assert app.scene.cursor == pytest.approx(1, abs=0.2) and heard == []
+    wait(app, 3)
+    assert app.scene.cursor == 2 and app.scene.talk.active
+    app.drive.key(keys.SPACE)
+    app.drive.key(keys.SPACE)
+    assert app.scene.talk.active and app.scene.talk._lines == ["Sors-moi de là !"]
+    x, y = app.viewport.rect.center
+    app.drive.click(x, y)
+    app.drive.click(x, y)
+    assert not app.scene.talk.active and app.scene.playing
+    wait(app, 1.2)
+    assert heard == [("play_se", "gate"), ("play_bgm", "run")]
+    assert app.scene.level.tilemap.grid[10][8] == -1 and app.level.tilemap.grid[10][8] == 0
+    wait(app, 2)
+    assert not app.scene.playing and app.scene.cursor == 4 and heard[-1] == ("stop_bgm",)
+    assert app.model.level.state == before and not app.model.dirty
+    _click(app, "scene:play")
+    assert app.scene.playing and app.scene.cursor < 1
+
+
+def test_play_from_the_cursor(stage, heard) -> None:   # noqa: F811
+    app = stage()
+    app.scene.move_cursor(3)
+    app.scene.play()
+    assert heard == [("play_se", "gate"), ("play_bgm", "run")]
+    app.scene.pause()
+    heard.clear()
+    app.scene.move_cursor(3.1)
+    app.scene.play()
+    wait(app, 0.5)
+    assert heard == [] and app.scene.talk is None
+
+
+def test_stop_goes_back_to_the_start(stage, heard) -> None:    # noqa: F811
+    app = stage()
+    for stop in (lambda: app.drive.key(keys.ESCAPE), lambda: _click(app, "scene:stop")):
+        app.scene.play()
+        wait(app, 2.2)
+        assert app.scene.talk.active
+        stop()
+        assert not app.scene.playing and app.scene.cursor == 0 and not app.scene.talk.active
+        assert ("stop_bgm",) in heard
+    app.scene.play()
+    app.open_tab("scenery")
+    assert not app.scene.playing
+
+
+def test_a_change_while_playing_stops(stage) -> None:   # noqa: F811
+    app = stage()
+    app.model.move_player(300, FLOOR_Y)
+    app.scene.play()
+    app.drive.frame()
+    app.drive.ctrl("z")
+    assert not app.scene.playing and not app.model.dirty
+
+
+def test_dialog_that_does_not_exist(stage) -> None:     # noqa: F811
+    app = stage(scenes={"evasion": scene({"kind": "dialog", "keys": [{"t": 0.5, "dialog": "absent"}]}, length=1)})
+    app.scene.play()
+    wait(app, 2)
+    assert not app.scene.playing and app.scene.cursor == 1 and app.scene.name == "evasion"
+
+
+def test_changed_dialog_is_said_as_it_is(stage) -> None:       # noqa: F811
+    app = stage()
+    app.model.set_text("dialog", "evasion", '<dialog "evasion">\n<paragraph "Mia">\nVite !\n</paragraph>\n</dialog>\n',
+                       "x")
+    app.scene.move_cursor(2)
+    app.scene.play()
+    wait(app, 0.1)
+    assert (app.scene.talk._speaker, app.scene.talk._lines) == ("Mia", ["Vite !"])
+
+
+# ----- Through the camera ----- #
+def test_seen_through_the_camera(stage, renderer) -> None:     # noqa: F811
+    data = scene({"kind": "camera", "keys": [{"t": 0, "pos": [960, 660]}, {"t": 2, "pos": [1100, 700]}]},
+                 actor("e1", {"t": 0, "pos": None}, {"t": 2, "pos": [900, FLOOR_Y]}),
+                 {"kind": "screen", "keys": [{"t": 0, "black": 0.5, "bars": 0}, {"t": 1, "black": 0, "bars": 1}]})
+    app = stage(scenes={"evasion": data})
+    _click(app, "scene:camera")
+    assert app.scene.game_view and not app.scene.playing
+    for t in (0, 0.55, 1.5):
+        app.scene.move_cursor(t)
+        app.drive.frame()
+        level = AssetsRegistry.load_level("Prison", Engine(), nav=False)
+        game = Stage(level, parse("evasion", data))
+        game.start(game.cinematic.passages[0])
+        frame = game.show(t)
+        seen = pixels(app, lambda gfx: gfx.draw_image(app.viewport._game, 0, 0))
+        LevelRenderer._last_camera_pos = None
+
+        def draw(gfx) -> None:
+            LevelRenderer.render(gfx, level, 1.0)
+            with gfx.ui():
+                draw_overlay(gfx, config.CAMERA_SIZE, frame.black, frame.bars, 0)
+        assert np.abs(seen.astype(int) - pixels(app, draw)).max() <= 1
+        assert len(np.unique(seen)) > 3
+
+
+def pixels(app, draw) -> np.ndarray:
+    """What draw(gfx) shows in a window as large as the game."""
+    DisplayManager.set_canvas(config.WINDOW_SIZE)
+    assert DisplayManager.begin_frame()
+    draw(DisplayManager.gfx)
+    DisplayManager.gfx.end()
+    image = DisplayManager.renderer.end_frame(capture=True)[..., :3].copy()
+    DisplayManager.set_canvas(app.canvas_size())
+    return image
+
+
+def test_the_view_of_the_camera_cannot_be_dragged(stage) -> None:     # noqa: F811
+    app = stage()
+    _click(app, "scene:camera")
+    x, y = app.viewport.rect.center
+    before = app.viewport.x, app.viewport.y, app.viewport.zoom
+    app.drive.press(x, y)
+    app.drive.move(x + 50, y + 50)
+    app.drive.scroll(1)
+    app.drive.release()
+    assert (app.viewport.x, app.viewport.y, app.viewport.zoom) == before and not app.model.dirty
+    assert app.scene.tool.cells is None
+
+
+# ----- F5 ----- #
+def played(app, at=None):
+    """The scene playing after a few ticks of the game."""
+    assert app.play.start(at)
+    app.drive.frame(2)
+    app.play.session.update(0.06)
+    scene = app.play.session.cinematic
+    app.play.stop()
+    return scene and scene.name
+
+
+def test_f5_plays_the_scene_as_in_the_game(stage) -> None:     # noqa: F811
+    app = stage(start="evasion")
+    assert played(app) == "evasion"
+    assert played(app, at=(600, FLOOR_Y)) is None
+    app.drive.frame()
+    _click(app, "play_scenes")
+    assert app.play.scenes is False and played(app) is None
+    app.drive.frame()
+    _click(app, "play_scenes")
+    assert played(app) == "evasion" and app.scene.name == "evasion"
+    assert app.model.level.data["cinematic"] == "evasion"
+
+
+def test_f5_plays_changes_not_saved(stage) -> None:    # noqa: F811
+    app = stage(start="evasion")
+    app.scene.edit("x", lambda data: data.update(replay=True))
+    app.play.start()
+    app.drive.frame(2)
+    app.play.session.update(0.06)
+    assert app.play.session.cinematic.replay
+    app.play.stop()
+    app.drive.frame()
+    assert app.scene.data["replay"] and places(app.scene.level)["e1"]
+
+
+# ----- Start of the level ----- #
+def test_start_scene_of_the_level(stage) -> None:      # noqa: F811
+    app = stage(opened=None, scenes={"autre": scene(level="Tests"), "evasion": evasion()})
+    app.open_tab("scenery")
+    app.drive.frame()
+    _pick(app, "start_scene", 1)
+    assert app.model.level.data["cinematic"] == "evasion"
+    _click(app, "start_scene:open")
+    assert (app.tab, app.scene.name) == ("scenes", "evasion")
+    app.open_tab("scenery")
+    app.drive.frame()
+    _pick(app, "start_scene", 0)
+    assert app.model.level.data["cinematic"] == ""
+    _pick(app, "start_scene", 2)                # "autre" is not offered
+    _name(app, "nouvelle")
+    assert app.model.level.data["cinematic"] == "nouvelle" and app.tab == "scenery"
+
+
+def test_shift_f5_from_the_scene(stage) -> None:       # noqa: F811
+    app = stage(start="evasion")
+    app.drive.move(*app.viewport.rect.center)
+    app.drive.key(keys.F5, pv.MOD_SHIFT)
+    assert app.mode == "play"
+    app.play.stop()

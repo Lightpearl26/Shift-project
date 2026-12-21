@@ -23,7 +23,7 @@ from game_libs.dialog.parser import ChoiceBlock
 from game_libs.dialog.runtime import MAX_LINES
 from game_libs.geometry import Rect
 from game_libs.ui import cut_bottom, cut_left, cut_right, cut_top, list_box, pad, scroll_area
-from game_libs.ui import text_area, text_height, theme
+from game_libs.ui import text_area, text_field, text_height, theme
 
 # import editor
 from .block_panels import text_view
@@ -73,7 +73,7 @@ def speech_view(app: EditorApp, rect: Rect) -> None:
     elif speech.blocks is not None:
         _read_only(app, area, speech)
     else:
-        preview, area = cut_bottom(area, _preview_height(app, area.w))
+        preview, area = cut_bottom(area, _preview_height(app, area.w, speech))
         _paragraphs(app, cut_bottom(area, theme.GAP)[1], speech)
         _preview(app, preview, speech)
 
@@ -96,6 +96,14 @@ def _paragraphs(app: EditorApp, rect: Rect, speech: Speech) -> None:
                 if ui.button(f"{id}:{key}", button, "", icon=icon, tooltip=tip, enabled=enabled):
                     action = do
             ui.label(head, f"Texte {i + 1}", color=theme.TEXT if i == editor.paragraph else theme.DIM)
+            label, field = cut_left(lines.line(gap=4), 90)
+            ui.label(label, "Qui parle", color=theme.DIM)
+            speaker = text_field(ui, f"{id}:speaker", cut_left(field, 260)[0], speech.speakers[i],
+                                 placeholder="personne")
+            if ui.focus == f"{id}:speaker":
+                editor.paragraph = i
+            if speaker is not None and speaker.strip() != speech.speakers[i]:
+                action = lambda i=i, speaker=speaker: editor.set_speaker(i, speaker)
             if editor.typing == i and ui.listening:
                 ui.focus_next, editor.typing = True, None
             typed = _typed(app, id, text)
@@ -151,8 +159,13 @@ def _scale(app: EditorApp, width: float) -> float:
     return min(1.0, width / (app.speech.runtime.panel(app.speech.SCREEN)[2] + 2 * MARGIN))
 
 
-def _preview_height(app: EditorApp, width: float) -> int:
-    box = app.speech.runtime.panel(app.speech.SCREEN)[3] + 2 * MARGIN
+def _head(app: EditorApp, speech: Speech) -> int:
+    """Room above the box for the name of who speaks, in a dialog where someone has one."""
+    return app.speech.runtime.speaker_height if any(speech.speakers) else 0
+
+
+def _preview_height(app: EditorApp, width: float, speech: Speech) -> int:
+    box = app.speech.runtime.panel(app.speech.SCREEN)[3] + 2 * MARGIN + _head(app, speech)
     return round(box * _scale(app, width)) + theme.ROW + theme.GAP
 
 
@@ -171,10 +184,13 @@ def _preview(app: EditorApp, rect: Rect, speech: Speech) -> None:
     if not editor.playing:
         text = speech.paragraphs[editor.paragraph] if editor.paragraph < len(speech.paragraphs) else ""
         id = f"speech:{editor.file}:{editor.name}:{editor.paragraph}"
-        runtime.show([line.strip() for line in _typed(app, id, text).split("\n")])
-    target = editor.target(gfx, (width + 2 * MARGIN, height + 2 * MARGIN))
-    with gfx.view(target, round(x) - MARGIN, round(y) - MARGIN):
-        gfx.draw_rect((x - MARGIN - 1, y - MARGIN - 1, width + 2 * MARGIN + 2, height + 2 * MARGIN + 2), theme.IMAGE)
+        speaker = speech.speakers[editor.paragraph] if editor.paragraph < len(speech.speakers) else ""
+        runtime.show([line.strip() for line in _typed(app, id, text).split("\n")],
+                     _typed(app, f"{id}:speaker", speaker).strip())
+    top = MARGIN + _head(app, speech)
+    target = editor.target(gfx, (width + 2 * MARGIN, height + MARGIN + top))
+    with gfx.view(target, round(x) - MARGIN, round(y) - top):
+        gfx.draw_rect((x - MARGIN - 1, y - top - 1, width + 2 * MARGIN + 2, height + MARGIN + top + 2), theme.IMAGE)
         runtime.render(gfx, editor.SCREEN)
     size = round(target.size[0] * scale), round(target.size[1] * scale)
     place = Rect(rect.x + (rect.w - size[0]) // 2, rect.y + theme.GAP, *size)

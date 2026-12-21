@@ -264,7 +264,8 @@ class EditorApp:
             if self._after_field is not None:
                 ui.focus = None
         if self.level is not None and self.map_shown:
-            self._update_view()
+            if self.shown_level is self.level or not self.scene.game_view:
+                self._update_view()
             if self.blocks.picking is not None:
                 self.blocks.pick()
             elif self.blocks.name is None and self.tab == "scenes":
@@ -406,6 +407,10 @@ class EditorApp:
         if ui.button("play", place, "Jouer", icon="▶", enabled=opened,
                      tooltip="Jouer le niveau (F5). Maj+F5 : commencer sous la souris. Échap : revenir"):
             self.play.start()
+        place, area = cut_right(cut_right(area, 4)[1], theme.text_font().measure("Cinématiques")[0] + 18)
+        if ui.button("play_scenes", place, "Cinématiques", enabled=opened, selected=self.play.scenes,
+                     tooltip="Jouer aussi les cinématiques du niveau. Éteint : tester le niveau sans les revoir"):
+            _toggle(self.play, "scenes")
         ui.label(pad(area, 4), self._level_title(), color=theme.DIM, align="center")
 
     def _shortcuts(self) -> None:
@@ -547,6 +552,9 @@ class EditorApp:
             text = ("Créez un niveau, ou ouvrez-en un." if self.model.level is None
                     else "Ce niveau ne peut pas être affiché : voyez les problèmes, en bas.")
             self.ui.label(self.viewport.rect, text, color=theme.DIM, align="center")
+            return
+        if self.shown_level is not self.level and self.scene.game_view:
+            self.viewport.render_game(self.ui.gfx, self.shown_level, self.scene.draw_above)
             return
         if self.shown_level is not self.level:
             self.viewport.render(self.ui.gfx, self.shown_level, self.overlays, marks=self.scene.tool.draw)

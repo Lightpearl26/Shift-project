@@ -163,19 +163,30 @@ class SpeechEditor:
 
     def add_paragraph(self) -> None:
         """Add a text at the end, ready to be typed."""
-        if not self.edit("Ajouter un texte", lambda speech: speech.paragraphs.append("")):
+        def add(speech: Speech) -> None:
+            speech.paragraphs.append("")
+            speech.speakers.append("")
+
+        if not self.edit("Ajouter un texte", add):
             return
         self.paragraph = self.typing = len(self.speech.paragraphs) - 1
 
     def move_paragraph(self, rank: int, step: int) -> None:
         """Move a text up (-1) or down (1)."""
-        if self.edit("Déplacer un texte",
-                     lambda speech: speech.paragraphs.insert(rank + step, speech.paragraphs.pop(rank))):
+        def move(speech: Speech) -> None:
+            for values in (speech.paragraphs, speech.speakers):
+                values.insert(rank + step, values.pop(rank))
+
+        if self.edit("Déplacer un texte", move):
             self.paragraph = rank + step
 
     def remove_paragraph(self, rank: int) -> None:
         """Remove a text."""
-        self.edit("Supprimer un texte", lambda speech: speech.paragraphs.pop(rank))
+        self.edit("Supprimer un texte", lambda speech: (speech.paragraphs.pop(rank), speech.speakers.pop(rank)))
+
+    def set_speaker(self, rank: int, name: str) -> None:
+        """Change who says a text; empty: nobody in particular."""
+        self.edit("Changer qui parle", lambda speech: speech.speakers.__setitem__(rank, name.strip()))
 
     def set_goto(self, name: str | None) -> None:
         """Change what comes next."""
@@ -195,7 +206,7 @@ class SpeechEditor:
     def copy_text(self, name: str) -> str:
         """Text of a file holding a copy of this dialog under another name."""
         goto = name if self.speech.goto == self.name else self.speech.goto
-        return write([Speech(name, self.speech.paragraphs, goto, self.speech.blocks)])
+        return write([Speech(name, self.speech.paragraphs, goto, self.speech.blocks, self.speech.speakers)])
 
     # ----- Preview ----- #
     @property
@@ -206,10 +217,12 @@ class SpeechEditor:
         return self._runtime
 
     def _spoken(self, name: str) -> SpokenDialog:
-        speech = self._find(name)
-        if speech is None:
-            raise ValueError(f"Unknown dialog: {name}")
-        return parse_dialogs(write([speech]))[name]
+        return _said(self._find(name), name)
+
+    def loader(self, file: str) -> Callable[[str], SpokenDialog]:
+        """Gives the dialogs that follow one another from a file, as they are in the editor."""
+        find = finder(file, self._files.get)
+        return lambda name: _said(find(name), name)
 
     def target(self, gfx: Gfx, size: tuple[int, int]) -> Texture:
         """Where the preview is drawn before being scaled."""
@@ -248,3 +261,10 @@ class SpeechEditor:
         except ValueError:                      # leads to a dialog that does not exist: it ends there
             self.runtime.stop()
         self.playing = self.runtime.active
+
+
+# ----- Helpers ----- #
+def _said(speech: Speech | None, name: str) -> SpokenDialog:
+    if speech is None:
+        raise ValueError(f"Unknown dialog: {name}")
+    return parse_dialogs(write([speech]))[name]

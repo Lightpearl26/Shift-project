@@ -80,6 +80,7 @@ class Viewport:
         self.rect: Rect = Rect(0, 0, 1, 1)
         self.tile_size: int = 48
         self._target: Texture | None = None
+        self._game: Texture | None = None       # what the player would see
 
     # ----- Coordinates ----- #
     def world_at(self, screen: tuple[float, float]) -> tuple[float, float]:
@@ -149,6 +150,29 @@ class Viewport:
             if marks is not None:
                 marks(gfx)
         gfx.draw_image(self._target, self.rect.x, self.rect.y)
+
+    def render_game(self, gfx: Gfx, level: Level, above: Callable[[Gfx, tuple[int, int]], None]) -> None:
+        """Draw in self.rect what the camera of the level sees. above: draws over it, as over the game."""
+        size = config.CAMERA_SIZE
+        if self._game is None:
+            self._game = gfx.renderer.create_render_target(*size)
+        pos = level.camera.pos
+        camera = Camera(Vector2(round(pos.x), round(pos.y)), size)
+        with gfx.view(self._game, *camera.rect.topleft):
+            TilemapRenderer.render(level.tilemap, gfx, camera)
+            EntityRenderer.render(level, gfx, 1.0)
+            with gfx.ui():
+                above(gfx, size)
+        gfx.draw_rect(tuple(self.rect), theme.PANEL_DARK)
+        place = self.game_place()
+        gfx.draw_image(self._game, place.x, place.y, size=place.size, smooth=True)
+
+    def game_place(self) -> Rect:
+        """Where render_game() draws, as large as it fits."""
+        width, height = config.CAMERA_SIZE
+        scale = min(self.rect.w / width, self.rect.h / height)
+        w, h = round(width * scale), round(height * scale)
+        return Rect(self.rect.x + (self.rect.w - w) // 2, self.rect.y + (self.rect.h - h) // 2, w, h)
 
     def _camera(self) -> Camera:
         """Camera covering the view, on whole even pixels so that its rect is exact."""
