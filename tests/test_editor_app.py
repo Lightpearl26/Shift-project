@@ -384,3 +384,17 @@ def test_settings_file_untouched(app, monkeypatch) -> None:
     app.drive.frame(3)
     app.shutdown_editor()
     assert saved == [] and not Path("cache/settings.json").exists()
+
+
+def test_painted_tiles_stay_when_the_level_is_drawn_again(app) -> None:
+    app.open_level("Tests")
+    app.dialog = None
+    old = app.model.map.data["tiles"][3][3]
+    new = 0 if old == -1 else -1
+    app.model.paint({(3, 3): new})
+    app.model.move_player(300, 300)
+    assert app.level.tilemap.grid[3][3] == new
+    app.model.undo()
+    app.model.undo()
+    app.model.move_player(300, 300)
+    assert app.level.tilemap.grid[3][3] == old

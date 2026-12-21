@@ -201,3 +201,25 @@ def test_the_camera_never_shows_the_outside() -> None:
     session = open_prison(IDLE)
     staged(session, scene({"kind": "camera", "keys": [{"t": 0, "follow": "player"}]})).show(1)
     assert tuple(session.level.camera.pos) == (960, 708)
+
+
+def test_rewind_puts_everything_back() -> None:
+    data = scene(actor("e1", {"t": 0, "pos": [300, 400], "anim": "jump", "facing": -1, "visible": False}),
+                 {"kind": "camera", "keys": [{"t": 0, "pos": [1500, 700]}]},
+                 {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 0, "cells": BARS}]})
+    level = open_prison().level
+    engine, eid = level.engine, level.find("e1").eid
+
+    def state():
+        return (tuple(engine.get_component(eid, C.HITBOX).pos), engine.get_component(eid, C.STATE).flags,
+                engine.get_component(eid, C.XDIRECTION).value, eid in engine.absent, eid in engine.held,
+                tuple(level.camera.pos), level.camera_held, [row[:] for row in level.tilemap.grid])
+
+    before = state()
+    stage = Stage(level, parse("essai", data))
+    for _ in range(2):
+        stage.start(stage.cinematic.passages[0])
+        stage.show(1)
+        assert state() != before
+        stage.rewind()
+        assert state() == before

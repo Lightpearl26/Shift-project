@@ -1,0 +1,233 @@
+# -*- coding: utf-8 -*-
+
+"""
+editor.scene_editor
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 1.0
+___________________________________________________________________________________________________
+Description:
+    Scene opened in the editor: its own copy of the level, put in the state of the scene at the
+    instant of the cursor by the code the game uses.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from __future__ import annotations
+from copy import deepcopy
+from dataclasses import replace
+from typing import TYPE_CHECKING, Callable
+
+# import game_libs
+from game_libs import logger
+from game_libs.assets_registry import AssetsRegistry
+from game_libs.cinematic.script import CinematicError, Frame, parse
+from game_libs.cinematic.stage import Stage
+from game_libs.ecs_core.engine import Engine
+
+# import editor
+from . import scene_edits as edits
+from .scene_edits import Point
+from .storage import StorageError
+
+if TYPE_CHECKING:
+    from game_libs.level.level import Level
+    from .app import EditorApp
+    from .documents import Change
+
+
+# ----- SceneEditor class ----- #
+class SceneEditor:
+    """
+    SceneEditor object
+
+    Attributes:
+        - rows (list[tuple[str, str | None]]): (scene, its level) of each line of the list, those
+          of the level opened first; no level: the file cannot be read.
+        - name (str | None): Scene opened.
+        - data (dict | None): What it says, or what the mouse is making of it: edit() changes the
+          document.
+        - problem (str | None): Why it cannot be shown.
+        - broken (dict[int, str]): Tracks left out of the map, and why.
+        - cursor (float): Instant shown.
+        - track (int | None): Track chosen.
+        - chosen (set[Point]): Keys chosen: (track, instant).
+        - level (Level | None): Copy of the level opened, put in the state of the scene.
+        - frame (Frame | None): What the scene shows at the cursor.
+    """
+
+    def __init__(self, app: EditorApp) -> None:
+        self.app: EditorApp = app
+        self.rows: list[tuple[str, str | None]] = []
+        self.name: str | None = None
+        self.data: dict | None = None
+        self.problem: str | None = None
+        self.broken: dict[int, str] = {}
+        self.uses: list[str] = []
+        self.cursor: float = 0.0
+        self.track: int | None = None
+        self.chosen: set[Point] = set()
+        self.level: Level | None = None
+        self.frame: Frame | None = None
+        self.ranks: list[int] = []              # of the entities of level, in the document
+        self._saved: dict | None = None         # the document as it was read
+        self._stage: Stage | None = None
+        self._stale: bool = True                # the level has changed
+        self._changed: bool = True              # the scene has changed
+
+    # ----- Opening ----- #
+    def refresh(self) -> None:
+        """Read again the names of the scenes."""
+        model, found = self.app.model, []
+        for name in model.storage.names("cinematic"):
+            try:
+                found.append((name, str(model.cinematic(name)["level"])))
+            except StorageError:
+                found.append((name, None))
+        here = model.level.name if model.level is not None else ""
+        self.rows = sorted(found, key=lambda row: (row[1] != here, str(row[1] or "").casefold(), row[0].casefold()))
+        self._load()
+
+    def open(self, name: str) -> None:
+        """Show a scene, from its start."""
+        self.close()
+        self.name = name
+        self._load()
+        self.count_uses()
+
+    def close(self) -> None:
+        """Show no scene."""
+        self.stop()
+        self.name = self.data = self._saved = self.problem = self.track = None
+        self.level = self.frame = self._stage = None
+        self.cursor, self.chosen, self.broken, self.uses, self._stale = 0.0, set(), {}, [], True
+
+    def stop(self) -> None:
+        """Give up what the mouse is doing."""
+
+    def _load(self) -> None:
+        """Take the document again; the scene may be gone."""
+        if self.name is None:
+            return
+        self.stop()
+        self.problem, self._changed = None, True
+        model = self.app.model
+        if not model.storage.exists("cinematic", self.name) and ("cinematic", self.name) not in model.documents:
+            self.app.notify(f"La cinématique « {self.name} » n'existe plus.", error=True)
+            self.close()
+            return
+        try:
+            self._saved = model.cinematic(self.name)
+        except StorageError as e:
+            self.problem, self.data, self._saved = str(e), None, None
+            return
+        self.data = edits.tidy(self._saved)
+        if self.data["level"] != model.level.name:
+            self.problem = f"Cette cinématique se passe dans le niveau « {self.data['level']} », introuvable."
+        self._prune()
+
+    def _prune(self) -> None:
+        """Forget the tracks and the keys that are gone."""
+        count = len(edits.tracks(self.data))
+        self.chosen = {(track, t) for track, t in self.chosen
+                       if track < count and edits.key_at(self.data, track, t) is not None}
+        if self.track is not None and self.track >= count:
+            self.track = None
+        self.cursor = min(self.cursor, self.length)
+
+    def count_uses(self) -> None:
+        """Look again for what plays this scene."""
+        if self.name is not None:
+            self.uses = self.app.model.cinematic_uses(self.name)
+
+    def changed(self, change: Change) -> None:
+        """The model has changed."""
+        if change.kind == "open":
+            self.close()
+        elif change.kind == "cinematic":
+            self.refresh()
+        elif change.kind not in ("script", "dialog"):
+            self.stop()
+            self._stale = True
+
+    # ----- Changing ----- #
+    def edit(self, label: str, action: Callable[[dict], object]) -> bool:
+        """Change the scene as one step of the history. False, with a message, when it is refused."""
+        data = edits.tidy(self._saved)
+        action(data)
+        try:
+            self.app.model.set_cinematic(self.name, data, label, self._saved)
+        except StorageError as e:               # changed or removed by another program
+            self.app.notify(str(e), error=True)
+            self.refresh()
+            return False
+        return True
+
+    # ----- Instant ----- #
+    @property
+    def length(self) -> float:
+        """Length of the scene, in seconds."""
+        return edits.length(self.data) if self.data is not None else 0.0
+
+    def move_cursor(self, t: float) -> None:
+        """Show another instant."""
+        self.cursor = round(min(max(t, 0.0), self.length), 3)
+
+    @property
+    def ready(self) -> bool:
+        """The scene can be shown and changed."""
+        return self.data is not None and self.problem is None
+
+    def update(self, dt: float) -> None:
+        """Put the copy of the level in the state of the scene at the cursor."""
+        if not self.ready:
+            self.level = None
+            return
+        if self._stale:
+            self._build()
+        if self.level is None:
+            return
+        if self._changed:
+            self._restage()
+        self.frame = self._stage.show(self.cursor)
+
+    def _build(self) -> None:
+        """A new copy of the level, as the editor draws it."""
+        self._stale, self._changed, self.level, self._stage = False, True, None, None
+        if self.app.level is None:
+            return
+        self.ranks = self.app.drawable_ranks()
+        try:
+            self.level = AssetsRegistry.load_level(self.app.model.level.name, Engine(), nav=False)
+        except Exception as e:                  # files damaged in a way nothing foresaw
+            logger.error(f"[Editor] Scene not drawn: {type(e).__name__}: {e}")
+
+    def _restage(self) -> None:
+        """Play the scene as it is now, without the tracks that cannot be."""
+        self._changed = False
+        if self._stage is not None:
+            self._stage.rewind()
+        scene, kept, self.broken = parse(self.name, self.data), [], {}
+        passage = scene.passages[0]
+        for rank, track in enumerate(passage.tracks):
+            try:
+                Stage(self.level, replace(scene, passages=(replace(passage, tracks=(track,)),)))
+                kept.append(track)
+            except CinematicError as e:
+                self.broken[rank] = str(e)
+        passage = replace(passage, tracks=tuple(kept))
+        self._stage = Stage(self.level, replace(scene, passages=(passage,)))
+        self._stage.start(passage)
+
+    def try_out(self, action: Callable[[dict], object]) -> None:
+        """Show the scene as an action would make it, without changing it; _load() forgets it."""
+        self.data = edits.tidy(self._saved)
+        action(self.data)
+        self._changed = True
+
+    def copy(self) -> dict:
+        """The scene, free to be changed."""
+        return deepcopy(self.data)

@@ -17,7 +17,6 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
-from math import ceil
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Callable, Sequence
 
@@ -53,8 +52,11 @@ TOOL_BUTTONS: dict[str, tuple[str, str, str, str]] = {
     "select": ("s", "⬚", "Sélection", "Choisir des tuiles pour les déplacer, copier ou effacer."),
     "player": ("j", "entity.png", "Joueur", "Choisir où commence le joueur. Alt : hors de la grille."),
 }
-TABS: dict[str, str] = {"scenery": "Décor", "backgrounds": "Fonds", "entities": "Entités", "dialogs": "Dialogues"}
+TABS: dict[str, str] = {"scenery": "Décor", "backgrounds": "Fonds", "entities": "Entités", "dialogs": "Dialogues",
+                         "scenes": "Cinématiques"}
+FIRST_ROW: int = 3          # tabs on the first of the two rows
 NEW_DIALOG: str = "Nouveau dialogue…"
+NEW_SCENE: str = "Nouvelle cinématique…"
 SOUNDS: dict[str, str] = {"bgm": "Musique", "bgs": "Ambiance sonore"}
 MAX_PREVIEW: int = 2000     # tiles drawn one by one; beyond, a plain rectangle
 
@@ -62,21 +64,25 @@ MAX_PREVIEW: int = 2000     # tiles drawn one by one; beyond, a plain rectangle
 # ----- Left panel ----- #
 def left_panel(app: EditorApp, rect: Rect) -> None:
     """Tabs, then the one chosen."""
-    row, rect = cut_top(rect, theme.ROW)
-    widths = {tab: ceil(theme.text_font().measure(label)[0]) for tab, label in TABS.items()}
-    free = rect.w - sum(widths.values()) - 4 * (len(TABS) - 1)
-    for tab, label in TABS.items():
-        place, row = cut_left(row, widths[tab] + free // len(TABS))
-        row = cut_left(row, 4)[1]
-        if app.ui.button(f"tab:{tab}", place, label, selected=app.tab == tab):
-            app.open_tab(tab)
-    rect = cut_top(rect, theme.GAP)[1]
+    names = list(TABS)
+    for tabs in (names[:FIRST_ROW], names[FIRST_ROW:]):
+        row, rect = cut_top(rect, theme.ROW)
+        rect = cut_top(rect, 4)[1]
+        width = (row.w - 4 * (len(tabs) - 1)) // len(tabs)
+        for tab in tabs:
+            place, row = cut_left(row, width)
+            row = cut_left(row, 4)[1]
+            if app.ui.button(f"tab:{tab}", place, TABS[tab], selected=app.tab == tab):
+                app.open_tab(tab)
+    rect = cut_top(rect, theme.GAP - 4)[1]
     if app.tab == "backgrounds":
         backgrounds_panel(app, rect)
     elif app.tab == "entities":
         type_list(app, rect)
     elif app.tab == "dialogs":
         app.draw_speech_list(rect)
+    elif app.tab == "scenes":
+        app.draw_scene_list(rect)
     else:
         scenery_panel(app, rect)
 
@@ -262,14 +268,20 @@ def dialog_picker(app: EditorApp, rect: Rect, id: str, current: str,
     List of the dialogs; returns the new one. A dialog created from here is given to then(name)
     later.
     """
+    return _file_picker(app, rect, id, current, app.dialogs, NEW_DIALOG, lambda: app.ask_new_dialog(then),
+                        app.open_speech, "Voir et changer ce qu'il dit")
+
+
+def _file_picker(app: EditorApp, rect: Rect, id: str, current: str, names: list[str], new: str,
+                 create: Callable[[], object], show: Callable[[str], object], tip: str) -> str | None:
+    """List of files, with a line creating one and a button opening the one chosen."""
     ui = app.ui
     button, place = cut_right(rect, theme.ROW)
-    chosen = name_picker(ui, id, cut_right(place, 4)[1], [*app.dialogs, NEW_DIALOG], current)
-    if ui.button(f"{id}:open", button, "", icon="✎", enabled=current in app.dialogs,
-                 tooltip="Voir et changer ce qu'il dit"):
-        app.open_speech(current)
-    if chosen == NEW_DIALOG:
-        app.ask_new_dialog(then)
+    chosen = name_picker(ui, id, cut_right(place, 4)[1], [*names, new], current)
+    if ui.button(f"{id}:open", button, "", icon="✎", enabled=current in names, tooltip=tip):
+        show(current)
+    if chosen == new:
+        create()
         return None
     return chosen
 
@@ -277,7 +289,8 @@ def dialog_picker(app: EditorApp, rect: Rect, id: str, current: str,
 def cinematic_picker(app: EditorApp, rect: Rect, id: str, current: str,
                      then: Callable[[str], object]) -> str | None:
     """List of the scenes, as dialog_picker()."""
-    return name_picker(app.ui, id, rect, app.cinematics, current)
+    return _file_picker(app, rect, id, current, app.cinematics, NEW_SCENE, lambda: app.ask_new_scene(then),
+                        app.open_scene, "Voir et changer cette scène")
 
 
 def sound_picker(app: EditorApp, rect: Rect, category: str, current: str,

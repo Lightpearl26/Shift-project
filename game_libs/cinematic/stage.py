@@ -52,6 +52,7 @@ class _Cast:
     facing: float
     absent: bool
     sprite: SpriteSheet | None
+    flags: int
 
 
 # ----- Stage class ----- #
@@ -107,10 +108,12 @@ class Stage:
             entity = self._entity(track.target)
             place = tuple(engine.get_component(entity.eid, C.HITBOX).pos)
             xdir = engine.get_component(entity.eid, C.XDIRECTION)
+            state = engine.get_component(entity.eid, C.STATE)
             held = any(key.values.keys() & {"pos", "anim"} for key in track.keys)
             self.bases[track.target] = place
             self._cast[track.target] = _Cast(entity, held, place, xdir.value if xdir else 1.0,
-                                             entity.eid in engine.absent, entity.sprite)
+                                             entity.eid in engine.absent, entity.sprite,
+                                             state.flags if state else 0)
             if held:
                 engine.held.add(entity.eid)
         self.moves_camera = any(track.kind == "camera" and track.keys for track in passage.tracks)
@@ -173,6 +176,26 @@ class Stage:
             _forget_paths(self.level)
 
     # ----- End ----- #
+    def rewind(self) -> None:
+        """Put everything back as start() found it: the editor shows another version of the scene."""
+        engine = self.level.engine
+        for cast in self._cast.values():
+            eid = cast.entity.eid
+            engine.held.discard(eid)
+            (engine.absent.add if cast.absent else engine.absent.discard)(eid)
+            cast.entity.sprite = cast.sprite
+            if cast.held:
+                _move(self.level, eid, cast.place)
+            state, xdir = engine.get_component(eid, C.STATE), engine.get_component(eid, C.XDIRECTION)
+            if state is not None:
+                state.flags = cast.flags
+            if xdir is not None:
+                xdir.value = cast.facing
+        self._set_tiles({})
+        if self.moves_camera:
+            self.level.camera.pos = Vector2(self.bases[CAMERA])
+        self._cast, self._tiles, self.passage, self.level.camera_held = {}, {}, None, False
+
     def release(self, keep: int | None = None) -> None:
         """
         Give the characters and the camera back to the game, as they are. Their scripts start

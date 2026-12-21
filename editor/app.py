@@ -58,6 +58,8 @@ from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_pa
 from .panels import panel_area, problems_bar
 from .play import PlayMode
 from .recovery import Recovery
+from .scene_editor import SceneEditor
+from .scene_panels import scene_banner, scene_list, scene_message, scene_panel
 from .script_model import CHANGES
 from .storage import IMAGES, IMPORTS, TEMPLATES, ExternalChange, Storage, StorageError, check_word
 from .tools import ToolBox
@@ -111,6 +113,7 @@ class EditorApp:
         self.cinematics: list[str] = []         # and play
         self.blocks: BlockEditor = BlockEditor(self)
         self.speech: SpeechEditor = SpeechEditor(self)
+        self.scene: SceneEditor = SceneEditor(self)
         self.sprites: list[str] = []            # images of entities
         self._scenery_tool: str = "brush"       # tool to take again when leaving the entities
         self.problems: list[Problem] = []
@@ -215,6 +218,7 @@ class EditorApp:
         self.tools.entities.pointing = None
         self.blocks.close()
         self.speech.close()
+        self.scene.close()
         self.tools.finish()
         self.model.history.end()
         self.notify("Une erreur est survenue, votre travail est conservé. "
@@ -262,9 +266,9 @@ class EditorApp:
             self._update_view()
             if self.blocks.picking is not None:
                 self.blocks.pick()
-            elif self.blocks.name is None:
+            elif self.blocks.name is None and self.tab != "scenes":
                 self._use_tools()
-            for tilemap in self._tilemaps():
+            for tilemap in self._tilemaps():    # that of the scene has the same tiles
                 tilemap.tileset.update_animation(dt)
         if not ui.wants_keyboard and self.dialog is None:
             self._shortcuts()
@@ -306,6 +310,15 @@ class EditorApp:
                 speech_view(self, view)
                 self.viewport.rect = view
                 return
+            if self.tab == "scenes":
+                view = problems_bar(self, bottom, view)
+                self.scene.update(dt)
+                if self.scene.level is not None:
+                    view = scene_banner(self, view)
+                else:
+                    scene_message(self, view)
+                self.viewport.rect = view
+                return
             # they take their place on the map, so that a click on them never reaches it
             view = background_banner(self, problems_bar(self, bottom, view))
         self.viewport.rect = view
@@ -314,6 +327,8 @@ class EditorApp:
         """Settings of what is chosen, or of the level."""
         if self.tab == "dialogs":
             speech_panel(self, rect)
+        elif self.tab == "scenes":
+            scene_panel(self, rect)
         elif self.tab == "entities" and self.tools.entities.chosen:
             entity_panel(self, rect)
         elif self.tab == "entities" and self.chosen_type is not None:
@@ -339,6 +354,7 @@ class EditorApp:
             self._count_uses()
             self.blocks.count_users()
             self.speech.count_uses()
+            self.scene.count_uses()
 
     def _top_bar(self, rect: Rect) -> None:
         ui, opened = self.ui, self.model.level is not None
@@ -397,6 +413,8 @@ class EditorApp:
             return
         if frame.shortcut("shift+f5"):
             self.play.start(self._start_point())
+        if self.tab == "scenes":
+            return
         tools = self.tools
         for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", tools.cut), ("delete", tools.delete),
                               ("escape", tools.cancel),
@@ -439,7 +457,14 @@ class EditorApp:
     @property
     def map_shown(self) -> bool:
         """The map is on the screen, rather than blocks or a dialog."""
-        return not self.blocks.shown and (self.tab != "dialogs" or self.blocks.name is not None)
+        if self.blocks.name is not None:
+            return not self.blocks.shown
+        return self.tab != "dialogs" and (self.tab != "scenes" or self.scene.level is not None)
+
+    @property
+    def shown_level(self) -> Level | None:
+        """The level drawn on the map: the one being edited, or as the scene opened makes it."""
+        return self.scene.level if self.tab == "scenes" and self.blocks.name is None else self.level
 
     def _tilemaps(self) -> list[TilemapData]:
         """Map of the engine level, then its background maps."""
@@ -511,6 +536,9 @@ class EditorApp:
                     else "Ce niveau ne peut pas être affiché : voyez les problèmes, en bas.")
             self.ui.label(self.viewport.rect, text, color=theme.DIM, align="center")
             return
+        if self.shown_level is not self.level:
+            self.viewport.render(self.ui.gfx, self.shown_level, self.overlays)
+            return
         self.viewport.render(self.ui.gfx, self.level, self.overlays, self.shown_background(),
                              marks=lambda gfx: draw_marks(self, gfx))
         draw_point_labels(self)
@@ -527,11 +555,13 @@ class EditorApp:
             self.refresh_files()
         self.blocks.changed(change)
         self.speech.changed(change)
-        if change.kind in ("script", "dialog"):
+        self.scene.changed(change)
+        if change.kind in ("script", "dialog", "cinematic"):
             return                              # nothing of it is drawn on the map
         if change.kind == "tiles" and self.level is not None:
             grid = self.model.documents[("tilemap", change.tilemap)].data["tiles"]
-            for tilemap in self._tilemaps():
+            kept = AssetsRegistry.load_tilemap(change.tilemap)      # each level has its own copy
+            for tilemap in (kept, *self._tilemaps()):
                 if tilemap.name == change.tilemap:
                     for x, y in change.cells:
                         tilemap.grid[y][x] = grid[y][x]
@@ -563,13 +593,17 @@ class EditorApp:
             except StorageError:
                 AssetsRegistry.invalidate("blueprint", name)
         data = model.level.data
-        entities = [e for e in model.entities() if self._drawable_entity(e)]
+        entities = [model.entities()[i] for i in self.drawable_ranks()]
         AssetsRegistry.set_memory("level", model.level.name, {**data, "entities": entities})
         try:
             self.level = AssetsRegistry.load_level(model.level.name, self._engine, nav=False)
         except Exception as e:                  # files damaged in a way nothing foresaw
             logger.error(f"[Editor] Level not drawn: {type(e).__name__}: {e}")
             self.level = None
+
+    def drawable_ranks(self) -> list[int]:
+        """Ranks of the entities the game can build: those of self.level, in the same order."""
+        return [i for i, entity in enumerate(self.model.entities()) if self._drawable_entity(entity)]
 
     def _drawable_entity(self, entity: dict) -> bool:
         """The game can build this entity; those that only differ by their place are tried once."""
@@ -654,7 +688,11 @@ class EditorApp:
         """Ask for the name of the copy to go on with."""
         name = self.model.storage.free_name("level", self.model.level.name)
         self._show(NameDialog("Enregistrer sous", name, self.save_as,
-                              "Le niveau et sa carte sont copiés ; l'original ne change pas."))
+                              "Le niveau et sa carte sont copiés ; l'original ne change pas." + self._scenes_stay()))
+
+    def _scenes_stay(self) -> str:
+        """What a copy of the level does not have, when it has scenes."""
+        return " Ses cinématiques restent à l'original." if self.model.scenes_here() else ""
 
     def save_as(self, name: str, force: bool = False) -> None:
         """Go on with a copy; asks when a background modified here was modified outside too."""
@@ -685,7 +723,7 @@ class EditorApp:
             self.notify(f"« {name} » a été créé.")
 
         name = self.model.storage.free_name("level", self.model.level.name)
-        self._show(NameDialog("Dupliquer le niveau", name, duplicate))
+        self._show(NameDialog("Dupliquer le niveau", name, duplicate, self._scenes_stay().strip()))
 
     def ask_detach(self) -> None:
         """Ask for the name of the copy of a shared map."""
@@ -786,6 +824,10 @@ class EditorApp:
         self.tab = tab
         if tab != "dialogs":
             self.speech.stop()
+        if tab != "scenes":
+            self.scene.stop()
+        else:
+            self.edit_map(self.model.map.name)
         if tab == "entities" and self.tools.tool != "entity":
             self._scenery_tool, self.tools.tool = self.tools.tool, "entity"
             self.edit_map(self.model.map.name)
@@ -880,6 +922,47 @@ class EditorApp:
         self.blocks.close()
         self.open_tab("dialogs")
         self.speech.open(file, name)
+
+    # ----- Scenes ----- #
+    def draw_scene_list(self, rect: Rect) -> None:
+        """The scenes, in the left panel."""
+        scene_list(self, rect)
+
+    def open_scene(self, name: str) -> None:
+        """Show a scene, in its level."""
+        level = next((level for scene, level in self.scene.rows if scene == name), None)
+        if level not in (None, self.model.level.name) and self.model.storage.exists("level", level):
+            def follow() -> None:
+                if self.open_level(level):
+                    self.open_scene(name)
+            self.when_saved(follow)
+            return
+        self.blocks.close()
+        self.open_tab("scenes")
+        self.scene.open(name)
+
+    def ask_new_scene(self, then: Callable[[str], object] | None = None) -> None:
+        """Ask for the name of a new scene of the level, opened unless then(name) uses it."""
+        def create(name: str) -> None:
+            self.model.create_cinematic(name)
+            self.refresh_files()
+            (then or self.open_scene)(name)
+
+        self._show(NameDialog("Nouvelle cinématique", "", create, "Un seul mot, sans espace : c'est aussi le nom de "
+                              "son fichier. Elle se passera dans ce niveau."))
+
+    def ask_delete_scene(self) -> None:
+        """Ask before removing the file of the scene opened."""
+        name = self.scene.name
+
+        def delete() -> None:
+            self.model.delete_cinematic(name)
+            self.scene.close()
+            self.refresh_files()
+
+        self._show(Confirm("Supprimer la cinématique ?",
+                           f"« {name} » sera supprimée du projet. Annuler (Ctrl+Z) ne la ramènera pas.",
+                           (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     def ask_new_dialog(self, then: Callable[[str], object] | None = None) -> None:
         """Ask for the name of a new dialog, opened unless then(name) uses it."""
@@ -1065,6 +1148,7 @@ class EditorApp:
         self.dialogs = [name for name in storage.names("dialog") if check_word(name) is None]
         self.cinematics = [name for name in storage.names("cinematic") if check_word(name) is None]
         self.speech.refresh()
+        self.scene.refresh()
 
     def type_label(self, name: str) -> str:
         """Name of a type of entity for the user."""

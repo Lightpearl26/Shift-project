@@ -62,10 +62,14 @@ def evasion() -> dict:
         {"kind": "sound", "keys": [{"t": 3, "se": "gate"}, {"t": 3, "bgm": "run"}]})
 
 
-def write_prison(*entities: dict, start: str = "", hero: tuple[float, float] = HERO, scenes: dict | None = None,
-                 scripts: dict | None = None, dialogs: dict | None = None) -> None:
-    """Put the level and what it uses in memory."""
-    put = AssetsRegistry.set_memory
+def prison(*entities: dict, start: str = "", hero: tuple[float, float] = HERO, scenes: dict | None = None,
+           scripts: dict | None = None, dialogs: dict | None = None) -> dict[tuple[str, str], dict | str]:
+    """The level and what it uses: (kind, name) -> content of the file."""
+    files = {}
+
+    def put(kind: str, name: str, content: dict | str) -> None:
+        files[kind, name] = content
+
     put("tilemap", "Prison", {"size": [WIDTH, HEIGHT], "bgm": "calm", "bgs": "", "tileset": "Cave", "tiles": tiles(),
                               "parallax": []})
     for name, text in {"follow": FOLLOW, **(scripts or {})}.items():
@@ -77,6 +81,13 @@ def write_prison(*entities: dict, start: str = "", hero: tuple[float, float] = H
     put("level", "Prison", {
         "tilemap": "Prison", "player": {"Hitbox": {"x": hero[0], "y": hero[1]}}, "camera": {"x": 960, "y": 700},
         "entities": list(entities or [entity(*COMPANION, "e1")]), **({"cinematic": start} if start else {})})
+    return files
+
+
+def write_prison(*entities: dict, **options) -> None:
+    """Put the level and what it uses in memory."""
+    for (kind, name), content in prison(*entities, **options).items():
+        AssetsRegistry.set_memory(kind, name, content)
 
 
 def forget_prison() -> None:
