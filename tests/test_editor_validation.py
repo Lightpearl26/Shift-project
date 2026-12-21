@@ -149,7 +149,7 @@ def test_player_in_a_wall(model) -> None:
     x, y = _solid_cell(model)
     model.move_player(x * 48 + 24, y * 48 + 24)
     assert _find(model, "joueur") == Problem(False, "Le joueur est dans un mur.",
-                                             (x * 48 + 24, y * 48 + 24))
+                                             (x * 48 + 24, y * 48 + 24), -1)
 
 
 def test_touching_a_wall_is_not_being_inside(model) -> None:
@@ -165,7 +165,7 @@ def test_outside_the_map(model) -> None:
     model.move_player(-100, 50)
     assert "hors de la carte" in _find(model, "joueur").message
     model.level.data["entities"][0]["overrides"]["Hitbox"]["y"] = 99999
-    problem = _find(model, "TestAI_ifelse")
+    problem = _find(model, "Poursuivant")
     assert not problem.blocking and "hors de la carte" in problem.message
 
 
@@ -203,3 +203,88 @@ def test_check_300x100_under_20ms(model) -> None:
         check(model)
         times.append(perf_counter() - start)
     assert median(times) < 0.020
+
+
+# ----- What a behaviour asks for ----- #
+PAGE = "page:\n    condition: True\n    commands:\n"
+
+
+def _behaviour(model, text: str, **ai) -> int:
+    """Give a new entity of the type "TestAI" this script; returns its rank."""
+    model.storage.path("ai_script", "essai").write_text(text, encoding="utf-8")
+    index = model.add_entity("TestAI", 361, 392)
+    model.set_values(index, {"AI": {"script": "essai", **ai}}, "")
+    return index
+
+
+@pytest.mark.parametrize("command, capability, word, message", [
+    ("move_to player", "walk", "se déplace",
+     "« Patrouilleur » se déplace, mais son type n'a pas « Peut marcher »."),
+    ("jump", "jump", "saute", "« Patrouilleur » saute, mais son type n'a pas « Peut sauter ».")])
+def test_capability_missing(model, command, capability, word, message) -> None:
+    for i in (2, 3):                    # the other entities of this type move too
+        model.remove_entities([2])
+    index = _behaviour(model, PAGE + f"        {command}\n")
+    assert not [p for p in check(model) if word in p.message]
+    model.set_capability("TestAI", capability, False)
+    assert _find(model, word) == Problem(True, message, (361, 392), index)
+
+
+@pytest.mark.parametrize("commands, blocking, message", [
+    ("dialog Absent", True, "Le dialogue « Absent » est introuvable."),
+    ("frapper 1", True, "Le comportement « essai » utilise une action inconnue : frapper."),
+    ("play_sound ABSENT", False, "Le son « ABSENT » est introuvable.")])
+def test_what_the_script_uses(model, commands, blocking, message) -> None:
+    index = _behaviour(model, PAGE + f"        {commands}\n")
+    problem = _find(model, message)
+    assert problem.blocking is blocking and problem.entity == index
+
+
+def test_setting_without_value(model) -> None:
+    index = _behaviour(model, "args:\n    zone: float  # Distance de vue\n" + PAGE + "        wait $zone\n")
+    problem = _find(model, "Donnez une valeur")
+    assert problem.message == "Donnez une valeur à « Distance de vue » pour « Patrouilleur »."
+    assert problem.blocking and problem.entity == index
+    model.set_values(index, {"AI": {"args": {"zone": 2}}}, "")
+    assert not [p for p in check(model) if "valeur" in p.message]
+
+
+def test_destination(model) -> None:
+    text = "args:\n    a_x: int = 0\n    a_y: int = 0\n" + PAGE + "        move_to $a_x $a_y\n"
+    index = _behaviour(model, text, args={"a_x": -50, "a_y": 10})
+    assert _find(model, "destination") == Problem(
+        False, "Une destination de « Patrouilleur » est hors de la carte.", (-50, 10), index)
+    grid = model.map.data["tiles"]
+    y, x = next((y, x) for y, row in enumerate(grid) for x, tile in enumerate(row) if tile == 0)
+    model.set_values(index, {"AI": {"args": {"a_x": x * 48 + 5, "a_y": y * 48 + 5}}}, "")
+    assert "dans un mur" in _find(model, "destination").message
+    model.set_values(index, {"AI": {"args": {"a_x": x * 48, "a_y": y * 48}}}, "")       # its corner
+    assert "dans un mur" in _find(model, "destination").message
+
+
+def test_no_behaviour_ignores_the_script_of_the_type(model) -> None:
+    index = _behaviour(model, "page:\n", name="Idle")
+    assert not [p for p in check(model) if p.entity == index]
+
+
+def test_behaviour_that_cannot_run(model) -> None:
+    index = _behaviour(model, "", name="Foo")
+    assert _find(model, "choisissez-en").blocking and _find(model, "choisissez-en").entity == index
+
+
+def test_size_with_decimals(model) -> None:
+    model.set_values(1, {"Hitbox": {"width": 48.5, "height": 47.5}}, "")
+    check(model)
+
+
+def test_image_of_the_type_missing(model) -> None:
+    model.edit_type("pushable_block", {"sprite": "absent"}, "")
+    model.reset_sprite(1)
+    assert _find(model, "« absent »").blocking
+
+
+def test_problems_know_their_entity(model) -> None:
+    model.move_player(-100, 50)
+    model.move_entities({1: (-200, 50)})
+    found = {p.entity: p.message for p in check(model) if "hors de la carte" in p.message}
+    assert found == {-1: "Le joueur est hors de la carte.", 1: "« Bloc à pousser » est hors de la carte."}

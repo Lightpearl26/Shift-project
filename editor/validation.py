@@ -24,10 +24,11 @@ from typing import Iterable
 
 # import game_libs
 from game_libs import config
-from game_libs.ecs_core.ai.components import decode_ai_script_dict, parse_ai_script
 
 # import editor
-from .model import Document, EditorModel, tile_size
+from .entity_rules import CAPABILITIES, capabilities, display_name, effective
+from .model import PLAYER, Document, EditorModel, tile_size
+from .scripts import Needs, ScriptError, needs, settings
 from .storage import StorageError
 
 Point = tuple[float, float]
@@ -39,6 +40,7 @@ class Problem:
     blocking: bool                      # the game could not run the level
     message: str
     position: Point | None = None       # point of the level to show
+    entity: int | None = None           # rank of the entity concerned, or PLAYER
 
 
 def quoted(names: Iterable[str]) -> str:
@@ -60,17 +62,17 @@ class _Checker:
         self.model, self.storage = model, model.storage
         self.problems: list[Problem] = []
         self._files: dict[tuple[str, str], dict | str] = {}
+        self._scripts: dict[tuple[str, str], Needs | None] = {}
+        self._lists: dict[str, list[str]] = {}
 
     def run(self) -> list[Problem]:
         """Every problem, in the order they are found."""
-        level, tilemap = self.model.level.data, self.model.map
+        tilemap = self.model.map
         tiles = self._map(tilemap)
         self._backgrounds(tilemap)
         self._sounds(tilemap.data)
-        self._entity({"name": "player", "sprite": "player", "overrides": level["player"]},
-                     "Le joueur", tiles)
-        for entity in level.get("entities") or ():
-            self._entity(entity, f"« {entity.get('name')} »", tiles)
+        for index in (PLAYER, *range(len(self.model.entities()))):
+            self._entity(index, tiles)
         others = self.model.shared_with()
         if others:
             self._warn(f"La carte sert aussi à {quoted(others)} : la modifier y change aussi le "
@@ -83,7 +85,7 @@ class _Checker:
     def _warn(self, message: str, position: Point | None = None) -> None:
         self.problems.append(Problem(False, message, position))
 
-    def _read(self, kind: str, name: str, position: Point | None = None) -> dict | None:
+    def _read(self, kind: str, name: str, found: _Found | None = None) -> dict | None:
         """Content of a file, or None after having said what is wrong with it."""
         key = (kind, name)
         if key not in self._files:
@@ -93,7 +95,7 @@ class _Checker:
                 self._files[key] = str(e)
         content = self._files[key]
         if isinstance(content, str):
-            self._block(content, position)
+            (found.block if found else self._block)(content)
             return None
         return content
 
@@ -165,48 +167,114 @@ class _Checker:
                 self._warn(f"{what} « {name} » est introuvable.")
 
     # ----- Entities ----- #
-    def _entity(self, entity: dict, label: str, tiles: list[dict] | None) -> None:
-        overrides = entity.get("overrides") or {}
-        own = overrides.get("Hitbox") or {}
-        position = (own.get("x", 0), own.get("y", 0))
-        blueprint = self._read("blueprint", str(entity.get("name")), position)
-        if blueprint is None:
+    def _entity(self, index: int, tiles: list[dict] | None) -> None:
+        entity = self.model.entity(index)
+        box = self.model.hitbox(index)
+        position, name = box[:2], str(entity.get("name"))
+        found = _Found(self, position, index)
+        try:
+            blueprint = self.model.blueprint(name)
+        except StorageError as e:
+            found.block(str(e))
             return
-        base = blueprint.get("overrides") or {}
-        if entity.get("sprite"):
-            self._sprite(entity["sprite"], position)
+        sprite = entity.get("sprite", blueprint.get("sprite"))
+        if sprite:
+            self._sprite(str(sprite), found)
+        shown = f"« {display_name(name, blueprint)} »"
         if "AI" in blueprint.get("components", ()):
-            self._script({**(base.get("AI") or {}), **(overrides.get("AI") or {})}, label, position)
+            self._behaviour(effective(blueprint, entity.get("overrides") or {}, "AI"),
+                            capabilities(blueprint), shown, found, tiles)
         if tiles is not None:
-            self._place({**(base.get("Hitbox") or {}), **own}, label, position, tiles)
+            self._place("Le joueur" if index == PLAYER else shown, box, found, tiles)
 
-    def _sprite(self, name: str, position: Point) -> None:
-        sheet = self._read("spritesheet", name, position)
+    def _sprite(self, name: str, found: _Found) -> None:
+        sheet = self._read("spritesheet", name, found)
         if sheet is not None and not self._exists(config.SPRITES_FOLDER, str(sheet.get("image"))):
-            self._block(f"L'image de l'apparence « {name} » est introuvable.", position)
+            found.block(f"L'image de l'apparence « {name} » est introuvable.")
 
-    def _script(self, ai: dict, label: str, position: Point) -> None:
+    def _behaviour(self, ai: dict, able: set[str], shown: str, found: _Found,
+                   tiles: list[dict] | None) -> None:
         name = ai.get("script")
-        script = self._read("ai_script", name, position) if name else None
+        if ai.get("name", "Idle") == "Idle":
+            return
+        if ai["name"] != "AIPageLogic" or not name:
+            found.block(f"Le comportement de {shown} n'est pas utilisable : choisissez-en un autre.")
+            return
+        script = self._read("ai_script", str(name), found)
         if script is None:
             return
-        try:
-            decode_ai_script_dict(parse_ai_script(script["text"]), ai.get("args") or {})
-        except Exception:       # whatever a damaged script makes the parser do
-            self._block(f"Le comportement « {name} » de {label} est illisible.", position)
+        args = ai.get("args") or {}
+        for setting in settings(script["text"]):
+            if args.get(setting.name, setting.default) is None:
+                found.block(f"Donnez une valeur à « {setting.text} » pour {shown}.")
+                return
+        needed = self._needs(str(name), script["text"], args)
+        if needed is None:
+            found.block(f"Le comportement « {name} » de {shown} est illisible.")
+            return
+        for capability, verb in (("walk", "se déplace"), ("jump", "saute")):
+            if capability in needed.capabilities - able:
+                found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
+        for unknown in sorted(needed.unknown):
+            found.block(f"Le comportement « {name} » utilise une action inconnue : {unknown}.")
+        for dialog in sorted(needed.dialogs - set(self._names("dialog"))):
+            found.block(f"Le dialogue « {dialog} » est introuvable.")
+        for sound in sorted(needed.sounds - set(self._names("se"))):
+            found.warn(f"Le son « {sound} » est introuvable.")
+        for point in needed.destinations if tiles is not None else ():
+            where = self._wrong_place(*point, 0, 0, tiles)
+            if where:
+                _Found(self, point, found.entity).warn(f"Une destination de {shown} est {where}.")
 
-    def _place(self, hitbox: dict, label: str, position: Point, tiles: list[dict]) -> None:
-        """Same overlap rule as TilemapData.colliderect()."""
+    def _needs(self, name: str, text: str, args: dict) -> Needs | None:
+        """What a script asks for, None when it cannot be read; many entities may share one."""
+        key = (name, repr(args))
+        if key not in self._scripts:
+            try:
+                self._scripts[key] = needs(text, args)
+            except ScriptError:
+                self._scripts[key] = None
+        return self._scripts[key]
+
+    def _names(self, kind: str) -> list[str]:
+        """Names of the dialogs or of the sound effects of the project."""
+        if kind not in self._lists:
+            self._lists[kind] = (self.storage.names(kind) if kind == "dialog"
+                                 else [PurePath(path).stem for path in self.storage.files(kind)])
+        return self._lists[kind]
+
+    def _place(self, shown: str, box: tuple[float, float, float, float], found: _Found,
+               tiles: list[dict]) -> None:
+        where = self._wrong_place(*box, tiles)
+        if where:
+            found.warn(f"{shown} est {where}.")
+
+    def _wrong_place(self, x: float, y: float, w: float, h: float, tiles: list[dict]) -> str | None:
+        """What is wrong with a rectangle, given by its centre; same rule as TilemapData.colliderect()."""
         data = self.model.map.data
         ts = tile_size(self._read("tileset", data["tileset"]))
-        (width, height), rows, (x, y) = data["size"], data["tiles"], position
+        (width, height), rows = data["size"], data["tiles"]
         if not (0 <= x < width * ts and 0 <= y < height * ts):
-            self._warn(f"{label} est hors de la carte.", position)
-            return
-        w, h = hitbox.get("width", 0), hitbox.get("height", 0)
+            return "hors de la carte"
         left, top = int(x - w / 2), int(y - h / 2)
+        w, h = max(1, int(w)), max(1, int(h))
         for row in rows[max(0, top // ts):(top + h - 1) // ts + 1]:
             for tile in row[max(0, left // ts):(left + w - 1) // ts + 1]:
                 if 0 <= tile < len(tiles) and tiles[tile].get("hitbox"):
-                    self._warn(f"{label} est dans un mur.", position)
-                    return
+                    return "dans un mur"
+        return None
+
+
+class _Found:
+    """Where the problems of one entity are said to be."""
+
+    def __init__(self, checker: _Checker, position: Point, entity: int) -> None:
+        self.checker, self.position, self.entity = checker, position, entity
+
+    def block(self, message: str) -> None:
+        """The game could not run."""
+        self.checker.problems.append(Problem(True, message, self.position, self.entity))
+
+    def warn(self, message: str) -> None:
+        """Worth a look."""
+        self.checker.problems.append(Problem(False, message, self.position, self.entity))
