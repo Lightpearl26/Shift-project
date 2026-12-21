@@ -17,7 +17,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 # import game_libs
 from . import config, logger
@@ -141,22 +141,24 @@ class LevelSession:
 
     def _update_dialogs(self, dt: float) -> None:
         if self._dialog and self._dialog.active:
-            self._dialog.update(dt)
-            if not self._dialog.active and self._dialog_name is not None:
-                DialogManager.mark_done(self._dialog_name)
-                self._dialog_name = None
+            self._run_dialog(self._dialog.update, dt)
             return
 
         name = DialogManager.request_next()
         if not name:
             return
         if self._dialog is None:
-            self._dialog = DialogRuntime(AssetsRegistry.load_dialog,
-                                         font_size=config.WINDOW_HEIGHT // 24, padding=5)
+            self._dialog = DialogRuntime.for_game()
         self._dialog_name = name
+        self._run_dialog(self._dialog.start_autorun, name)
+
+    def _run_dialog(self, step: Callable[[object], None], value: object) -> None:
+        """Start or advance the dialog; whoever waits for it goes on once it ends, or fails."""
         try:
-            self._dialog.start_autorun(name)
-        except (OSError, ValueError) as e:      # no such dialog: whoever waits for it goes on
-            logger.error(f"Dialog [{name}] not shown: {e}")
-            DialogManager.mark_done(name)
+            step(value)
+        except (OSError, ValueError) as e:      # it does not exist, or leads to one that does not
+            logger.error(f"Dialog [{self._dialog_name}] stopped: {e}")
+            self._dialog.stop()
+        if not self._dialog.active:
+            DialogManager.mark_done(self._dialog_name)
             self._dialog_name = None

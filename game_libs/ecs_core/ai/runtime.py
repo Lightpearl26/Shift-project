@@ -87,8 +87,15 @@ def ai_wait(eid: int, engine: Engine, level: Level, dt: float, duration: float =
 @ai_command("dialog")
 def ai_dialog(eid: int, engine: Engine, level: Level, dt: float, name: str, force: bool = False) -> int:
     """Request a dialog through the global manager and wait for completion."""
-    DialogManager.enqueue(name, force=force)
-    return 1 if DialogManager.is_done(name) else 0
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    name = str(name)                    # a name like 12 is read as a number
+    if "dialog" not in cmd_state:
+        cmd_state["dialog"] = DialogManager.finished(name)
+        DialogManager.enqueue(name, force=force)
+    if DialogManager.finished(name) == cmd_state["dialog"]:
+        return 0
+    del cmd_state["dialog"]
+    return 1
 
 
 @ai_command("jump_to")

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
 
 MAX_LINES: int = 4
+READING_TIME: float = 0.5       # left at the end of a line longer to type than its usual time
 
 
 class DialogRuntime:
@@ -54,6 +55,12 @@ class DialogRuntime:
         self._char_index: int = 0
         self._active: bool = False
         self._dialog_name: Optional[str] = None
+
+    @classmethod
+    def for_game(cls) -> DialogRuntime:
+        """The dialog box as the game shows it."""
+        from ..assets_registry import AssetsRegistry
+        return cls(AssetsRegistry.load_dialog, font_size=config.WINDOW_HEIGHT // 24, padding=5)
 
     @property
     def active(self) -> bool:
@@ -101,14 +108,26 @@ class DialogRuntime:
         if self._time_left <= 0.0:
             self._advance()
 
-    def render(self, gfx: Gfx) -> None:
-        """Render the dialog box with the text typed so far (inside gfx.ui())."""
+    def panel(self, size: tuple[int, int]) -> tuple[float, float, int, int]:
+        """Rectangle of the box on a screen of this size."""
+        width, height = size
+        panel_w, panel_h = max(int(width * 0.6), 400), max(int(height * 0.2), 140)
+        return (width - panel_w - self._padding) / 2, height - panel_h - self._padding, panel_w, panel_h
+
+    def rows(self, lines: list[str]) -> int:
+        """How many lines a paragraph takes in the box of the game, which shows MAX_LINES."""
+        width = self.panel(config.WINDOW_SIZE)[2] - self._padding * 2
+        return sum(len(self._font.wrap(line, width)) or 1 for line in lines)
+
+    def render(self, gfx: Gfx, size: tuple[int, int] | None = None) -> None:
+        """
+        Render the dialog box with the text typed so far (inside gfx.ui()). size: the one of
+        the screen, when it is not the canvas.
+        """
         if not self._active or not self._lines:
             return
-        width, height = gfx.size
-        pad = self._padding
-        panel_w, panel_h = max(int(width * 0.6), 400), max(int(height * 0.2), 140)
-        panel = ((width - panel_w - pad) / 2, height - panel_h - pad, panel_w, panel_h)
+        pad, panel = self._padding, self.panel(size or gfx.size)
+        panel_w = panel[2]
         gfx.draw_rect(panel, self._panel_color)
         gfx.draw_rect(panel, self._border_color, thickness=2)
         shown, remaining = [], self._char_index
@@ -165,8 +184,9 @@ class DialogRuntime:
         if isinstance(node, DialogParagraph):
             self._lines = list(node.lines)
             line_count = max(1, len(self._lines))
-            self._time_left = self._seconds_per_line * line_count
             total_chars = self._total_chars()
+            self._time_left = max(self._seconds_per_line * line_count,
+                                  self._seconds_per_char * total_chars + READING_TIME)
             if total_chars > 0:
                 self._char_time_left = self._seconds_per_char
             else:
