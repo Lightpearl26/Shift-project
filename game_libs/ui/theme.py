@@ -38,6 +38,7 @@ SHADE = (0, 0, 0, 150)
 
 # ----- Sizes ----- #
 TEXT_SIZE: int = 18
+ICON_SIZE: int = 22
 ROW: int = 30           # height of buttons and fields
 GAP: int = 8
 
@@ -48,15 +49,15 @@ ICON_FONT: str = "C:/Windows/Fonts/seguisym.ttf"
 FALLBACK_FONT: str = join(config.FONT_FOLDER, "Pixel Game.otf")
 
 
-def _font(path: str):
-    return AssetsCache.load_font(path if exists(path) else FALLBACK_FONT, TEXT_SIZE)
+def _font(path: str, size: int):
+    return AssetsCache.load_font(path if exists(path) else FALLBACK_FONT, size)
 
 
 def text_font():
     """Font of the texts."""
-    return _font(TEXT_FONT)
+    return _font(TEXT_FONT, TEXT_SIZE)
 
 
 def icon_font():
     """Font of the icons."""
-    return _font(ICON_FONT)
+    return _font(ICON_FONT, ICON_SIZE)

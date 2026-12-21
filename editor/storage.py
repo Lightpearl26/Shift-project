@@ -79,6 +79,15 @@ class Storage:
         """A file has this name (Windows ignores the case)."""
         return name.casefold() in (n.casefold() for n in self.names(kind))
 
+    def free_name(self, kind: str, name: str) -> str:
+        """A name close to this one that no level nor map has."""
+        number = 1
+        candidate = name
+        while self.exists(kind, candidate) or self.exists("tilemap", candidate):
+            number += 1
+            candidate = f"{name} {number}"
+        return candidate
+
     def read(self, kind: str, name: str) -> dict:
         """Content of a file."""
         path = self.path(kind, name)

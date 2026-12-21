@@ -132,6 +132,7 @@ class EditorModel:
                     maps.append(self._read_map(str(other)))
                 except StorageError:
                     pass            # shown as a problem of the level
+        self.storage.read("tileset", maps[0].data["tileset"])       # nothing to show without it
         self._switch(Document("level", name, data), maps)
 
     def _read_map(self, name: str) -> Document:

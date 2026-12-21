@@ -161,6 +161,12 @@ def test_good_names(good) -> None:
     assert check_name(good) is None
 
 
+def test_free_name(storage) -> None:
+    assert storage.free_name("level", "Neuf") == "Neuf"
+    assert storage.free_name("level", "caves") == "caves 2"
+    assert storage.free_name("level", "Falls_test") == "Falls_test 2"       # a map has it
+
+
 # ----- Imports ----- #
 def _source(tmp_path, name: str, content: bytes) -> Path:
     source = tmp_path / "disk" / name

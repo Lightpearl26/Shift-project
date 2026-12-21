@@ -67,3 +67,41 @@ def audio_session():
     import pyaudiogame as pa
     with pa.AudioSession.offline() as session:
         yield session
+
+
+@pytest.fixture
+def app(window, renderer, audio_session, tmp_path, monkeypatch):
+    """The level editor in the hidden window, on a copy of the project, with its input driver."""
+    from editor.app import EditorApp
+    from game_libs.assets_cache import AssetsCache
+    from game_libs.assets_registry import AssetsRegistry
+    from game_libs.managers.display import DisplayManager
+    from game_libs.rendering.entity_renderer import EntityRenderer
+    from game_libs.rendering.tilemap_renderer import TilemapRenderer
+    from .helpers_editor import Driver, copy_project
+
+    def forget() -> None:
+        AssetsRegistry.clear_memory()
+        AssetsRegistry.clear_cache()
+        AssetsCache._images.clear()
+        TilemapRenderer.clear_cache()
+        EntityRenderer._last_pos.clear()
+
+    copy_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    forget()
+    window.poll_events()
+    editor = EditorApp()
+    editor.init(window, renderer, audio_session)
+    editor.drive = Driver(editor, window)
+    yield editor
+    for button in range(3):             # nothing stays pressed for the next test
+        window.inject_mouse_button(button, down=False)
+    window.poll_events()
+    window.cancel_close()
+    forget()
+    monkeypatch.undo()
+    DisplayManager.init(window, renderer)
+    DisplayManager.leave_gameplay()
+    DisplayManager.set_canvas((1920, 1080))
+    renderer.post_effects = []
