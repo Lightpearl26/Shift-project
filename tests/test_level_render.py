@@ -22,18 +22,10 @@ from game_libs import config
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.ecs_core.engine import Engine
 from game_libs.level.sprite import SpriteSheet
-from game_libs.managers.display import DisplayManager
 from game_libs.rendering.level_renderer import LevelRenderer
 from game_libs.rendering.tilemap_renderer import TilemapRenderer
 
 pytestmark = pytest.mark.gpu
-
-
-@pytest.fixture(scope="module")
-def dm(window, renderer):
-    DisplayManager.init(window, renderer)
-    renderer.post_effects = []
-    return DisplayManager
 
 
 @pytest.fixture

@@ -52,6 +52,15 @@ def renderer(window):
         yield rend
 
 
+@pytest.fixture(scope="module")
+def dm(window, renderer):
+    """DisplayManager drawing in the hidden window, without post effects."""
+    from game_libs.managers.display import DisplayManager
+    DisplayManager.init(window, renderer)
+    renderer.post_effects = []
+    return DisplayManager
+
+
 @pytest.fixture
 def audio_session():
     """Offline PyAudioGame session (no device)."""

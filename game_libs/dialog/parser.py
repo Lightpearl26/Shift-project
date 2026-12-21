@@ -53,15 +53,6 @@ class ChoiceBlock:
 Block: TypeAlias = ParagraphBlock | ChoiceBlock | GotoBlock
 
 
-def parse_dialog_file(file_path: str) -> dict[str, Dialog]:
-    """
-    Parse dialogs from a file and return a dict of dialog name to Dialog tree.
-    """
-    with open(file_path, "r", encoding="utf-8") as file:
-        content = file.read()
-    return parse_dialogs(content)
-
-
 def parse_dialogs(content: str) -> dict[str, Dialog]:
     """
     Parse dialogs from a string and return a dict of dialog name to Dialog tree.
