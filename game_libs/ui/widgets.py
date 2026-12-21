@@ -36,7 +36,7 @@ MAX_ROWS: int = 12          # options shown by a dropdown before it scrolls
 
 # ----- Text ----- #
 @dataclass
-class _Edit:
+class Edit:
     """What is being typed in the focused field."""
     text: str
     caret: int
@@ -61,14 +61,17 @@ class _Edit:
             self.anchor = self.caret
 
 
-def _type(ui: Ui, edit: _Edit) -> None:
-    """Apply the keys of the frame."""
+def type_in(ui: Ui, edit: Edit, moves: dict[str, int] | None = None, lines: bool = False) -> None:
+    """
+    Apply the keys of the frame. moves: where keys lead, besides left and right; lines: the text
+    may have several.
+    """
     frame = ui.frame
-    for name, target in (("left", edit.caret - 1), ("right", edit.caret + 1), ("home", 0),
-                         ("end", len(edit.text))):
+    for name, target in {"left": edit.caret - 1, "right": edit.caret + 1,
+                         **(moves or {"home": 0, "end": len(edit.text)})}.items():
         if frame.shortcut(name):
             edit.move(target, False)
-        elif frame.shortcut(f"shift+{name}"):
+        elif frame.shortcut("+".join(sorted((*name.split("+")[:-1], "shift"))) + f"+{name.split('+')[-1]}"):
             edit.move(target, True)
     start, end = edit.selection
     if frame.shortcut("ctrl+a"):
@@ -79,7 +82,9 @@ def _type(ui: Ui, edit: _Edit) -> None:
         if frame.shortcut("ctrl+x"):
             edit.replace("")
     if frame.shortcut("ctrl+v"):
-        edit.replace(" ".join(DisplayManager.window.clipboard.split()))
+        text = DisplayManager.window.clipboard
+        cleaned = "\n".join(" ".join(line.split()) for line in text.splitlines()) if lines else " ".join(text.split())
+        edit.replace("".join(c for c in cleaned if c == "\n" or c.isprintable()))
     if frame.shortcut("backspace"):
         if start == end:
             edit.anchor = max(0, edit.caret - 1)
@@ -93,7 +98,7 @@ def _type(ui: Ui, edit: _Edit) -> None:
         edit.replace(typed)
 
 
-def _caret_at(font, edit: _Edit, x: float) -> int:
+def _caret_at(font, edit: Edit, x: float) -> int:
     """Caret position closest to x pixels after the start of the text."""
     return min(range(len(edit.text) + 1), key=lambda i: abs(font.measure(edit.text[:i])[0] - x))
 
@@ -105,7 +110,7 @@ def text_field(ui: Ui, id: str, rect: Rect, value: str, *, placeholder: str = ""
     or at each change when live; None the rest of the time. Escape gives the old value back.
     """
     key = f"{id}:edit"
-    edit: _Edit | None = ui.state.get(key)
+    edit: Edit | None = ui.state.get(key)
     font, inner = theme.text_font(), pad(rect, 6)
     result = None
 
@@ -119,14 +124,14 @@ def text_field(ui: Ui, id: str, rect: Rect, value: str, *, placeholder: str = ""
     if (ui.hovered(rect) and LEFT in ui.frame.pressed) or take:
         ui.focus, ui.focus_next = id, False
         if edit is None:                        # first click: the whole value is selected
-            edit = ui.state[key] = _Edit(value, len(value), 0)
+            edit = ui.state[key] = Edit(value, len(value), 0)
         else:
             edit.move(_caret_at(font, edit, ui.frame.mouse[0] - inner.x + edit.offset), False)
     if edit is not None:
         ui.keep_focus()
         if not take:
             before = edit.text
-            _type(ui, edit)
+            type_in(ui, edit)
             if live and edit.text != before:
                 result = edit.text
         tab = ui.frame.shortcut("tab") and not take
@@ -148,7 +153,7 @@ def text_field(ui: Ui, id: str, rect: Rect, value: str, *, placeholder: str = ""
     return result
 
 
-def _draw_edit(ui: Ui, id: str, inner: Rect, edit: _Edit) -> None:
+def _draw_edit(ui: Ui, id: str, inner: Rect, edit: Edit) -> None:
     font = theme.text_font()
     caret = font.measure(edit.text[:edit.caret])[0]
     edit.offset = max(caret - inner.w + 2, min(edit.offset, caret))

@@ -17,8 +17,9 @@ from .layout import cut_bottom, cut_left, cut_right, cut_top, pad
 from .core import Ui, contains
 from .widgets import (checkbox, drag_source, drop_target, dropdown, list_box, number_field,
                       scroll_area, text_field)
+from .text_area import text_area, text_height
 
 __all__ = ["InputFrame", "KeyPress", "Mods", "LEFT", "MIDDLE", "RIGHT", "Ui",
            "cut_bottom", "cut_left", "cut_right", "cut_top", "pad", "contains",
            "checkbox", "drag_source", "drop_target", "dropdown", "list_box", "number_field",
-           "scroll_area", "text_field"]
+           "scroll_area", "text_area", "text_field", "text_height"]
