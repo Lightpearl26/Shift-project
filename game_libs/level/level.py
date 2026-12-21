@@ -42,6 +42,16 @@ class Level:
     entities: list[EntityData]
     nav: Optional[NavService] = None     # pathfinding graphs of the level's AI entities
     ai_errors: dict[int, str] = field(default_factory=dict)     # eid -> why its AI was stopped
+    cinematic: str = ""                  # scene played when the level starts
+    camera_held: bool = False            # a scene moves the camera
+
+    def find(self, id: str) -> EntityData | None:
+        """
+        The entity a scene calls id ("player": the player), or None.
+        """
+        if not id:
+            return None
+        return next((e for e in (self.player, *self.entities) if e is not None and e.id == id), None)
 
     def solid_rects(self) -> list[Rect]:
         """

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Callable
 from os import listdir
 from os.path import join, splitext
 from copy import deepcopy
+from dataclasses import replace
 from json import loads
 from pyvkgame import Region
 
@@ -267,14 +268,16 @@ class AssetsRegistry:
         """
         data: dict = cls._read("level", level_name)
         engine.reset()
+        tilemap = cls.load_tilemap(data.get("tilemap"))
         level = Level(
             level_name,
             engine,
-            cls.load_tilemap(data.get("tilemap")),
+            replace(tilemap, grid=[row[:] for row in tilemap.grid]),    # scenes may change it
             Camera.from_dict(data.get("camera") or {}),
             None,
             data.get("systems", config.SYSTEM_PRIORITY),
-            []
+            [],
+            cinematic=data.get("cinematic") or ""
         )
         level.player = cls.new_entity(
             engine,
@@ -328,7 +331,8 @@ class AssetsRegistry:
         logger.info(f"Entity [{entity_blueprint.name}] created with eid {eid}")
         if is_player:
             return Player(eid, engine, sprite, entity_data.get("overrides", {}))
-        return EntityData(eid, engine, sprite, entity_data.get("overrides", {}))
+        return EntityData(eid, engine, sprite, entity_data.get("overrides", {}),
+                          str(entity_data.get("id") or ""))
 
     @classmethod
     def list_assets(cls, asset_type: str) -> list[str]:

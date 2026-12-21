@@ -48,6 +48,8 @@ class Engine:
     def __init__(self) -> None:
         self._components: dict[int, dict[C, components.Component]] = {}
         self._entity_counter = 0
+        self.held: set[int] = set()         # moved by a scene: no system acts on them
+        self.absent: set[int] = set()       # hidden by a scene: neither drawn nor in the way
 
     def reset(self) -> None:
         """
@@ -55,6 +57,8 @@ class Engine:
         """
         self._components.clear()
         self._entity_counter = 0
+        self.held.clear()
+        self.absent.clear()
 
     # Entity methods
     def new_entity(self) -> int:
@@ -109,6 +113,15 @@ class Engine:
         """
         for eid, comps in self._components.items():
             if all(c in comps for c in ctypes):
+                yield eid
+
+    def active_with(self, *ctypes: C) -> Iterator[int]:
+        """
+        Return an iterator with the entities having all ctypes components that systems act on:
+        neither held by a scene nor absent
+        """
+        for eid in self.get_entities_with(*ctypes):
+            if eid not in self.held and eid not in self.absent:
                 yield eid
 
   # Update method to process ecs core engine

@@ -75,7 +75,7 @@ def ai_system(engine: Engine, level: Level, dt: float) -> None:
     nav = getattr(level, "nav", None)
     if nav is not None:
         nav.new_tick()
-    for eid in engine.get_entities_with(C.AI):
+    for eid in engine.active_with(C.AI):
         ai_comp = engine.get_component(eid, C.AI)
         logic: Logic = ai_comp.logic
         if eid in level.ai_errors:
@@ -95,7 +95,7 @@ def player_control_system(engine: Engine, level: Level, dt: float) -> None:
     """
     System turning controlled entities' input into movement
     """
-    for eid in engine.get_entities_with(C.CONTROLLED):
+    for eid in engine.active_with(C.CONTROLLED):
         physics.control(Body.view(engine, eid), sound=True)
 
 
@@ -104,7 +104,7 @@ def drag_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply drag to the velocity
     """
-    for eid in engine.get_entities_with(C.MASS):
+    for eid in engine.active_with(C.MASS):
         physics.drag(Body.view(engine, eid), dt)
 
 
@@ -113,7 +113,7 @@ def gravity_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply gravity to entity velocity
     """
-    for eid in engine.get_entities_with(C.STATE): # get all entities
+    for eid in engine.active_with(C.STATE): # get all entities
         physics.gravity(Body.view(engine, eid), dt)
 
 
@@ -122,7 +122,7 @@ def jump_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply jump if initiated to entity velocity
     """
-    for eid in engine.get_entities_with(C.JUMP, C.MASS):
+    for eid in engine.active_with(C.JUMP, C.MASS):
         physics.jump(Body.view(engine, eid), dt)
 
 
@@ -131,7 +131,7 @@ def movement_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply correctly walking or running initiated before
     """
-    for eid in engine.get_entities_with(C.WALK, C.XDIRECTION):
+    for eid in engine.active_with(C.WALK, C.XDIRECTION):
         physics.move(Body.view(engine, eid), dt)
 
 
@@ -140,7 +140,7 @@ def move_prediction_system(engine: Engine, level: Level, dt: float) -> None:
     """
     update NextPosition component of entity
     """
-    for eid in engine.get_entities_with(C.NEXTPOSITION):
+    for eid in engine.active_with(C.NEXTPOSITION):
         physics.predict(Body.view(engine, eid), dt)
 
 
@@ -149,7 +149,7 @@ def map_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Resolve map collisions of the entity
     """
-    for eid in engine.get_entities_with(C.MAPCOLLISION, C.XDIRECTION):
+    for eid in engine.active_with(C.MAPCOLLISION, C.XDIRECTION):
         physics.map_collide(Body.view(engine, eid), level.tilemap, dt)
 
 
@@ -158,7 +158,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Resolve entity collisions of the entity
     """
-    entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION))
+    entity_ids = list(engine.active_with(C.ENTITYCOLLISION))
     if config.LOG_DEBUG:
         logger.debug(f"[entity_collision_system] Début, entités à tester: {entity_ids}")
     for eid in entity_ids:
@@ -181,7 +181,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
         test_rect.center = next_pos.value
 
         for other_eid in engine.get_entities_with(C.HITBOX):
-            if other_eid == eid:
+            if other_eid == eid or other_eid in engine.absent:
                 continue
             other_props: Properties = engine.get_component(other_eid, C.PROPERTIES)
             if other_props.has_all_flags(EntityProperty.PHASABLE):
@@ -241,7 +241,7 @@ def entity_action_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Handle entities actions on collision with other entities
     """
-    entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION, C.ENTITYACTION))
+    entity_ids = list(engine.active_with(C.ENTITYCOLLISION, C.ENTITYACTION))
     if config.LOG_DEBUG:
         logger.debug(f"[entity_action_system] Entités à tester: {entity_ids}")
     for eid in entity_ids:
@@ -257,7 +257,7 @@ def sync_hitbox_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Update hitbox if movement made
     """
-    for eid in engine.get_entities_with(C.NEXTPOSITION):
+    for eid in engine.active_with(C.NEXTPOSITION):
         physics.sync(Body.view(engine, eid))
 
 
@@ -268,7 +268,7 @@ def camera_system(engine: Engine, level: Level, dt: float) -> None:
     """
     eid = next(engine.get_entities_with(C.CAMERAFOLLOW), None)
 
-    if eid is None:
+    if eid is None or getattr(level, "camera_held", False):
         return
 
     rect: Rect = engine.get_component(eid, C.HITBOX).rect

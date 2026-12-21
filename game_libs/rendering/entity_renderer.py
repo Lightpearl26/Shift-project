@@ -59,7 +59,7 @@ class EntityRenderer:
                        color: tuple[int, int, int, int]) -> None:
         engine = level.engine
         hitbox = engine.get_component(entity.eid, C.HITBOX)
-        if hitbox is None:
+        if hitbox is None or entity.eid in engine.absent:
             return
         cx, cy = hitbox.rect.topleft
         px, py = cls._last_pos.get(entity.eid, (cx, cy))

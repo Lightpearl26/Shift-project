@@ -49,6 +49,7 @@ class EntityData:
     engine: Engine
     sprite: SpriteSheet | None
     overrides: dict[str, dict]
+    id: str = ""                    # how scenes name it, unique in its level
 
 
 # ----- PlayerData ----- #
@@ -61,7 +62,8 @@ class Player(EntityData):
     engine: Engine
     sprite: SpriteSheet | None
     overrides: dict[str, dict]
-    
+    id: str = "player"
+
     @property
     def pos(self) -> Vector2:
         """
