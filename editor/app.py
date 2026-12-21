@@ -47,6 +47,7 @@ from .model import Change, Document, EditorModel
 from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
 from .panels import panel_area, problems_bar
 from .play import PlayMode
+from .recovery import Recovery
 from .storage import IMAGES, IMPORTS, ExternalChange, Storage, StorageError
 from .tools import ToolBox
 from .validation import Problem, check
@@ -85,6 +86,7 @@ class EditorApp:
         self.ui: Ui = Ui()
         self.viewport: Viewport = Viewport()
         self.overlays: Overlays = Overlays()
+        self.recovery: Recovery = Recovery(Path(root) / "cache/editor")
         self.play: PlayMode = PlayMode(self)
         self.mode: str = "edit"                 # or "play"
         self.tab: str = "scenery"               # of the left panel
@@ -104,6 +106,7 @@ class EditorApp:
         self._engine: Engine = Engine()
         self._closing: bool = False
         self._fit: bool = False                 # show the whole map once the view has its size
+        self._point: tuple[float, float] | None = None      # to show in the middle, likewise
         self._grab: tuple[float, float] | None = None
         self._errors: tuple[str, int] = ("", 0)
         self.model.listeners.append(self._on_change)
@@ -123,10 +126,15 @@ class EditorApp:
         for name in ("master", "bgm", "bgs", "me", "se"):
             getattr(AudioManager, f"set_{name}_volume")(OptionsManager.get(f"{name}_volume"))
         self._update_title()
+        self.offer_recovery()
 
     def shutdown_editor(self) -> None:
         """Forget what the editor lent to the game libraries."""
         self.stop_listening()
+        if self.failed:
+            self.recovery.release()             # offered at the next start
+        else:
+            self.recovery.clear()
         AssetsRegistry.clear_memory()
 
     def should_close(self) -> bool:
@@ -181,6 +189,7 @@ class EditorApp:
         self.notify("Une erreur est survenue, votre travail est conservé. "
                     "Le détail est dans le journal.", error=True)
         if count >= MAX_ERRORS:
+            self.keep_copy()
             self.failed = self._closing = True
 
     def canvas_size(self) -> tuple[int, int]:
@@ -203,6 +212,7 @@ class EditorApp:
         ui.gfx.draw_rect((0, 0, width, height), theme.PANEL_DARK)
         if self.model.level is not None:
             self._check_level(dt)
+            self._warn_copy(self.recovery.update(dt, self.model))
         self._draw_panels()
         if self.level is not None:
             self._update_view()
@@ -212,7 +222,6 @@ class EditorApp:
         if not ui.wants_keyboard and self.dialog is None:
             self._shortcuts()
         self._draw_map()
-        self._draw_over_map()
         self._draw_message(dt)
         if ui.frame.dropped and self.model.level is not None and self.dialog is None:
             self.drop_files(ui.frame.dropped)
@@ -228,20 +237,16 @@ class EditorApp:
         return top, left, right, bottom, rest
 
     def _draw_panels(self) -> None:
-        top, left, right, bottom, self.viewport.rect = self._layout()
+        top, left, right, bottom, view = self._layout()
         self._top_bar(top)
         for rect in (left, right, bottom):
             self.ui.panel(rect)
         if self.model.level is not None:
             left_panel(self, panel_area(left))
             level_panel(self, panel_area(right))
-        self._bottom = bottom
-
-    def _draw_over_map(self) -> None:
-        """What lies on the map; its panels were announced before the tools read the mouse."""
-        if self.model.level is not None:
-            background_banner(self, self.viewport.rect)
-            problems_bar(self, self._bottom, self.viewport.rect)
+            # they take their place on the map, so that a click on them never reaches it
+            view = background_banner(self, problems_bar(self, bottom, view))
+        self.viewport.rect = view
 
     def _check_level(self, dt: float) -> None:
         """Look for problems once the user has stopped for a moment."""
@@ -352,6 +357,9 @@ class EditorApp:
             ts = tilemap.tileset.tile_size
             view.fit(tilemap.width * ts, tilemap.height * ts)
             self._fit = False
+        if self._point is not None:
+            view.center_on(*self._point)
+            self._point = None
         over = self._over_map
         if self._grab is None and over and (MIDDLE in frame.pressed
                                             or (LEFT in frame.pressed and self.panning)):
@@ -453,7 +461,8 @@ class EditorApp:
                 other = self.model.documents.get(("tilemap", name))
                 if layer.get("type") == "img" and _loads(AssetsCache.load_image, path):
                     layers.append(layer)
-                elif layer.get("type") == "tilemap" and other not in (None, doc):
+                elif (layer.get("type") == "tilemap" and other not in (None, doc)
+                      and _loads(AssetsRegistry.load_tileset, other.data["tileset"])):
                     layers.append(layer)
         return {**data, "tiles": tiles, "parallax": layers}
 
@@ -585,6 +594,29 @@ class EditorApp:
         if label:
             self.notify(f"Rétabli : {label.lower()}")
 
+    # ----- Recovery ----- #
+    def keep_copy(self) -> None:
+        """Write a copy of what is not saved yet."""
+        if self.model.level is not None:
+            self._warn_copy(self.recovery.write(self.model))
+
+    def _warn_copy(self, message: str | None) -> None:
+        if message:
+            self.notify(message, error=True)
+
+    def offer_recovery(self) -> None:
+        """Offer the work left by an editor that stopped without saving."""
+        found = self.recovery.pending()
+        if found is None:
+            return
+        self._show(Confirm(
+            "Travail non enregistré",
+            f"L'éditeur s'est arrêté sans enregistrer « {found.level} ». Une copie de secours du "
+            f"{found.date:%d/%m/%Y à %H:%M} existe. La reprendre n'écrit rien tant que vous "
+            "n'enregistrez pas.",
+            (("Reprendre", lambda: self.recovery.restore(self.model)),
+             ("Supprimer la copie", self.recovery.discard), ("Plus tard", None))))
+
     # ----- Backgrounds ----- #
     def edit_map(self, name: str) -> None:
         """Paint another map: the one of the level or of one of its backgrounds."""
@@ -594,6 +626,11 @@ class EditorApp:
         self.tools.selection = None
         self.model.active_map = name
         self._fit = True
+
+    def show_point(self, point: tuple[float, float]) -> None:
+        """Show a point of the level in the middle of the view, once the view has its size."""
+        self.edit_map(self.model.map.name)
+        self._point = point
 
     def _add_background(self, entry: dict) -> None:
         try:

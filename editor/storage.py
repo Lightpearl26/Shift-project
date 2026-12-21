@@ -124,11 +124,20 @@ class Storage:
             if not force and path.exists() and _hash(path.read_bytes()) != self._seen.get(_key(path)):
                 raise ExternalChange(f"{what} : le fichier a été modifié en dehors de l'éditeur.")
             raw = dump(kind, data).replace("\n", os.linesep).encode("utf-8")
-            _replace(path, raw)
+            replace_file(path, raw)
         except OSError as e:
             raise StorageError(f"{what} : enregistrement impossible ({e.strerror}). "
                                "Le fichier d'origine est intact.") from e
         self._seen[_key(path)] = _hash(raw)
+
+    def seen(self, kind: str, name: str) -> str | None:
+        """Hash of a file as it was last read or written here."""
+        return self._seen.get(_key(self.path(kind, name)))
+
+    def remember(self, kind: str, name: str, seen: str | None) -> None:
+        """Take over what another editor knew of a file (see seen())."""
+        if seen is not None:
+            self._seen[_key(self.path(kind, name))] = seen
 
     def levels_using(self, tilemap: str) -> list[str]:
         """Names of the levels played on a map."""
@@ -171,7 +180,7 @@ class Storage:
                 name = f"{stem}{source.suffix}"
                 other = taken.get((name if category == "parallax" else stem).casefold())
                 if other is None:
-                    _replace(target_folder / name, raw)
+                    replace_file(target_folder / name, raw)
                     return f"{folder}/{name}"
                 if other.read_bytes() == raw:
                     return f"{folder}/{other.name}"
@@ -215,7 +224,7 @@ def dump(kind: str, data: dict) -> str:
     return "{\n" + ",\n".join(lines) + "\n}"
 
 
-def _replace(path: Path, raw: bytes) -> None:
+def replace_file(path: Path, raw: bytes) -> None:
     """Write a file beside the original, then put it in its place in one step."""
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(prefix=".", suffix=".tmp", dir=path.parent)

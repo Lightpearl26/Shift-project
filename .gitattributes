@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Windows reads batch files badly without CRLF
+*.bat text eol=crlf

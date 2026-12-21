@@ -122,8 +122,7 @@ class EditorModel:
         for part in ("player", "camera"):
             if data.get(part) is None:
                 data[part] = {}
-        if not _readable(data):
-            raise StorageError(f"Le niveau « {name} » est abîmé : éléments illisibles.")
+        _check_level(name, data)
         maps = [self._read_map(data["tilemap"])]
         for layer in maps[0].data["parallax"]:
             other = layer.get("name")
@@ -138,17 +137,28 @@ class EditorModel:
     def _read_map(self, name: str) -> Document:
         """Read a map, checking what the editor and the renderer rely on."""
         data = self.storage.read("tilemap", name)
-        size, tiles = data.get("size"), data.get("tiles")
-        if not (isinstance(size, list) and len(size) == 2
-                and all(type(n) is int and n > 0 for n in size)
-                and isinstance(tiles, list)
-                and all(isinstance(row, list) and all(type(t) is int for t in row) for row in tiles)
-                and isinstance(data.get("tileset"), str)):
-            raise StorageError(f"La carte « {name} » est abîmée : taille ou tuiles illisibles.")
-        layers = data.setdefault("parallax", [])
-        if not (isinstance(layers, list) and all(isinstance(layer, dict) for layer in layers)):
-            raise StorageError(f"La carte « {name} » est abîmée : fonds illisibles.")
+        data.setdefault("parallax", [])
+        _check_map(name, data)
         return Document("tilemap", name, data)
+
+    @staticmethod
+    def check_documents(documents: list[Document]) -> tuple[Document, list[Document]]:
+        """(level, maps, the one of the level first), or an error when they do not fit together."""
+        level = next(doc for doc in documents if doc.kind == "level")
+        _check_level(level.name, level.data)
+        maps = [doc for doc in documents if doc.kind == "tilemap"]
+        for doc in maps:
+            _check_map(doc.name, doc.data)
+        maps.sort(key=lambda doc: doc.name != level.data["tilemap"])
+        if maps[0].name != level.data["tilemap"]:
+            raise StorageError(f"La carte du niveau « {level.name} » manque.")
+        return level, maps
+
+    def open_documents(self, documents: list[Document]) -> None:
+        """Open documents that do not come from the files of the project."""
+        level, maps = self.check_documents(documents)
+        self._switch(level, maps)
+        self._states = count(1 + max(doc.state for doc in documents))
 
     def _switch(self, level: Document, maps: list[Document]) -> None:
         self.level = level
@@ -453,6 +463,24 @@ class EditorModel:
 
 
 # ----- Helpers ----- #
+def _check_level(name: str, data: dict) -> None:
+    if not _readable(data):
+        raise StorageError(f"Le niveau « {name} » est abîmé : éléments illisibles.")
+
+
+def _check_map(name: str, data: dict) -> None:
+    """What the editor and the renderer rely on."""
+    size, tiles, layers = data.get("size"), data.get("tiles"), data.get("parallax")
+    if not (isinstance(size, list) and len(size) == 2
+            and all(type(n) is int and n > 0 for n in size)
+            and isinstance(tiles, list)
+            and all(isinstance(row, list) and all(type(t) is int for t in row) for row in tiles)
+            and isinstance(data.get("tileset"), str)):
+        raise StorageError(f"La carte « {name} » est abîmée : taille ou tuiles illisibles.")
+    if not (isinstance(layers, list) and all(isinstance(layer, dict) for layer in layers)):
+        raise StorageError(f"La carte « {name} » est abîmée : fonds illisibles.")
+
+
 def tile_size(tileset: dict) -> int:
     """Size of the tiles of a tileset, in pixels."""
     return tileset.get("tile_size", TILE_SIZE)

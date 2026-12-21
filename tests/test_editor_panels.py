@@ -275,6 +275,7 @@ def test_problem_click_centers_view(level) -> None:
     level.drive.click_on("problems")
     level.drive.frame()
     level.drive.click_on("problem:0")
+    level.drive.frame()
     x, y = level.viewport.center
     assert abs(x - (30.5 * 48)) <= 8 and abs(y - (20.5 * 48)) <= 8
 
@@ -282,3 +283,47 @@ def test_problem_click_centers_view(level) -> None:
 def test_no_level_no_panel(app) -> None:
     app.drive.frame()
     assert "resize" not in app.drive.rects and app.problems == []
+
+
+def test_clicks_on_the_banner_and_the_list_do_not_paint(level) -> None:
+    level.model.add_background({"type": "tilemap", "name": "Falls_test"})
+    level.edit_map("Falls_test")
+    level.drive.frame()
+    level.viewport.zoom, level.viewport.x, level.viewport.y = 1, 0, 0       # map under everything
+    level.model.map.data["bgm"] = "absent"
+    level.check_in = 0.0
+    level.drive.frame()
+    level.tools.tile = 2
+    state = level.model.documents[("tilemap", "Falls_test")].state
+    level.drive.click_on("problems")
+    level.drive.frame()
+    level.drive.click_on("problem:0")
+    level.drive.click_on("back_to_level")
+    assert level.model.documents[("tilemap", "Falls_test")].state == state
+    assert level.model.active_map == "Tuto-1"
+
+
+def test_background_without_its_tileset(level) -> None:
+    """The level is still shown, without this background."""
+    path = Path("assets/tilemaps/Falls_test.json")
+    path.write_text(path.read_text(encoding="utf-8").replace('"Outside"', '"nowhere"'), encoding="utf-8")
+    level.model.add_background({"type": "tilemap", "name": "Falls_test"})
+    level.check_in = 0.0
+    level.drive.frame()
+    assert level.level is not None and level.level.tilemap.parallax == []
+    assert any("nowhere" in p.message for p in level.problems)
+
+
+def test_problem_click_from_a_background(level) -> None:
+    """The view goes back to the level, centred on the problem and not on the whole map."""
+    level.model.add_background({"type": "tilemap", "name": "Falls_test"})
+    level.model.map.data["tiles"][20][30] = 999
+    level.edit_map("Falls_test")
+    level.check_in = 0.0
+    level.drive.frame()
+    level.drive.click_on("problems")
+    level.drive.frame()
+    level.drive.click_on("problem:0")
+    level.drive.frame()
+    x, y = level.viewport.center
+    assert abs(x - (30.5 * 48)) <= 8 and abs(y - (20.5 * 48)) <= 8

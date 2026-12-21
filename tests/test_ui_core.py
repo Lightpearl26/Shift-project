@@ -223,3 +223,11 @@ def test_fonts_fall_back_to_the_game_font(monkeypatch) -> None:
     monkeypatch.setattr(theme, "TEXT_FONT", "C:/nowhere.ttf")
     monkeypatch.setattr(theme.AssetsCache, "load_font", classmethod(lambda cls, p, s: p))
     assert theme.text_font().endswith("Pixel Game.otf")
+
+
+def test_drawing_text_does_not_read_the_disk(dm, monkeypatch) -> None:
+    """Hundreds of labels are drawn each frame: looking for the font file each time is too slow."""
+    from game_libs.ui import theme
+    theme.text_font(), theme.icon_font()
+    monkeypatch.setattr(theme, "exists", lambda path: pytest.fail("disk read"))
+    assert theme.text_font() and theme.icon_font()

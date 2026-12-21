@@ -77,6 +77,7 @@ class PlayMode:
             app.show_problems = True
             app.notify(f"Impossible de jouer : {app.problems[0].message}", error=True)
             return False
+        app.keep_copy()                         # whatever happens in the game
         AssetsRegistry.clear_memory()
         AssetsRegistry.clear_cache()            # files may have been modified elsewhere
         for (kind, name), doc in app.model.documents.items():

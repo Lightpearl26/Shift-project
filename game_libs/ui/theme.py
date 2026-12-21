@@ -15,6 +15,7 @@ ________________________________________________________________________________
 """
 
 # import built-in modules
+from functools import cache
 from os.path import exists, join
 
 # import game_libs
@@ -50,8 +51,14 @@ ICON_FONT: str = "C:/Windows/Fonts/seguisym.ttf"
 FALLBACK_FONT: str = join(config.FONT_FOLDER, "Pixel Game.otf")
 
 
+@cache
+def _available(path: str) -> str:
+    """This font, or the one of the game when Windows does not have it."""
+    return path if exists(path) else FALLBACK_FONT
+
+
 def _font(path: str, size: int):
-    return AssetsCache.load_font(path if exists(path) else FALLBACK_FONT, size)
+    return AssetsCache.load_font(_available(path), size)
 
 
 def text_font():

@@ -41,3 +41,29 @@ python game.py
 ```
 
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
+
+## Level Editor
+
+Double-click `Editeur.bat` (or run `python editor.py`). The editor runs on the engine of the
+game: what it shows is what the game draws. Its interface is in French.
+
+- **Décor**: pick a tile in the palette and paint. Solid tiles have a red border.
+- **Fonds**: images or other maps shown behind the level. Imported files are copied into the
+  project.
+- **Right panel**: size of the map, tileset, music, starting view.
+- **Bottom bar**: problems of the level. Click it for the list, click a problem to see it.
+- **Jouer**: plays the level as it is on the screen, saved or not. Escape comes back.
+
+| Keys | |
+|---|---|
+| Wheel, middle button or Space + drag | zoom, move the view |
+| B, R, F, E, I, S, J | brush, rectangle, fill, eraser, picker, selection, player |
+| Right click | pick the tile under the mouse |
+| Alt (player tool) | place off the grid |
+| Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+C, Ctrl+X, Ctrl+V, Delete | copy, cut, paste, erase the selection |
+| Ctrl+N, Ctrl+O, Ctrl+S | new, open, save |
+| F5, Shift+F5 | play from the start, play from the mouse |
+
+Unsaved work is copied to `cache/editor/` every minute and offered at the next start after a
+crash.

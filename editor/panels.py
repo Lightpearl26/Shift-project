@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 # import game_libs
 from game_libs.assets_cache import AssetsCache
 from game_libs.geometry import Rect
-from game_libs.ui import contains, cut_left, cut_right, cut_top, dropdown, list_box, number_field
-from game_libs.ui import pad, scroll_area, theme
+from game_libs.ui import contains, cut_bottom, cut_left, cut_right, cut_top, dropdown, list_box
+from game_libs.ui import number_field, pad, scroll_area, theme
 
 # import editor
 from .dialogs import Resize
@@ -167,17 +167,18 @@ def backgrounds_panel(app: EditorApp, rect: Rect) -> None:
         action()
 
 
-def background_banner(app: EditorApp, rect: Rect) -> None:
-    """Says that a background is being painted rather than the level."""
+def background_banner(app: EditorApp, rect: Rect) -> Rect:
+    """Says that a background is being painted rather than the level; returns what is left."""
     ui, name = app.ui, app.model.active_map
     if name == app.model.map.name:
-        return
-    banner = cut_top(rect, 44)[0]
+        return rect
+    banner, rect = cut_top(rect, 44)
     ui.panel(banner)
     button, text = cut_right(pad(banner, 7), 170)
     ui.label(text, f"Vous modifiez le fond « {name} »", color=theme.ACCENT)
     if ui.button("back_to_level", button, "Revenir au niveau"):
         app.edit_map(app.model.map.name)
+    return rect
 
 
 # ----- Right panel ----- #
@@ -248,13 +249,16 @@ def sound_picker(app: EditorApp, rect: Rect, category: str, current: str) -> str
 
 
 # ----- Bottom bar ----- #
-def problems_bar(app: EditorApp, rect: Rect, above: Rect) -> None:
-    """How many problems the level has, and their list over the map when it is open."""
+def problems_bar(app: EditorApp, rect: Rect, above: Rect) -> Rect:
+    """
+    How many problems the level has, and their list at the bottom of above when it is open;
+    returns what is left of above.
+    """
     ui, problems = app.ui, app.problems
     if not problems:
         app.show_problems = False
         ui.label(pad(rect, 4), "Aucun problème.", color=theme.DIM)
-        return
+        return above
     blocking = sum(problem.blocking for problem in problems)
     text = f"⚠  {len(problems)} problème{'s' if len(problems) > 1 else ''} : {problems[0].message}"
     hovered, _, clicked = ui.interact("problems", rect)
@@ -265,15 +269,14 @@ def problems_bar(app: EditorApp, rect: Rect, above: Rect) -> None:
     if clicked:
         app.show_problems = not app.show_problems
     if not app.show_problems:
-        return
-    height = min(8, len(problems)) * theme.ROW + 2
-    area = Rect(above.x, above.bottom - height, above.w, height)
+        return above
+    area, above = cut_bottom(above, min(8, len(problems)) * theme.ROW + 2)
     ui.panel(area)
     rows = [f"{'Empêche de jouer' if p.blocking else 'À vérifier'} : {p.message}" for p in problems]
     index = list_box(ui, "problem", pad(area, 1), rows, None)
     if index is not None and problems[index].position is not None:
-        app.edit_map(app.model.map.name)
-        app.viewport.center_on(*problems[index].position)
+        app.show_point(problems[index].position)
+    return above
 
 
 # ----- Marks on the map ----- #
