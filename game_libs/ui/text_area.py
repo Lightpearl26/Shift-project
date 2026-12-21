@@ -73,6 +73,7 @@ def text_area(ui: Ui, id: str, rect: Rect, value: str) -> str | None:
     ui.gfx.draw_rect(tuple(rect), theme.PANEL_DARK)
     ui.gfx.draw_rect(tuple(rect), theme.ACCENT if edit else theme.BORDER, thickness=1)
     _draw(ui, id, inner, value if edit is None else edit.text, edit)
+    ui.tooltip(id, rect, "")
     return result
 
 

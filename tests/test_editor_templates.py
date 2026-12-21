@@ -195,7 +195,7 @@ def test_edit_shared_script(level) -> None:                 # noqa: F811
     assert level.dialog.text == ("2 entités l'utilisent (Tests), ainsi que le type « Patrouilleur ».")
     assert level.dialog.buttons == ("Pour toutes", "Pour celle-ci seulement", "Annuler")
     _click(level, "dialog:0")
-    assert level.script == "patrol" and level.dialog is None
+    assert level.blocks.name == "patrol" and level.dialog is None
 
 
 def test_edit_for_one_makes_a_copy(level) -> None:          # noqa: F811
@@ -206,7 +206,7 @@ def test_edit_for_one_makes_a_copy(level) -> None:          # noqa: F811
     _click(level, "dialog:1")
     assert level.dialog.name == "patrol 2"
     _name(level, "Ronde")
-    assert level.script == "Ronde" and "Ronde" in level.scripts
+    assert level.blocks.name == "Ronde" and "Ronde" in level.scripts
     assert level.model.behaviour(PATROL) == ("Ronde", before[1])
     assert level.model.text("ai_script", "patrol") == level.model.text("ai_script", "Ronde") == old
     level.model.undo()
@@ -216,7 +216,7 @@ def test_edit_for_one_makes_a_copy(level) -> None:          # noqa: F811
 def test_script_of_one_entity_opens_at_once(level) -> None:     # noqa: F811
     _select(level, TALKER)
     _edit(level, "entity:3:edit")
-    assert level.dialog is None and level.script == "dialog_trigger"
+    assert level.dialog is None and level.blocks.name == "dialog_trigger"
 
 
 def test_template_is_copied(level) -> None:                 # noqa: F811
@@ -227,7 +227,7 @@ def test_template_is_copied(level) -> None:                 # noqa: F811
     _edit(level)
     assert level.dialog.name == "Garde"
     _click(level, "dialog:0")
-    assert level.script == "Garde" and level.model.behaviour(PATROL)[0] == "Garde"
+    assert level.blocks.name == "Garde" and level.model.behaviour(PATROL)[0] == "Garde"
     assert snapshot(folder) == before and title(level.model.text("ai_script", "Garde")) is None
 
 
@@ -235,8 +235,8 @@ def test_edit_from_a_type(level) -> None:                   # noqa: F811
     level.model.set_behaviour(PATROL, "example")            # nobody but the type runs patrol
     _click(level, "type:TestAI")
     _edit(level, "type:TestAI:edit")
-    assert level.dialog is None and level.script == "patrol"
-    level.script = None
+    assert level.dialog is None and level.blocks.name == "patrol"
+    level.blocks.close()
     level.model.set_behaviour(CHASER, "patrol")
     level.select_type("TestAI")
     level.drive.frame(2)

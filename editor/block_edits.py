@@ -27,8 +27,8 @@ import re
 from game_libs.ecs_core.ai.vocabulary import COMMANDS, CONDITIONS, Phrase, phrase_of
 
 # import editor
-from .blocks import Arg, Block, Condition, Script, Situation, Unwritable, conditions, literal, walk
-from .scripts import cast
+from .blocks import GROUPS, Arg, Block, Condition, Script, Situation, Unwritable, conditions, literal, walk
+from .scripts import Setting, cast, pairs
 
 Path = tuple[int | str, ...]
 Item = Block | Situation
@@ -107,7 +107,7 @@ def new_block(phrase: Phrase) -> Block:
 def new_condition(phrase: Phrase) -> Condition:
     """A condition with its usual values."""
     inner = [_near() for _ in range(1 if phrase.name == "not" else 2)]
-    return Condition(phrase.name, _usual(phrase), inner if phrase.name in ("and", "or", "not") else [])
+    return Condition(phrase.name, _usual(phrase), inner if phrase.name in GROUPS else [])
 
 
 def new_if() -> Block:
@@ -167,7 +167,80 @@ def add_situation(script: Script, index: int) -> Path:
     return insert(script, (index,), [Situation(_near())])
 
 
+def paste(script: Script, path: Path, items: list[Item], args: list[Arg]) -> Path:
+    """Insert copies made from a script with these settings, bringing those they use."""
+    insert(script, path, items)
+    blocks = [block for item in items
+              for block in walk(item.blocks if isinstance(item, Situation) else [item])]
+    if len(path) > 1:
+        page = script.situations[path[0]].blocks
+        pasted = {id(block) for block in blocks}
+        old = [block for block in page if id(block) not in pasted]
+        for block in blocks:
+            number = block.params.get("commandline")
+            if (block.cmd == "jump_to" and id(block.target) not in pasted and type(number) is int
+                    and 0 <= number < len(old)):
+                block.target = old[number]
+    known = {arg.name for arg in script.args}
+    script.args += [deepcopy(arg) for arg in args if arg.name not in known and uses(script, arg.name)]
+    return path
+
+
+def place_for_situation(script: Script, chosen: Path | None) -> int:
+    """Rank of a new situation: after the one chosen, but never after a last "always"."""
+    last = len(script.situations)
+    if script.situations[-1].condition.type == "True":
+        last -= 1
+    return last if chosen is None else min(last, chosen[0] + 1)
+
+
+# ----- Conditions ----- #
+def change_phrase(condition: Condition, phrase: Phrase) -> None:
+    """Say something else, keeping the values that still have a meaning."""
+    if phrase.name in GROUPS:
+        inner = condition.inner or [Condition(condition.type, condition.params)]
+        if phrase.name == "not":
+            inner = inner[:1] if condition.type == "not" else [Condition(condition.type, condition.params, condition.inner)]
+        elif len(inner) < 2:
+            inner = [*inner, _near()]
+        condition.type, condition.params, condition.inner = phrase.name, {}, inner
+        return
+    old = phrase_of(condition.type, condition.params, CONDITIONS)
+    kept = {key: condition.params[key] for key, param in phrase.params.items()
+            if old and key in old.params and old.params[key].kind == param.kind and key in condition.params}
+    condition.type, condition.params, condition.inner = phrase.name, {**_usual(phrase), **kept}, []
+
+
+def add_condition(condition: Condition) -> None:
+    """One more condition: beside those of a group, or with a single one."""
+    if condition.type not in ("and", "or"):
+        first = Condition(condition.type, condition.params, condition.inner)
+        condition.type, condition.params, condition.inner = "and", {}, [first]
+    condition.inner.append(_near())
+
+
+def remove_condition(group: Condition, inner: Condition) -> None:
+    """Remove a condition of a group; the last one left takes its place."""
+    group.inner.remove(inner)
+    if len(group.inner) == 1:
+        last, = group.inner
+        group.type, group.params, group.inner = last.type, last.params, last.inner
+
+
 # ----- Settings ----- #
+def as_settings(args: list[Arg]) -> list[Setting]:
+    """The settings of a script being changed."""
+    return [Setting(arg.name, arg.type, cast(arg.type, arg.default), arg.doc or arg.name) for arg in args]
+
+
+def setting_labels(args: list[Arg]) -> dict[str, str]:
+    """How each setting is called; both numbers of a point have the name of the point."""
+    found = {arg.name: arg.doc or arg.name for arg in args}
+    for x, y, label in pairs(as_settings(args)):
+        found[x] = found[y] = label
+    return found
+
+
 def _holders(script: Script) -> Iterator[Block | Condition]:
     """Everything that has values."""
     for situation in script.situations:
@@ -194,16 +267,54 @@ def make_setting(script: Script, item: Block | Condition, names: tuple[str, ...]
     while any(name + end in taken for end in ends):
         number += 1
         name = f"{base}_{number}"
-    phrase = (phrase_of(item.cmd, item.params, COMMANDS) if isinstance(item, Block)
-              else phrase_of(item.type, item.params, CONDITIONS))
-    param = phrase.params.get(names[0]) if phrase else None
-    kind = TYPES.get(param.kind) if param else None
+    kind = _kind_of(item, names[0])
     label = " ".join(label.split())
     for key, end in zip(names, ends):
         value = item.params.get(key)
-        script.args.append(Arg(name + end, kind or _type(value), None if value is None else literal(value),
+        script.args.append(Arg(name + end, kind, None if value is None else literal(value),
                                label + end.replace("_", " ").upper()))
         item.params[key] = f"${name}{end}"
+
+
+def offered_settings(script: Script, item: Block | Condition,
+                     names: tuple[str, ...]) -> list[tuple[str, tuple[str, ...]]]:
+    """(label, names) of the settings that could give this value."""
+    points = pairs(as_settings(script.args))
+    if len(names) == 2:
+        return [(label, (x, y)) for x, y, label in points]
+    ends = {name for x, y, _ in points for name in (x, y)}
+    kind = _kind_of(item, names[0])
+    group = ("int", "float") if kind in ("int", "float") else (kind,)
+    return [(arg.doc or arg.name, (arg.name,)) for arg in script.args
+            if arg.type in group and arg.name not in ends]
+
+
+def use_setting(item: Block | Condition, names: tuple[str, ...], settings: tuple[str, ...]) -> None:
+    """Make a value follow a setting that exists."""
+    item.params.update({name: f"${setting}" for name, setting in zip(names, settings)})
+
+
+def use_value(script: Script, item: Block | Condition, names: tuple[str, ...]) -> None:
+    """Stop following a setting: its usual value takes its place. A setting without use goes away."""
+    declared = {arg.name: arg for arg in script.args}
+    used = {name: declared.get(str(item.params[name])[1:]) for name in names}
+    values = {name: arg and cast(arg.type, arg.default) for name, arg in used.items()}
+    if None in values.values():
+        first = next(arg for name, arg in used.items() if values[name] is None)
+        label = setting_labels(script.args)[first.name] if first else "ce réglage"
+        raise Unwritable(f"Donnez d'abord une valeur habituelle à « {label} ».")
+    item.params.update(values)
+    for arg in used.values():
+        if not uses(script, arg.name):
+            script.args.remove(arg)
+
+
+def _kind_of(item: Block | Condition, name: str) -> str:
+    """Type of the setting that gives a value."""
+    phrase = (phrase_of(item.cmd, item.params, COMMANDS) if isinstance(item, Block)
+              else phrase_of(item.type, item.params, CONDITIONS))
+    param = phrase.params.get(name) if phrase else None
+    return (TYPES.get(param.kind) if param else None) or _type(item.params.get(name))
 
 
 def _type(value: object) -> str:
@@ -215,7 +326,7 @@ def fix_setting(script: Script, name: str) -> None:
     arg = next(arg for arg in script.args if arg.name == name)
     value = cast(arg.type, arg.default)
     if value is None and uses(script, name):
-        raise Unwritable(f"Donnez d'abord une valeur habituelle à « {arg.doc or name} ».")
+        raise Unwritable(f"Donnez d'abord une valeur habituelle à « {setting_labels(script.args)[name]} ».")
     for item in _holders(script):
         for key, used in item.params.items():
             if used == f"${name}":

@@ -166,7 +166,7 @@ Target = _Entity | _Type
 
 
 # ----- Lines ----- #
-class _Lines:
+class Lines:
     """Gives the lines of a panel from top to bottom."""
 
     def __init__(self, app: EditorApp, area: Rect) -> None:
@@ -195,10 +195,10 @@ class _Lines:
         return self.ui.button(f"{id}:reset", rect, "", icon="↺", tooltip="Reprendre la valeur du type")
 
 
-def _scrolled(app: EditorApp, rect: Rect, draw: Callable[[_Lines], None]) -> None:
+def scrolled(app: EditorApp, rect: Rect, draw: Callable[[Lines], None]) -> None:
     """Draw lines in a panel that scrolls when they are too many."""
     with scroll_area(app.ui, "settings", rect, app.ui.state.get("settings:height", rect.h)) as content:
-        lines = _Lines(app, content)
+        lines = Lines(app, content)
         draw(lines)
         app.ui.state["settings:height"] = lines.y - content.y
 
@@ -208,15 +208,15 @@ def entity_panel(app: EditorApp, rect: Rect) -> None:
     """Settings of the entity selected, or what can be done with several."""
     chosen = app.tools.entities.chosen
     if len(chosen) == 1:
-        _scrolled(app, rect, lambda lines: _entity_lines(app, lines, chosen[0]))
+        scrolled(app, rect, lambda lines: _entity_lines(app, lines, chosen[0]))
         return
-    lines = _Lines(app, rect)
+    lines = Lines(app, rect)
     app.ui.label(lines.line(), f"{len(chosen)} entités", color=theme.ACCENT)
     lines.text("Choisissez-en une seule pour la régler.")
     _buttons(app, lines)
 
 
-def _entity_lines(app: EditorApp, lines: _Lines, index: int) -> None:
+def _entity_lines(app: EditorApp, lines: Lines, index: int) -> None:
     ui, target = app.ui, _Entity(app, index)
     title = "Joueur" if index == PLAYER else app.type_label(target.type_name)
     ui.label(lines.line(), title, color=theme.ACCENT)
@@ -243,7 +243,7 @@ def _entity_lines(app: EditorApp, lines: _Lines, index: int) -> None:
         _buttons(app, lines)
 
 
-def _buttons(app: EditorApp, lines: _Lines) -> None:
+def _buttons(app: EditorApp, lines: Lines) -> None:
     """Duplicate and delete what is selected."""
     tool = app.tools.entities
     if all(index == PLAYER for index in tool.chosen):
@@ -261,12 +261,12 @@ def type_panel(app: EditorApp, rect: Rect) -> None:
     try:
         target = _Type(app, app.chosen_type)
     except StorageError as e:
-        _Lines(app, rect).text(str(e), theme.ERROR)
+        Lines(app, rect).text(str(e), theme.ERROR)
         return
-    _scrolled(app, rect, lambda lines: _type_lines(app, lines, target))
+    scrolled(app, rect, lambda lines: _type_lines(app, lines, target))
 
 
-def _type_lines(app: EditorApp, lines: _Lines, target: _Type) -> None:
+def _type_lines(app: EditorApp, lines: Lines, target: _Type) -> None:
     ui, name, key = app.ui, target.type_name, target.key
     ui.label(lines.line(), "Type d'entité", color=theme.ACCENT)
     label = text_field(ui, f"{key}:label", lines.field("Nom")[0], app.type_label(name))
@@ -293,7 +293,7 @@ def _type_lines(app: EditorApp, lines: _Lines, target: _Type) -> None:
 
 
 # ----- Rows of both ----- #
-def settings_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
+def settings_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     """Settings that an entity and a type have in common."""
     if target.type_name != "player":
         _image_row(app, lines, target)
@@ -311,7 +311,7 @@ def settings_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
             lines.text(text)
 
 
-def _image_row(app: EditorApp, lines: _Lines, target: Target) -> None:
+def _image_row(app: EditorApp, lines: Lines, target: Target) -> None:
     current, own = target.sprite(), isinstance(target, _Entity)
     choices: list[str | None] = [None, *app.sprites]
     if current not in choices:
@@ -336,7 +336,7 @@ def _image_row(app: EditorApp, lines: _Lines, target: Target) -> None:
         target.set_sprite(choices[picked - own])
 
 
-def _body_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
+def _body_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     ui, key, own = app.ui, target.key, isinstance(target, _Entity)
     width, height = target.size()
     place, button = lines.field("Largeur")
@@ -378,7 +378,7 @@ def _body_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
         target.set_speed(app.model.type_speed(target.type_name))
 
 
-def _capability_rows(app: EditorApp, lines: _Lines, target: _Type) -> None:
+def _capability_rows(app: EditorApp, lines: Lines, target: _Type) -> None:
     able = capabilities(target.base)
     for name, label in CAPABILITIES.items():
         if name == "behaviour" and target.type_name == "player":
@@ -397,7 +397,7 @@ def behaviours(app: EditorApp) -> list[tuple[str | None, str]]:
             *((name, name) for name in app.scripts)]
 
 
-def _behaviour_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
+def _behaviour_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     ui, own = app.ui, isinstance(target, _Entity)
     if "behaviour" not in capabilities(target.base):
         if own:
@@ -449,7 +449,7 @@ def _behaviour_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
             _setting_row(app, lines, target, setting, args.get(name))
 
 
-def _point_row(app: EditorApp, lines: _Lines, target: Target, pair: tuple[Setting, Setting], label: str,
+def _point_row(app: EditorApp, lines: Lines, target: Target, pair: tuple[Setting, Setting], label: str,
                args: dict) -> None:
     """A place of the level: two numbers, and a button to show it on the map."""
     ui, tool = app.ui, app.tools.entities
@@ -470,7 +470,7 @@ def _point_row(app: EditorApp, lines: _Lines, target: Target, pair: tuple[Settin
                 app.notify("Cliquez sur la carte à l'endroit voulu. Échap : renoncer.")
 
 
-def _setting_row(app: EditorApp, lines: _Lines, target: Target, setting: Setting, value: object) -> None:
+def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting, value: object) -> None:
     ui, id = app.ui, f"{target.key}:arg:{setting.name}"
     if setting.type == "bool":
         place = lines.line()

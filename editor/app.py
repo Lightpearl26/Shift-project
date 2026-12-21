@@ -43,6 +43,9 @@ from game_libs.ui import LEFT, MIDDLE, RIGHT, InputFrame, Ui, contains, cut_bott
 from game_libs.ui import cut_top, pad, theme
 
 # import editor
+from .block_editor import BlockEditor
+from .block_panels import palette, script_view
+from .block_settings import block_panel
 from .entity_panels import draw_point_labels, drop_type
 from .entity_settings import entity_panel, type_panel
 from .entity_rules import display_name
@@ -102,7 +105,7 @@ class EditorApp:
         self.scripts: list[str] = []            # behaviours of the project
         self.templates: dict[str, str] = {}     # behaviours delivered with the editor -> their title
         self.dialogs: list[str] = []            # those a behaviour can say
-        self.script: str | None = None          # behaviour whose actions are shown
+        self.blocks: BlockEditor = BlockEditor(self)
         self.sprites: list[str] = []            # images of entities
         self._scenery_tool: str = "brush"       # tool to take again when leaving the entities
         self.problems: list[Problem] = []
@@ -205,6 +208,7 @@ class EditorApp:
         self.dialog = None                      # it may be what fails, as the panel of a selection
         self.chosen_type, self.tools.entities.chosen = None, []
         self.tools.entities.pointing = None
+        self.blocks.close()
         self.tools.finish()
         self.model.history.end()
         self.notify("Une erreur est survenue, votre travail est conservé. "
@@ -244,14 +248,18 @@ class EditorApp:
                                       if ui.frame.shortcut(combo)), None)
             if self._after_field is not None:
                 ui.focus = None
-        if self.level is not None:
+        if self.level is not None and not self.blocks.shown:
             self._update_view()
-            self._use_tools()
+            if self.blocks.picking is not None:
+                self.blocks.pick()
+            elif self.blocks.name is None:
+                self._use_tools()
             for tilemap in self._tilemaps():
                 tilemap.tileset.update_animation(dt)
         if not ui.wants_keyboard and self.dialog is None:
             self._shortcuts()
-        self._draw_map()
+        if not self.blocks.shown:
+            self._draw_map()
         self._draw_message(dt)
         if ui.frame.dropped and self.model.level is not None and self.dialog is None:
             self.drop_files(ui.frame.dropped)
@@ -272,6 +280,14 @@ class EditorApp:
         for rect in (left, right, bottom):
             self.ui.panel(rect)
         if self.model.level is not None:
+            if self.blocks.name is not None:
+                palette(self, panel_area(left))
+                block_panel(self, panel_area(right))
+                view = problems_bar(self, bottom, view)
+                if self.blocks.shown:           # it may have been closed by the panel
+                    script_view(self, view)
+                self.viewport.rect = view
+                return
             left_panel(self, panel_area(left))
             self._right_panel(panel_area(right))
             # they take their place on the map, so that a click on them never reaches it
@@ -299,6 +315,7 @@ class EditorApp:
                           for kind, name in self.model.documents if kind == "tilemap"}
             self.shared = self.users[self.model.map.name]
             self._count_uses()
+            self.blocks.count_users()
 
     def _top_bar(self, rect: Rect) -> None:
         ui, opened = self.ui, self.model.level is not None
@@ -350,6 +367,9 @@ class EditorApp:
                 action()
         if frame.shortcut("f5"):
             self.play.start()
+        if self.blocks.name is not None:
+            self.blocks.shortcuts()
+            return
         if self.level is None:
             return
         if frame.shortcut("shift+f5"):
@@ -414,7 +434,7 @@ class EditorApp:
         if self._point is not None:
             view.center_on(*self._point)
             self._point = None
-        over = self._over_map
+        over = self.pointing_at_map
         if self._grab is None and over and (MIDDLE in frame.pressed
                                             or (LEFT in frame.pressed and self.panning)):
             self._grab = frame.mouse
@@ -428,7 +448,7 @@ class EditorApp:
             view.zoom_at(frame.mouse, 1 if frame.scroll > 0 else -1)
 
     @property
-    def _over_map(self) -> bool:
+    def pointing_at_map(self) -> bool:
         """The mouse is on the map, and the map receives it."""
         return (contains(self.viewport.rect, self.ui.frame.mouse) and not self.ui.wants_mouse
                 and self.dialog is None)
@@ -442,7 +462,7 @@ class EditorApp:
         drop_type(self)
         if tools.busy:
             tools.drag(cell, world)
-        elif self._over_map and not self.panning:
+        elif self.pointing_at_map and not self.panning:
             if LEFT in frame.pressed:
                 tools.press(cell, world)
             elif RIGHT in frame.pressed and tools.tool != "entity":
@@ -466,6 +486,8 @@ class EditorApp:
         self.viewport.render(self.ui.gfx, self.level, self.overlays, self.shown_background(),
                              marks=lambda gfx: draw_marks(self, gfx))
         draw_point_labels(self)
+        if self.blocks.picking is not None:
+            self.blocks.draw_place()
 
     # ----- Mirror of the model ----- #
     def _on_change(self, change: Change) -> None:
@@ -475,6 +497,7 @@ class EditorApp:
         if change.kind == "open":
             self.stop_listening()
             self.refresh_files()
+        self.blocks.changed(change)
         if change.kind in ("script", "dialog"):
             return                              # nothing of it is drawn on the map
         if change.kind == "tiles" and self.level is not None:
@@ -752,6 +775,7 @@ class EditorApp:
 
     def select_entity(self, index: int) -> None:
         """Show the settings of an entity."""
+        self.blocks.close()
         self.open_tab("entities")
         self.chosen_type, self.tools.entities.chosen = None, [index]
 
@@ -806,7 +830,18 @@ class EditorApp:
         """Show the actions of a behaviour."""
         self.tools.finish()
         self.tools.entities.pointing = None
-        self.script = name
+        self.blocks.open(name)
+
+    def ask_delete_script(self, name: str) -> None:
+        """Ask before removing the file of a behaviour."""
+        def delete() -> None:
+            self.model.delete_text("ai_script", name)
+            self.blocks.close()
+            self.refresh_files()
+
+        self._show(Confirm("Supprimer le comportement ?",
+                           f"« {name} » sera supprimé du projet. Annuler (Ctrl+Z) ne le ramènera pas.",
+                           (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     def ask_edit_script(self, target: Target) -> None:
         """Show the actions of the behaviour of an entity or of a type, a copy when others share it."""

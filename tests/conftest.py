@@ -75,6 +75,7 @@ def app(window, renderer, audio_session, tmp_path, monkeypatch):
     from editor.app import EditorApp
     from game_libs.assets_cache import AssetsCache
     from game_libs.assets_registry import AssetsRegistry
+    from game_libs.managers.audio import AudioManager
     from game_libs.managers.display import DisplayManager
     from game_libs.rendering.entity_renderer import EntityRenderer
     from game_libs.rendering.tilemap_renderer import TilemapRenderer
@@ -99,6 +100,7 @@ def app(window, renderer, audio_session, tmp_path, monkeypatch):
         window.inject_mouse_button(button, down=False)
     window.poll_events()
     window.cancel_close()
+    AudioManager.session = None         # closed by its fixture: the next test opens its own
     forget()
     monkeypatch.undo()
     DisplayManager.init(window, renderer)

@@ -91,14 +91,19 @@ def cast(kind: str, text: str | None) -> int | float | bool | str | None:
 
 def points(script: str) -> list[tuple[str, str, str]]:
     """Settings that are positions: numbers declared as "<name>_x" and "<name>_y", and a label."""
-    numbers = {s.name: s for s in settings(script) if s.type in NUMBERS}
-    found = []
+    return pairs(settings(script))
+
+
+def pairs(found: list[Setting]) -> list[tuple[str, str, str]]:
+    """Those of these settings that are positions."""
+    numbers = {s.name: s for s in found if s.type in NUMBERS}
+    places = []
     for name, setting in numbers.items():
         other = f"{name[:-2]}_y"
         if name.endswith("_x") and other in numbers:
             label = name[:-2] if setting.text == name else re.sub(r"\s*\bX\b", "", setting.text)
-            found.append((name, other, label))
-    return found
+            places.append((name, other, label))
+    return places
 
 
 def fixed_positions(script: str, args: dict) -> bool:
