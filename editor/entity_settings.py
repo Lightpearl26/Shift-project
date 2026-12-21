@@ -29,7 +29,7 @@ from .blocks import title
 from .entity_model import PLAYER
 from .entity_panels import sheet_named
 from .entity_rules import CAPABILITIES, advanced, capabilities, effective
-from .panels import name_picker, sound_picker
+from .panels import dialog_picker, sound_picker
 from .scripts import NUMBERS, Setting, points
 from .storage import StorageError
 
@@ -483,7 +483,8 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
         if setting.type in NUMBERS:
             new = _number(app, id, lines.line(), setting, value)
         elif setting.type == "dialog":
-            new = name_picker(ui, id, lines.line(), app.dialogs, "" if value is None else str(value))
+            new = dialog_picker(app, lines.line(), id, "" if value is None else str(value),
+                                lambda name: target.set_arguments({setting.name: name}))
         elif setting.type == "sound":
             new = sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
         else:

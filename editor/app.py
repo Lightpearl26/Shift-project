@@ -49,6 +49,9 @@ from .block_settings import block_panel
 from .entity_panels import draw_point_labels, drop_type
 from .entity_settings import entity_panel, type_panel
 from .entity_rules import display_name
+from .speech import Speech, write
+from .speech_editor import SpeechEditor
+from .speech_panels import speech_list, speech_panel, speech_view
 from .dialogs import Choose, Confirm, Dialog, ImportSprite, NameDialog, NewLevel, OpenLevel
 from .model import Change, Document, EditorModel
 from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
@@ -106,6 +109,7 @@ class EditorApp:
         self.templates: dict[str, str] = {}     # behaviours delivered with the editor -> their title
         self.dialogs: list[str] = []            # those a behaviour can say
         self.blocks: BlockEditor = BlockEditor(self)
+        self.speech: SpeechEditor = SpeechEditor(self)
         self.sprites: list[str] = []            # images of entities
         self._scenery_tool: str = "brush"       # tool to take again when leaving the entities
         self.problems: list[Problem] = []
@@ -209,6 +213,7 @@ class EditorApp:
         self.chosen_type, self.tools.entities.chosen = None, []
         self.tools.entities.pointing = None
         self.blocks.close()
+        self.speech.close()
         self.tools.finish()
         self.model.history.end()
         self.notify("Une erreur est survenue, votre travail est conservé. "
@@ -238,7 +243,7 @@ class EditorApp:
         if self.model.level is not None:
             self._check_level(dt)
             self._warn_copy(self.recovery.update(dt, self.model))
-        self._draw_panels()
+        self._draw_panels(dt)
         after, self._after_field = self._after_field, None
         if after is not None:
             after()                             # the panels have just stored what was typed
@@ -248,7 +253,7 @@ class EditorApp:
                                       if ui.frame.shortcut(combo)), None)
             if self._after_field is not None:
                 ui.focus = None
-        if self.level is not None and not self.blocks.shown:
+        if self.level is not None and self.map_shown:
             self._update_view()
             if self.blocks.picking is not None:
                 self.blocks.pick()
@@ -258,7 +263,7 @@ class EditorApp:
                 tilemap.tileset.update_animation(dt)
         if not ui.wants_keyboard and self.dialog is None:
             self._shortcuts()
-        if not self.blocks.shown:
+        if self.map_shown:
             self._draw_map()
         self._draw_message(dt)
         if ui.frame.dropped and self.model.level is not None and self.dialog is None:
@@ -274,7 +279,7 @@ class EditorApp:
         right, rest = cut_right(rest, RIGHT_PANEL)
         return top, left, right, bottom, rest
 
-    def _draw_panels(self) -> None:
+    def _draw_panels(self, dt: float) -> None:
         top, left, right, bottom, view = self._layout()
         self._top_bar(top)
         for rect in (left, right, bottom):
@@ -290,13 +295,21 @@ class EditorApp:
                 return
             left_panel(self, panel_area(left))
             self._right_panel(panel_area(right))
+            if self.tab == "dialogs":
+                view = problems_bar(self, bottom, view)
+                self.speech.update(dt)
+                speech_view(self, view)
+                self.viewport.rect = view
+                return
             # they take their place on the map, so that a click on them never reaches it
             view = background_banner(self, problems_bar(self, bottom, view))
         self.viewport.rect = view
 
     def _right_panel(self, rect: Rect) -> None:
         """Settings of what is chosen, or of the level."""
-        if self.tab == "entities" and self.tools.entities.chosen:
+        if self.tab == "dialogs":
+            speech_panel(self, rect)
+        elif self.tab == "entities" and self.tools.entities.chosen:
             entity_panel(self, rect)
         elif self.tab == "entities" and self.chosen_type is not None:
             type_panel(self, rect)
@@ -316,6 +329,7 @@ class EditorApp:
             self.shared = self.users[self.model.map.name]
             self._count_uses()
             self.blocks.count_users()
+            self.speech.count_uses()
 
     def _top_bar(self, rect: Rect) -> None:
         ui, opened = self.ui, self.model.level is not None
@@ -370,7 +384,7 @@ class EditorApp:
         if self.blocks.name is not None:
             self.blocks.shortcuts()
             return
-        if self.level is None:
+        if self.level is None or not self.map_shown:
             return
         if frame.shortcut("shift+f5"):
             self.play.start(self._start_point())
@@ -413,6 +427,11 @@ class EditorApp:
         return view.cell_at(mouse if contains(view.rect, mouse) else view.rect.topleft)
 
     # ----- Map ----- #
+    @property
+    def map_shown(self) -> bool:
+        """The map is on the screen, rather than blocks or a dialog."""
+        return not self.blocks.shown and (self.tab != "dialogs" or self.blocks.name is not None)
+
     def _tilemaps(self) -> list[TilemapData]:
         """Map of the engine level, then its background maps."""
         return [self.level.tilemap, *(p.tm for p in self.level.tilemap.parallax if hasattr(p, "tm"))]
@@ -498,6 +517,7 @@ class EditorApp:
             self.stop_listening()
             self.refresh_files()
         self.blocks.changed(change)
+        self.speech.changed(change)
         if change.kind in ("script", "dialog"):
             return                              # nothing of it is drawn on the map
         if change.kind == "tiles" and self.level is not None:
@@ -755,6 +775,8 @@ class EditorApp:
         self.tools.finish()
         self.tools.entities.pointing = None
         self.tab = tab
+        if tab != "dialogs":
+            self.speech.stop()
         if tab == "entities" and self.tools.tool != "entity":
             self._scenery_tool, self.tools.tool = self.tools.tool, "entity"
             self.edit_map(self.model.map.name)
@@ -831,6 +853,57 @@ class EditorApp:
         self.tools.finish()
         self.tools.entities.pointing = None
         self.blocks.open(name)
+
+    # ----- Dialogs ----- #
+    def draw_speech_list(self, rect: Rect) -> None:
+        """The dialogs, in the left panel."""
+        speech_list(self, rect)
+
+    def open_speech(self, file: str, name: str | None = None) -> None:
+        """Show what a dialog says."""
+        self.blocks.close()
+        self.open_tab("dialogs")
+        self.speech.open(file, name)
+
+    def ask_new_dialog(self, then: Callable[[str], object] | None = None) -> None:
+        """Ask for the name of a new dialog, opened unless then(name) uses it."""
+        def create(name: str) -> None:
+            self.model.create_text("dialog", name, write([Speech(name, [""])]))
+            self.refresh_files()
+            if then is not None:
+                then(name)
+                return
+            self.open_speech(name)
+            self.speech.typing = 0
+
+        self._show(NameDialog("Nouveau dialogue", "", create, "Un seul mot, sans espace : c'est aussi le nom de "
+                              "son fichier."))
+
+    def ask_duplicate_dialog(self) -> None:
+        """Ask for the name of a copy of the dialog opened."""
+        speech = self.speech
+
+        def copy(name: str) -> None:
+            self.model.create_text("dialog", name, speech.copy_text(name))
+            self.refresh_files()
+            self.open_speech(name)
+
+        self._show(NameDialog("Dupliquer le dialogue", f"{speech.name}_2", copy,
+                              f"Copie de « {speech.name} », qui ne change pas."))
+
+    def ask_delete_dialog(self) -> None:
+        """Ask before removing the file of the dialog opened."""
+        speech, file = self.speech, self.speech.file
+
+        def delete() -> None:
+            self.model.delete_text("dialog", file)
+            speech.close()
+            self.refresh_files()
+
+        also = f", avec {quoted(speech.siblings)}" if speech.siblings else ""
+        self._show(Confirm("Supprimer le dialogue ?",
+                           f"« {file} » sera supprimé du projet{also}. Annuler (Ctrl+Z) ne le ramènera pas.",
+                           (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     def ask_delete_script(self, name: str) -> None:
         """Ask before removing the file of a behaviour."""
@@ -974,6 +1047,7 @@ class EditorApp:
                        for category in self.sounds}
         self.templates = {name: self.model.script_label(name) for name in storage.templates()}
         self.dialogs = [name for name in storage.names("dialog") if check_word(name) is None]
+        self.speech.refresh()
 
     def type_label(self, name: str) -> str:
         """Name of a type of entity for the user."""

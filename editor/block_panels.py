@@ -27,7 +27,7 @@ from game_libs.ui import scroll_area, theme
 # import editor
 from .block_edits import Path, at
 from .block_editor import IF
-from .blocks import Script
+from .blocks import Script, Unreadable
 from .sentences import Row, block_text, depth_of, incomplete, plain, situation_text, slot_near
 
 if TYPE_CHECKING:
@@ -116,19 +116,20 @@ def script_view(app: EditorApp, rect: Rect) -> None:
     ui.label(cut_right(head, theme.GAP)[1], f"{blocks.name} — {users}", color=theme.ACCENT)
     body = cut_top(body, theme.GAP)[1]
     if blocks.script is None or blocks.show_text:
-        _text_view(app, body)
+        text_view(app, body, blocks.text, blocks.problem)
     else:
         _blocks_view(app, body)
 
 
-def _text_view(app: EditorApp, rect: Rect) -> None:
-    ui, blocks, wrong = app.ui, app.blocks, 0
-    if blocks.problem is not None:
-        text, wrong = f"Lecture seule, {blocks.problem}", blocks.problem.line
-        height = theme.text_font().measure(text, rect.w)[1] + theme.GAP
+def text_view(app: EditorApp, rect: Rect, text: str, problem: Unreadable | None) -> None:
+    """A file as it is written, and what stops the editor from showing it better."""
+    ui, wrong = app.ui, 0
+    if problem is not None:
+        reason, wrong = f"Lecture seule, {problem}", problem.line
+        height = theme.text_font().measure(reason, rect.w)[1] + theme.GAP
         place, rect = cut_top(rect, height)
-        ui.paragraph(place, text, color=theme.ERROR)
-    lines = blocks.text.splitlines()
+        ui.paragraph(place, reason, color=theme.ERROR)
+    lines = text.splitlines()
     step = round(theme.text_font().line_height)
     with scroll_area(ui, "script:text", rect, len(lines) * step) as content:
         first = max(0, (rect.y - content.y) // step)

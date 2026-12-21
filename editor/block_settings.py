@@ -31,7 +31,7 @@ from .block_edits import Path, at
 from .blocks import Arg, Block, Condition, Script, Situation, conditions, literal
 from .dialogs import Choose, NameDialog
 from .entity_settings import FAR, Lines, scrolled
-from .panels import name_picker, sound_picker
+from .panels import dialog_picker, sound_picker
 from .scripts import NUMBERS, cast, pairs
 from .sentences import block_text, plain
 from .storage import StorageError, check_word
@@ -156,7 +156,8 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
     if kind == "point":
         return _point(app, lines, id, value, item.params.get("y"), store)
     if kind == "dialog":
-        return name_picker(ui, id, lines.line(), app.dialogs, "" if value is None else str(value))
+        return dialog_picker(app, lines.line(), id, "" if value is None else str(value),
+                             lambda name: store({"name": name}))
     if kind == "sound":
         return sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
     if kind == "variable":
@@ -412,14 +413,17 @@ def _setting(app: EditorApp, lines: Lines, label: str, args: list[Arg]) -> None:
     row = lines.line()
     for i, arg in enumerate(args):
         place = Rect(row.x + i * row.w // len(args), row.y, row.w // len(args) - 4 * (i < len(args) - 1), row.h)
-        value = _default(app, f"{id}:value{i}", place, arg)
-        if value is not None:
-            def set_default(script: Script, name: str = arg.name, value: object = value) -> None:
+        def store(value: object, name: str = arg.name) -> None:
+            def set_default(script: Script) -> None:
                 named(script, name).default = literal(value)
             change("Changer une valeur habituelle", set_default)
 
+        value = _default(app, f"{id}:value{i}", place, arg, store)
+        if value is not None:
+            store(value)
 
-def _default(app: EditorApp, id: str, place: Rect, arg: Arg) -> object | None:
+
+def _default(app: EditorApp, id: str, place: Rect, arg: Arg, store: Callable[[object], None]) -> object | None:
     """Field of the usual value of a setting."""
     ui, value = app.ui, cast(arg.type, arg.default)
     if arg.type in NUMBERS:
@@ -427,7 +431,7 @@ def _default(app: EditorApp, id: str, place: Rect, arg: Arg) -> object | None:
     if arg.type == "bool":
         return checkbox(ui, id, place, "oui", value is True)
     if arg.type == "dialog":
-        return name_picker(ui, id, place, app.dialogs, value or "")
+        return dialog_picker(app, place, id, value or "", store)
     if arg.type == "sound":
         return sound_picker(app, place, "se", value or "", id)
     return text_field(ui, id, place, value or "", placeholder="Aucune")

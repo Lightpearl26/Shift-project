@@ -57,10 +57,10 @@ class DialogRuntime:
         self._dialog_name: Optional[str] = None
 
     @classmethod
-    def for_game(cls) -> DialogRuntime:
+    def for_game(cls, dialog_loader: Callable[[str], Dialog] | None = None) -> DialogRuntime:
         """The dialog box as the game shows it."""
         from ..assets_registry import AssetsRegistry
-        return cls(AssetsRegistry.load_dialog, font_size=config.WINDOW_HEIGHT // 24, padding=5)
+        return cls(dialog_loader or AssetsRegistry.load_dialog, font_size=config.WINDOW_HEIGHT // 24, padding=5)
 
     @property
     def active(self) -> bool:
@@ -77,6 +77,11 @@ class DialogRuntime:
         self._char_time_left = 0.0
         self._char_index = 0
         self._prepare_current()
+
+    def show(self, lines: list[str]) -> None:
+        """Show a whole paragraph, still."""
+        self._active, self._lines = True, lines or [""]
+        self._char_index = self._total_chars()
 
     def stop(self) -> None:
         """Stop the current dialog."""
@@ -182,7 +187,7 @@ class DialogRuntime:
             self.stop()
             return
         if isinstance(node, DialogParagraph):
-            self._lines = list(node.lines)
+            self._lines = list(node.lines) or [""]
             line_count = max(1, len(self._lines))
             total_chars = self._total_chars()
             self._time_left = max(self._seconds_per_line * line_count,

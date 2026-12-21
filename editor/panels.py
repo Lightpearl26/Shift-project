@@ -17,8 +17,9 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from math import ceil
 from pathlib import PurePath
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Callable, Sequence
 
 # import game_libs
 from game_libs.assets_cache import AssetsCache
@@ -52,7 +53,8 @@ TOOL_BUTTONS: dict[str, tuple[str, str, str, str]] = {
     "select": ("s", "⬚", "Sélection", "Choisir des tuiles pour les déplacer, copier ou effacer."),
     "player": ("j", "entity.png", "Joueur", "Choisir où commence le joueur. Alt : hors de la grille."),
 }
-TABS: dict[str, str] = {"scenery": "Décor", "backgrounds": "Fonds", "entities": "Entités"}
+TABS: dict[str, str] = {"scenery": "Décor", "backgrounds": "Fonds", "entities": "Entités", "dialogs": "Dialogues"}
+NEW_DIALOG: str = "Nouveau dialogue…"
 SOUNDS: dict[str, str] = {"bgm": "Musique", "bgs": "Ambiance sonore"}
 MAX_PREVIEW: int = 2000     # tiles drawn one by one; beyond, a plain rectangle
 
@@ -61,9 +63,11 @@ MAX_PREVIEW: int = 2000     # tiles drawn one by one; beyond, a plain rectangle
 def left_panel(app: EditorApp, rect: Rect) -> None:
     """Tabs, then the one chosen."""
     row, rect = cut_top(rect, theme.ROW)
+    widths = {tab: ceil(theme.text_font().measure(label)[0]) for tab, label in TABS.items()}
+    free = rect.w - sum(widths.values()) - 4 * (len(TABS) - 1)
     for tab, label in TABS.items():
-        place, row = cut_left(row, (rect.w - theme.GAP) // len(TABS))
-        row = cut_left(row, theme.GAP)[1]
+        place, row = cut_left(row, widths[tab] + free // len(TABS))
+        row = cut_left(row, 4)[1]
         if app.ui.button(f"tab:{tab}", place, label, selected=app.tab == tab):
             app.open_tab(tab)
     rect = cut_top(rect, theme.GAP)[1]
@@ -71,6 +75,8 @@ def left_panel(app: EditorApp, rect: Rect) -> None:
         backgrounds_panel(app, rect)
     elif app.tab == "entities":
         type_list(app, rect)
+    elif app.tab == "dialogs":
+        app.draw_speech_list(rect)
     else:
         scenery_panel(app, rect)
 
@@ -248,6 +254,24 @@ def name_picker(ui: Ui, id: str, rect: Rect, names: Sequence[str], current: str,
     if now < 0:
         ui.label(pad(rect, 8), "À choisir", color=theme.DIM)
     return names[chosen] if chosen is not None and chosen != now else None
+
+
+def dialog_picker(app: EditorApp, rect: Rect, id: str, current: str,
+                  then: Callable[[str], object]) -> str | None:
+    """
+    List of the dialogs; returns the new one. A dialog created from here is given to then(name)
+    later.
+    """
+    ui = app.ui
+    button, place = cut_right(rect, theme.ROW)
+    chosen = name_picker(ui, id, cut_right(place, 4)[1], [*app.dialogs, NEW_DIALOG], current)
+    if ui.button(f"{id}:open", button, "", icon="✎", enabled=current in app.dialogs,
+                 tooltip="Voir et changer ce qu'il dit"):
+        app.open_speech(current)
+    if chosen == NEW_DIALOG:
+        app.ask_new_dialog(then)
+        return None
+    return chosen
 
 
 def sound_picker(app: EditorApp, rect: Rect, category: str, current: str,

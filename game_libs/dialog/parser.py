@@ -28,6 +28,14 @@ OPTION_CLOSE = "</option>"
 GOTO_RE = re.compile(r"<goto\s+\"([^\"]+)\"\s*/>\s*")
 
 
+class DialogError(ValueError):
+    """A file of dialogs that cannot be read; line is counted from 1."""
+
+    def __init__(self, message: str, line: int) -> None:
+        super().__init__(f"line {line}: {message}")
+        self.line: int = line
+
+
 @dataclass
 class ParagraphBlock:
     lines: list[str]
@@ -57,6 +65,13 @@ def parse_dialogs(content: str) -> dict[str, Dialog]:
     """
     Parse dialogs from a string and return a dict of dialog name to Dialog tree.
     """
+    return _build_dialogs(parse_dialog_blocks(content))
+
+
+def parse_dialog_blocks(content: str) -> dict[str, list[Block]]:
+    """
+    Parse dialogs from a string and return a dict of dialog name to its blocks.
+    """
     lines = content.splitlines()
     dialog_blocks: dict[str, list[Block]] = {}
     index = 0
@@ -69,13 +84,15 @@ def parse_dialogs(content: str) -> dict[str, Dialog]:
         match = DIALOG_OPEN_RE.match(line)
         if match:
             name = match.group(1)
+            if name in dialog_blocks:
+                raise DialogError(f"Dialog declared twice: {name}", index + 1)
             index += 1
             blocks, index = _parse_blocks(lines, index, DIALOG_CLOSE)
             dialog_blocks[name] = blocks
             continue
-        raise ValueError(f"Unexpected line outside dialog: {line}")
+        raise DialogError(f"Unexpected line outside dialog: {line}", index + 1)
 
-    return _build_dialogs(dialog_blocks)
+    return dialog_blocks
 
 
 def _parse_blocks(lines: list[str], start_index: int, end_tag: str) -> tuple[list[Block], int]:
@@ -102,9 +119,9 @@ def _parse_blocks(lines: list[str], start_index: int, end_tag: str) -> tuple[lis
             blocks.append(GotoBlock(goto_match.group(1)))
             index += 1
             continue
-        raise ValueError(f"Unexpected line: {line}")
+        raise DialogError(f"Unexpected line: {line}", index + 1)
 
-    raise ValueError(f"Missing end tag: {end_tag}")
+    raise DialogError(f"Missing end tag: {end_tag}", len(lines))
 
 
 def _parse_paragraph(lines: list[str], start_index: int) -> tuple[ParagraphBlock, int]:
@@ -119,7 +136,7 @@ def _parse_paragraph(lines: list[str], start_index: int) -> tuple[ParagraphBlock
         paragraph_lines.append(stripped)
         index += 1
 
-    raise ValueError("Missing </paragraph> tag")
+    raise DialogError("Missing </paragraph> tag", len(lines))
 
 
 def _parse_choice(lines: list[str], start_index: int) -> tuple[ChoiceBlock, int]:
@@ -136,7 +153,7 @@ def _parse_choice(lines: list[str], start_index: int) -> tuple[ChoiceBlock, int]
             return ChoiceBlock(prompt, options), index + 1
         if line == PARAGRAPH_OPEN:
             if prompt is not None:
-                raise ValueError("Choice block cannot contain more than one paragraph.")
+                raise DialogError("Choice block cannot contain more than one paragraph.", index + 1)
             prompt, index = _parse_paragraph(lines, index + 1)
             continue
         option_match = OPTION_OPEN_RE.match(line)
@@ -145,9 +162,9 @@ def _parse_choice(lines: list[str], start_index: int) -> tuple[ChoiceBlock, int]
             blocks, index = _parse_blocks(lines, index + 1, OPTION_CLOSE)
             options.append(OptionBlock(name, blocks))
             continue
-        raise ValueError(f"Unexpected line in choice: {line}")
+        raise DialogError(f"Unexpected line in choice: {line}", index + 1)
 
-    raise ValueError("Missing </choice> tag")
+    raise DialogError("Missing </choice> tag", len(lines))
 
 
 def _build_dialogs(dialog_blocks: dict[str, list[Block]]) -> dict[str, Dialog]:
