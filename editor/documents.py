@@ -40,6 +40,6 @@ class Document:
 @dataclass(frozen=True)
 class Change:
     """What an action, its undo or its redo has just modified."""
-    kind: str                           # "tiles" | "map" | "level" | "type" | "open"
+    kind: str                           # "tiles" | "map" | "level" | "type" | "script" | "dialog" | "open"
     tilemap: str | None = None
     cells: frozenset[Cell] = field(default_factory=frozenset)

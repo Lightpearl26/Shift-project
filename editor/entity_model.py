@@ -213,7 +213,7 @@ class EntityActions:
     def script_settings(self, script: str) -> list[Setting]:
         """Settings of a script, none when it cannot be read."""
         try:
-            return settings(self.storage.read("ai_script", script)["text"])
+            return settings(self.text("ai_script", script))
         except StorageError:
             return []
 

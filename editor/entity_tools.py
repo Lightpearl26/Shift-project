@@ -107,7 +107,7 @@ class EntityTool:
             return []
         script, args = self.model.behaviour(self.chosen[0])
         try:
-            text = self.model.storage.read("ai_script", script)["text"] if script else ""
+            text = self.model.text("ai_script", script) if script else ""
         except StorageError:
             return []
         found = []

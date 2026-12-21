@@ -267,7 +267,7 @@ def test_problem_click_centers_view(level) -> None:
     level.model.paint({(30, 20): 3})
     level.model.map.data["tiles"][20][30] = 999
     level.model.set_camera(1, 1)
-    level.drive.frame(2)
+    level.drive.frame()
     assert not any(p.blocking for p in level.problems)       # not while the user is working
     level.check_in = 0.0
     level.drive.frame()

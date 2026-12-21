@@ -36,6 +36,7 @@ from game_libs.ui import theme
 
 # import editor
 from .entity_model import PLAYER
+from .script_model import CHANGES
 from .validation import Problem, check
 
 if TYPE_CHECKING:
@@ -86,7 +87,7 @@ class PlayMode:
             data = doc.data
             if kind == "level" and at is not None:
                 data = _starting_at(data, *at)
-            AssetsRegistry.set_memory(kind, name, data)
+            AssetsRegistry.set_memory(kind, name, data["text"] if kind in CHANGES else data)
         self.session, self._announced, self._entered = None, False, False
         app.mode = "play"
         return True

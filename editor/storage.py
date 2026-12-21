@@ -29,6 +29,9 @@ import tempfile
 from game_libs.assets_registry import ASSET_FILES
 from game_libs.managers.audio import EXTENSIONS as SOUNDS
 
+# import editor
+from .blocks import Unwritable, literal
+
 IMAGES: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".bmp", ".tga")
 # category -> folder and accepted extensions
 IMPORTS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -43,6 +46,7 @@ KIND_NAMES: dict[str, str] = {
     "blueprint": "Le type d'entité", "spritesheet": "L'apparence", "ai_script": "Le comportement",
     "dialog": "Le dialogue",
 }
+TEMPLATES: str = "templates/"        # behaviours delivered with the editor, in a folder of their own
 MAX_NAME: int = 100
 FORBIDDEN: str = '<>:"/\\|?*'
 RESERVED: frozenset[str] = frozenset(
@@ -78,6 +82,11 @@ class Storage:
         folder, ext = ASSET_FILES[kind]
         return sorted((p.stem for p in (self.root / folder).glob(f"*{ext}")), key=str.casefold)
 
+    def templates(self) -> list[str]:
+        """Names of the behaviours delivered with the editor, as the game loads them."""
+        folder = self.path("ai_script", TEMPLATES + "x").parent
+        return sorted((TEMPLATES + p.stem for p in folder.glob("*.ai")), key=str.casefold)
+
     def exists(self, kind: str, name: str) -> bool:
         """A file has this name (Windows ignores the case)."""
         return name.casefold() in (n.casefold() for n in self.names(kind))
@@ -112,6 +121,16 @@ class Storage:
             raise StorageError(f"{what} : fichier abîmé, contenu inattendu.")
         self._seen[_key(path)] = _hash(raw)
         return data
+
+    def peek(self, kind: str, name: str) -> dict | None:
+        """Content of a file only looked at, None when it cannot be read."""
+        seen = dict(self._seen)
+        try:
+            return self.read(kind, name)
+        except StorageError:
+            return None
+        finally:
+            self._seen = seen
 
     def write(self, kind: str, name: str, data: dict, *, force: bool = False) -> None:
         """
@@ -369,6 +388,17 @@ def replace_file(path: Path, raw: bytes) -> None:
     except BaseException:
         os.unlink(temporary)
         raise
+
+
+def check_word(name: str) -> str | None:
+    """Why the language of the scripts could not write this name, or None."""
+    if '"' in name or name.startswith("$"):
+        return 'Le nom ne peut ni contenir " ni commencer par $'
+    try:
+        literal(name)
+    except Unwritable as e:
+        return str(e)
+    return None
 
 
 def _hash(raw: bytes) -> str:

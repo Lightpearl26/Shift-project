@@ -418,7 +418,7 @@ def _behaviour_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
     if script not in app.scripts:
         return
     try:
-        text = app.model.storage.read("ai_script", script)["text"]
+        text = app.model.text("ai_script", script)
     except StorageError as e:           # removed since the list was read
         lines.text(str(e), theme.ERROR)
         return

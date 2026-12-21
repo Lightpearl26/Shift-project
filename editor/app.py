@@ -52,6 +52,7 @@ from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_pa
 from .panels import panel_area, problems_bar
 from .play import PlayMode
 from .recovery import Recovery
+from .script_model import CHANGES
 from .storage import IMAGES, IMPORTS, ExternalChange, Storage, StorageError
 from .tools import ToolBox
 from .validation import Problem, check, quoted
@@ -470,6 +471,8 @@ class EditorApp:
         if change.kind == "open":
             self.stop_listening()
             self.refresh_files()
+        if change.kind in ("script", "dialog"):
+            return                              # nothing of it is drawn on the map
         if change.kind == "tiles" and self.level is not None:
             grid = self.model.documents[("tilemap", change.tilemap)].data["tiles"]
             for tilemap in self._tilemaps():
@@ -495,6 +498,9 @@ class EditorApp:
             for (kind, name), doc in model.documents.items():
                 if kind == "tilemap":
                     AssetsRegistry.set_memory(kind, name, self._drawable_map(doc))
+        for (kind, name), doc in model.documents.items():
+            if kind in CHANGES:
+                AssetsRegistry.set_memory(kind, name, doc.data["text"])
         for name in {"player", *(str(e.get("name")) for e in model.entities())}:
             try:                                # as the panels show it, whatever was loaded before
                 AssetsRegistry.set_memory("blueprint", name, model.blueprint(name))

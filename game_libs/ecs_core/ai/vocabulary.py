@@ -1,0 +1,122 @@
+# -*- coding: utf-8 -*-
+
+"""ecs_core.ai.vocabulary
+___________________________________________________________________________________________________
+French sentences for the AI commands and conditions, shown by the level editor. A new command or
+condition needs its sentence here (a test says so).
+___________________________________________________________________________________________________
+(c) Lafiteau Franck 2026
+"""
+
+from __future__ import annotations
+from dataclasses import dataclass, field
+
+KINDS: frozenset[str] = frozenset((
+    "number",       # with decimals
+    "whole",
+    "point",        # x, and y in the parameter named "y"
+    "sound", "dialog",
+    "variable",     # name of something remembered by the entity
+    "operator", "choice",
+    "text",         # one word
+    "value",        # a number, yes, no or a word
+    "action",       # target of jump_to
+))
+OPERATORS: tuple[tuple[str, str], ...] = (
+    ("==", "est égal à"), ("!=", "est différent de"), ("<", "est plus petit que"), ("<=", "est au plus"),
+    (">", "est plus grand que"), (">=", "est au moins"))
+ADVANCED: str = "Avancé"
+
+
+@dataclass(frozen=True)
+class Param:
+    """A value of a sentence."""
+    label: str
+    kind: str
+    default: object = None                              # of a new block; None: to fill in
+    unit: str = ""
+    lo: float = 0
+    hi: float = 100000
+    choices: tuple[tuple[object, str], ...] = ()        # (value, text)
+
+
+@dataclass(frozen=True)
+class Phrase:
+    """A command or a condition as the user reads it."""
+    name: str
+    text: str                                           # "Attendre {duration}"
+    category: str
+    params: dict[str, Param] = field(default_factory=dict)
+    fixed: dict[str, object] = field(default_factory=dict)     # tells it from others of the same name
+    offered: bool = True                                # False: understood, but not proposed
+
+
+def phrase_of(name: str, params: dict, phrases: tuple[Phrase, ...]) -> Phrase | None:
+    """The most precise sentence for a command or a condition, None when it is unknown."""
+    def suits(phrase: Phrase) -> bool:
+        return all(key in params and type(params[key]) is type(value) and params[key] == value
+                   for key, value in phrase.fixed.items())
+
+    return max((p for p in phrases if p.name == name and suits(p)), key=lambda p: len(p.fixed), default=None)
+
+
+# ----- Values ----- #
+_DISTANCE = Param("Distance", "number", 200, "px")
+_STEP = Param("Distance", "number", 48, "px", lo=1)
+_OPERATOR = Param("Comparaison", "operator", "==", choices=OPERATORS)
+_VARIABLE = Param("Nom", "variable", "memoire")
+_FLAG = Param("État", "choice", "ON_GROUND", choices=tuple((name, name) for name in (
+    "ON_GROUND", "WALL_STICKING", "CROUCHING", "HANGING", "WALKING", "RUNNING", "JUMPING", "DASHING",
+    "CLIMBING", "FALLING", "WALL_SLIDING", "FREEZED", "SLOWED", "SHIELDED", "HURTED", "INVISIBLE",
+    "CAN_JUMP", "CAN_MOVE")))
+_SIDE = Param("Côté", "choice", "left", choices=(
+    ("left", "un mur à gauche"), ("right", "un mur à droite"), ("top", "le plafond"), ("bottom", "le sol")))
+
+# ----- Commands ----- #
+COMMANDS: tuple[Phrase, ...] = (
+    Phrase("move_to", "Aller vers le joueur", "Déplacement", fixed={"target": "player"}),
+    Phrase("move_to", "Aller à {target}", "Déplacement", {"target": Param("Endroit", "point")}),
+    Phrase("move_to_player", "Aller vers le joueur", "Déplacement", offered=False),
+    Phrase("move_left", "Avancer de {distance} vers la gauche", "Déplacement", {"distance": _STEP}),
+    Phrase("move_right", "Avancer de {distance} vers la droite", "Déplacement", {"distance": _STEP}),
+    Phrase("jump", "Sauter et attendre l'atterrissage", "Déplacement"),
+    Phrase("initiate_jump", "Sauter sans attendre", "Déplacement"),
+    Phrase("wait", "Attendre {duration}", "Temps", {"duration": Param("Durée", "number", 1.0, "s", hi=3600)}),
+    Phrase("idle", "Ne rien faire", "Temps"),
+    Phrase("dialog", "Dire {name} et attendre la fin", "Paroles et sons", {"name": Param("Dialogue", "dialog")}),
+    Phrase("play_sound", "Jouer le son {name}", "Paroles et sons", {"name": Param("Son", "sound")}),
+    Phrase("set_variable", "Retenir {name} = {value}", "Mémoire",
+           {"name": _VARIABLE, "value": Param("Valeur", "value", True)}),
+    Phrase("change_state", "{value} l'état {flag}", ADVANCED, {
+        "value": Param("Action", "choice", "add", choices=(("add", "Ajouter"), ("remove", "Retirer"))),
+        "flag": _FLAG}),
+    Phrase("jump_to", "Reprendre à l'action {commandline}", ADVANCED,
+           {"commandline": Param("Action", "action", 0)}),
+)
+
+# ----- Conditions ----- #
+CONDITIONS: tuple[Phrase, ...] = (
+    Phrase("True", "toujours", "Général"),
+    Phrase("False", "jamais", "Général"),
+    Phrase("not", "non :", "Général"),
+    Phrase("and", "toutes à la fois :", "Général"),
+    Phrase("or", "au moins une :", "Général"),
+    Phrase("distance_to_player", "le joueur est à moins de {distance}", "Joueur", {"distance": _DISTANCE},
+           {"operator": "<"}),
+    Phrase("distance_to_player", "le joueur est à plus de {distance}", "Joueur", {"distance": _DISTANCE},
+           {"operator": ">"}),
+    Phrase("distance_to_player", "la distance du joueur {operator} {distance}", "Joueur",
+           {"operator": _OPERATOR, "distance": _DISTANCE}, offered=False),
+    Phrase("line_of_sight", "je vois le joueur", "Joueur"),
+    Phrase("collision_at", "je touche {direction}", "Décor", {"direction": _SIDE}),
+    Phrase("variable", "je n'ai pas pu arriver", "Déplacement",
+           fixed={"name": "move_failed", "operator": "==", "value": True}),
+    Phrase("variable", "{name} {operator} {value}", "Mémoire",
+           {"name": _VARIABLE, "operator": _OPERATOR, "value": Param("Valeur", "value", True)}),
+    Phrase("has_flag", "l'état {flag} est actif", ADVANCED, {"flag": _FLAG}),
+    Phrase("has_component", "possède {component_name}", ADVANCED,
+           {"component_name": Param("Composant", "text", "Jump")}),
+    Phrase("component_value", "{component_path} {operator} {expected_value}", ADVANCED, {
+        "component_path": Param("Valeur du moteur", "text", "Velocity.value.y"), "operator": _OPERATOR,
+        "expected_value": Param("Comparée à", "value", 0)}),
+)

@@ -29,6 +29,7 @@ from .documents import Change, Document
 from .entity_model import NUMBERS, PLAYER, EntityActions, check_type
 from .entity_rules import effective
 from .history import History
+from .script_model import CHANGES, ScriptActions, check_text
 from .scripts import fixed_positions, points
 from .storage import Storage, StorageError, check_name
 from .tile_ops import Changes, clip, resized
@@ -38,7 +39,7 @@ TILE_SIZE: int = 48         # of a tileset that does not say
 
 
 # ----- EditorModel class ----- #
-class EditorModel(EntityActions):
+class EditorModel(EntityActions, ScriptActions):
     """
     EditorModel object
 
@@ -128,7 +129,8 @@ class EditorModel(EntityActions):
     @staticmethod
     def check_documents(documents: list[Document]) -> tuple[Document, list[Document], list[Document]]:
         """
-        (level, maps, the one of the level first, types), or an error when they do not fit together.
+        (level, maps, the one of the level first, the others), or an error when they do not fit
+        together.
         """
         level = next(doc for doc in documents if doc.kind == "level")
         _check_level(level.name, level.data)
@@ -138,19 +140,19 @@ class EditorModel(EntityActions):
         maps.sort(key=lambda doc: doc.name != level.data["tilemap"])
         if maps[0].name != level.data["tilemap"]:
             raise StorageError(f"La carte du niveau « {level.name} » manque.")
-        types = [doc for doc in documents if doc.kind == "blueprint"]
-        for doc in types:
-            check_type(doc.name, doc.data)
-        return level, maps, types
+        others = [doc for doc in documents if doc.kind == "blueprint" or doc.kind in CHANGES]
+        for doc in others:
+            (check_type if doc.kind == "blueprint" else check_text)(doc.name, doc.data)
+        return level, maps, others
 
     def open_documents(self, documents: list[Document]) -> None:
         """Open documents that do not come from the files of the project."""
         self._switch(*self.check_documents(documents))
         self._states = count(1 + max(doc.state for doc in documents))
 
-    def _switch(self, level: Document, maps: list[Document], types: Iterable[Document] = ()) -> None:
+    def _switch(self, level: Document, maps: list[Document], others: Iterable[Document] = ()) -> None:
         self.level = level
-        self.documents = {(doc.kind, doc.name): doc for doc in (level, *maps, *types)}
+        self.documents = {(doc.kind, doc.name): doc for doc in (level, *maps, *others)}
         self._types = {}
         self.active_map = maps[0].name
         self.history = History()
@@ -381,7 +383,7 @@ class EditorModel(EntityActions):
         try:
             ai = effective(self.blueprint(str(entity.get("name"))), entity.get("overrides") or {}, "AI")
             name = ai.get("script") if ai.get("name") == "AIPageLogic" else None
-            return self.storage.read("ai_script", str(name))["text"] if name else None
+            return self.text("ai_script", str(name)) if name else None
         except StorageError:
             return None
 

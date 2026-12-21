@@ -73,11 +73,11 @@ def settings(script: str) -> list[Setting]:
         if text.strip() and not text.startswith("    "):
             break
         block.append(text)
-    return [Setting(name, meta["type"], _cast(meta["type"], meta["default"]), meta["doc"] or name)
+    return [Setting(name, meta["type"], cast(meta["type"], meta["default"]), meta["doc"] or name)
             for name, meta in parse_args_block(block).items()]
 
 
-def _cast(kind: str, text: str | None) -> int | float | bool | str | None:
+def cast(kind: str, text: str | None) -> int | float | bool | str | None:
     """Value of a default as the game reads it; None when it has none, or cannot read it."""
     if text is None:
         return None

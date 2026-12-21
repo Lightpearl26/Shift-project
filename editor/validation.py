@@ -28,6 +28,7 @@ from game_libs import config
 # import editor
 from .entity_rules import CAPABILITIES, capabilities, display_name, effective
 from .model import PLAYER, Document, EditorModel, tile_size
+from .script_model import CHANGES
 from .scripts import Needs, ScriptError, needs, settings
 from .storage import StorageError
 
@@ -90,7 +91,8 @@ class _Checker:
         key = (kind, name)
         if key not in self._files:
             try:
-                self._files[key] = self.storage.read(kind, name)
+                self._files[key] = ({"text": self.model.text(kind, name)} if kind in CHANGES
+                                    else self.storage.read(kind, name))
             except StorageError as e:
                 self._files[key] = str(e)
         content = self._files[key]
