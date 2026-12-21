@@ -12,7 +12,6 @@ ________________________________________________________________________________
 # import built-in modules
 import json
 import re
-import shutil
 from pathlib import Path
 
 # import external modules
@@ -22,6 +21,8 @@ import pytest
 from editor import storage as storage_module
 from editor.storage import ExternalChange, Storage, StorageError, check_name, dump
 
+from .helpers_editor import copy_project
+
 LEVELS = sorted(Path("assets/levels").glob("*.json"))
 TILEMAPS = sorted(Path("assets/tilemaps").glob("*.json"))
 
@@ -29,9 +30,7 @@ TILEMAPS = sorted(Path("assets/tilemaps").glob("*.json"))
 @pytest.fixture
 def storage(tmp_path) -> Storage:
     """Storage on a copy of the data files of the project."""
-    for folder in ("levels", "tilemaps", "tilesets/data", "ai_scripts", "dialogs", "blueprints"):
-        shutil.copytree(Path("assets") / folder, tmp_path / "assets" / folder)
-    return Storage(tmp_path)
+    return Storage(copy_project(tmp_path))
 
 
 def _files(folder: Path) -> list[str]:
@@ -77,7 +76,7 @@ def test_scripts_and_dialogs_are_texts(storage) -> None:
 def test_names(storage, tmp_path) -> None:
     (tmp_path / "assets/levels/notes.txt").write_text("")
     assert storage.names("level") == ["Caves", "empty", "temp", "Tests", "Tuto-1"]
-    assert storage.names("spritesheet") == []           # no such folder yet
+    assert Storage(tmp_path / "new").names("level") == []      # no folder yet
     assert storage.exists("level", "caves") and not storage.exists("level", "nothing")
 
 
@@ -205,3 +204,11 @@ def test_import_refuses_other_formats(storage, tmp_path, name, category) -> None
 def test_import_reports_unreadable_source(storage, tmp_path) -> None:
     with pytest.raises(StorageError):
         storage.import_file(tmp_path / "missing.png", "parallax")
+
+
+def test_imported_files_are_listed(storage, tmp_path) -> None:
+    assert storage.files("parallax") == []
+    storage.import_file(_source(tmp_path, "b.png", b"one"), "parallax")
+    storage.import_file(_source(tmp_path, "A.jpg", b"one"), "parallax")
+    (tmp_path / "assets/parallax/notes.txt").write_text("")
+    assert storage.files("parallax") == ["assets/parallax/A.jpg", "assets/parallax/b.png"]

@@ -133,6 +133,12 @@ class Storage:
                 continue            # a damaged level is reported when it is opened
         return used
 
+    def files(self, category: str) -> list[str]:
+        """Files of a category of imports, as project-relative paths with "/"."""
+        folder, extensions = IMPORTS[category]
+        return sorted((f"{folder}/{p.name}" for p in (self.root / folder).glob("*")
+                       if p.suffix.lower() in extensions), key=str.casefold)
+
     def import_file(self, source: Path, category: str) -> str:
         """
         Copy a file of the disk into the project ("parallax", "bgm", "bgs" or "se"). Returns its
