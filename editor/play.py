@@ -35,7 +35,8 @@ from game_libs.rendering.tilemap_renderer import TilemapRenderer
 from game_libs.ui import theme
 
 # import editor
-from .validation import check
+from .entity_model import PLAYER
+from .validation import Problem, check
 
 if TYPE_CHECKING:
     from game_libs.rendering.gfx import Gfx
@@ -77,6 +78,7 @@ class PlayMode:
             app.show_problems = True
             app.notify(f"Impossible de jouer : {app.problems[0].message}", error=True)
             return False
+        app.play_problems = []
         app.keep_copy()                         # whatever happens in the game
         AssetsRegistry.clear_memory()
         AssetsRegistry.clear_cache()            # files may have been modified elsewhere
@@ -102,6 +104,9 @@ class PlayMode:
         if app.mode != "play":
             return
         app.mode, self.session = "edit", None
+        if session is not None and session.level is not None:
+            app.play_problems = self._stopped(session)
+            app.check_in = 0.0
         try:
             if self._entered:
                 session.leave()
@@ -117,6 +122,18 @@ class PlayMode:
             app.reload_level()
         if error:
             app.notify(error, error=True)
+
+    def _stopped(self, session: LevelSession) -> list[Problem]:
+        """Entities whose behaviour failed during the game."""
+        model, level = self.app.model, session.level
+        found = []
+        for index, entity in ((PLAYER, level.player), *enumerate(level.entities)):
+            if entity.eid in level.ai_errors:
+                shown = self.app.type_label(str(model.entity(index).get("name")))
+                found.append(Problem(
+                    False, f"« {shown} » s'est arrêté pendant la partie à cause d'une erreur.",
+                    model.hitbox(index)[:2], index))
+        return found
 
     def _fail(self) -> None:
         """An error of the game: say it and go back to the editor."""

@@ -46,7 +46,7 @@ from game_libs.ui import cut_top, pad, theme
 from .entity_panels import draw_point_labels, drop_type
 from .entity_settings import entity_panel, type_panel
 from .entity_rules import display_name
-from .dialogs import Choose, Confirm, Dialog, NameDialog, NewLevel, OpenLevel
+from .dialogs import Choose, Confirm, Dialog, ImportSprite, NameDialog, NewLevel, OpenLevel
 from .model import Change, Document, EditorModel
 from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
 from .panels import panel_area, problems_bar
@@ -101,6 +101,7 @@ class EditorApp:
         self.sprites: list[str] = []            # images of entities
         self._scenery_tool: str = "brush"       # tool to take again when leaving the entities
         self.problems: list[Problem] = []
+        self.play_problems: list[Problem] = []  # found by the last game, until the next change
         self.show_problems: bool = False
         self.check_in: float | None = None      # seconds before looking for problems
         self.shared: list[str] = []             # other levels using the map
@@ -276,7 +277,7 @@ class EditorApp:
         self.check_in -= dt
         if self.check_in <= 0:
             self.check_in = None
-            self.problems = check(self.model)
+            self.problems = check(self.model) + self.play_problems
             self.users = {name: self.model.other_users(name)
                           for kind, name in self.model.documents if kind == "tilemap"}
             self.shared = self.users[self.model.map.name]
@@ -452,6 +453,7 @@ class EditorApp:
     # ----- Mirror of the model ----- #
     def _on_change(self, change: Change) -> None:
         self._update_title()
+        self.play_problems = []
         self.check_in = 0.0 if change.kind == "open" else CHECK_DELAY
         if change.kind == "open":
             self.stop_listening()
@@ -875,6 +877,18 @@ class EditorApp:
             text += f" Tuiles qui n'y existent pas et seront effacées : {lost}."
         self._show(Confirm("Changer le jeu de tuiles", text,
                            (("Changer", lambda: self.model.set_tileset(name)), ("Annuler", None))))
+
+    def ask_sprite(self, then: Callable[[str], object]) -> None:
+        """Let the user choose an image of entity on the computer; then(name) once it is copied."""
+        path = self.ask_file("Choisir l'image d'une entité", IMAGES)
+        if path is None:
+            return
+        try:
+            texture = DisplayManager.renderer.load_texture(str(path))       # as the game will
+        except (pv.PyVkGameError, OSError):
+            self.notify(f"« {path.name} » n'est pas une image que le jeu sait lire.", error=True)
+            return
+        self._show(ImportSprite(path, texture, then))
 
     def ask_sound(self, category: str) -> str | None:
         """Let the user choose a sound of the computer; returns its name once copied."""

@@ -319,7 +319,11 @@ def _image_row(app: EditorApp, lines: _Lines, target: Target) -> None:
     if own:
         labels.insert(0, "Celle du type")
         now = now + 1 if "sprite" in app.model.entity(target.index) else 0
-    picked = dropdown(app.ui, f"{target.key}:sprite", lines.field("Image")[0], labels, now)
+    place, button = lines.field("Image")
+    if app.ui.button(f"{target.key}:import", button, "", icon="+",
+                     tooltip="Importer une image de l'ordinateur"):
+        app.ask_sprite(target.set_sprite)
+    picked = dropdown(app.ui, f"{target.key}:sprite", place, labels, now)
     if picked is None or picked == now:
         return
     if own and picked == 0:

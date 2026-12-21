@@ -33,6 +33,7 @@ IMAGES: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".bmp", ".tga")
 # category -> folder and accepted extensions
 IMPORTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "parallax": ("assets/parallax", IMAGES),
+    "sprites": ("assets/sprites", IMAGES),
     "bgm": ("assets/audio/bgm", SOUNDS),
     "bgs": ("assets/audio/bgs", SOUNDS),
     "se": ("assets/audio/se", SOUNDS),
@@ -233,6 +234,36 @@ class Storage:
         return sorted((f"{folder}/{p.name}" for p in (self.root / folder).glob("*")
                        if p.suffix.lower() in extensions), key=str.casefold)
 
+    def import_sprite(self, source: Path, sheet: dict) -> str:
+        """
+        Copy an image of entity into the project, with the sheet saying how it is cut. Returns its
+        name, always a new one: the same image may be cut in several ways.
+        """
+        folder, extensions = IMPORTS["sprites"]
+        source, folder = Path(source), self.root / folder
+        if source.suffix.lower() not in extensions:
+            raise StorageError(f"« {source.name} » n'est pas dans un format accepté "
+                               f"({', '.join(extensions)}).")
+        taken = {p.stem.casefold() for p in (folder.iterdir() if folder.is_dir() else ())}
+        name, number = source.stem, 1
+        while name.casefold() in taken:
+            number += 1
+            name = f"{source.stem}-{number}"
+        reason = check_name(name)
+        if reason:
+            raise StorageError(reason)
+        image = folder / f"{name}{source.suffix}"
+        try:
+            replace_file(image, source.read_bytes())
+        except OSError as e:
+            raise StorageError(f"« {source.name} » n'a pas pu être importé : {e.strerror}.") from e
+        try:
+            self.write("spritesheet", name, {"name": name, "image": image.name, **sheet})
+        except BaseException:
+            image.unlink(missing_ok=True)       # copied just above
+            raise
+        return name
+
     def import_file(self, source: Path, category: str) -> str:
         """
         Copy a file of the disk into the project ("parallax", "bgm", "bgs" or "se"). Returns its
@@ -266,6 +297,19 @@ class Storage:
 
 
 # ----- Helpers ----- #
+def sheet_problem(width: int, height: int, sheet: dict) -> str | None:
+    """Why an image of this size cannot be cut that way, or None."""
+    w, h, count = sheet["frame_width"], sheet["frame_height"], sheet["animation_nb_frames"]
+    if w < 1 or h < 1 or count < 1:
+        return "La taille et le nombre d'images doivent être supérieurs à zéro."
+    if w > width or h > height:
+        return f"Une image de {w} x {h} ne tient pas dans le fichier, qui fait {width} x {height} pixels."
+    if w * count > width:
+        return (f"{count} images de {w} pixels de large ne tiennent pas dans le fichier, qui en fait "
+                f"{width} : {width // w} au plus.")
+    return None
+
+
 def check_name(name: str) -> str | None:
     """Why this name cannot be the name of a file on Windows, or None."""
     if not name.strip():

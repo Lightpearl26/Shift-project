@@ -201,3 +201,30 @@ def test_play_stops_the_sound_listened_to(app) -> None:
     app.listening = ("bgm", "JUMP")
     _play(app)
     assert app.listening is None
+
+
+def test_ai_error_is_listed_after_play(app) -> None:
+    """An entity whose behaviour fails is named on the way back, until the next change."""
+    app.open_level("Tests")
+    app.drive.frame()
+    session = _play(app)
+    eid = session.level.entities[0].eid
+
+    def broken(*args) -> None:
+        raise RuntimeError("cassé")
+
+    session.engine.get_component(eid, "AI").logic = broken
+    _run(session, 3)
+    app.play.stop()
+    app.drive.frame()
+    message = "« Poursuivant » s'est arrêté pendant la partie à cause d'une erreur."
+    found = [p for p in app.problems if p.message == message]
+    assert len(found) == 1 and not found[0].blocking and found[0].entity == 0
+    app.show_problem(found[0])
+    assert app.tools.entities.chosen == [0]
+    app.drive.frame(3)
+    assert found[0] in app.problems
+    app.model.move_entities({1: (130, 275)})
+    app.check_in = 0
+    app.drive.frame()
+    assert found[0] not in app.problems

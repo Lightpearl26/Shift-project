@@ -50,7 +50,12 @@ game: what it shows is what the game draws. Its interface is in French.
 - **Décor**: pick a tile in the palette and paint. Solid tiles have a red border.
 - **Fonds**: images or other maps shown behind the level. Imported files are copied into the
   project.
-- **Right panel**: size of the map, tileset, music, starting view.
+- **Entités**: drag a type of entity onto the map, then click the entity to set its image, size,
+  weight, speed and behaviour. The places of a behaviour are shown on the map: drag them, or use the
+  ⌖ button and click the map. ↺ gives back the value of the type. Clicking a type in the list
+  changes every entity of that type, in every level; create your own from an existing one.
+- **Right panel**: what is selected or, with nothing selected, the level: size of the map, tileset,
+  music, starting view.
 - **Bottom bar**: problems of the level. Click it for the list, click a problem to see it.
 - **Jouer**: plays the level as it is on the screen, saved or not. Escape comes back.
 
@@ -59,7 +64,9 @@ game: what it shows is what the game draws. Its interface is in French.
 | Wheel, middle button or Space + drag | zoom, move the view |
 | B, R, F, E, I, S, J | brush, rectangle, fill, eraser, picker, selection, player |
 | Right click | pick the tile under the mouse |
-| Alt (player tool) | place off the grid |
+| Alt (player, entities) | place off the grid |
+| Ctrl + click, or drag a rectangle | select several entities |
+| Ctrl+D | duplicate the selected entities |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+C, Ctrl+X, Ctrl+V, Delete | copy, cut, paste, erase the selection |
 | Ctrl+N, Ctrl+O, Ctrl+S | new, open, save |

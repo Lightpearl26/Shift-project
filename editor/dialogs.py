@@ -17,18 +17,21 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from math import ceil
+from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Sequence
 
 # import game_libs
 from game_libs.geometry import Rect
-from game_libs.ui import cut_bottom, cut_left, cut_right, cut_top, dropdown, list_box, number_field
-from game_libs.ui import text_field, theme
+from game_libs.ui import checkbox, cut_bottom, cut_left, cut_right, cut_top, dropdown, list_box
+from game_libs.ui import number_field, text_field, theme
 
 # import editor
 from .model import MAX_SIZE
-from .storage import StorageError
+from .storage import StorageError, sheet_problem
 
 if TYPE_CHECKING:
+    from pyvkgame import Texture
+    from game_libs.ui import Ui
     from .app import EditorApp
 
 LINE: int = theme.ROW + theme.GAP
@@ -255,6 +258,79 @@ class Resize(Dialog):
     def validate(self, app: EditorApp) -> None:
         app.model.resize(**self.sides)
         app.dialog = None
+
+
+class ImportSprite(Dialog):
+    """Says how the image of an entity is cut, then copies it and calls then(name)."""
+    title = "Importer une image"
+    buttons = ("Importer", "Annuler")
+    PREVIEW = 150           # height of the preview
+    FIELDS = (("frame_width", "Largeur", "px"), ("frame_height", "Hauteur", "px"),
+              ("animation_nb_frames", "Images", "par ligne"))
+
+    def __init__(self, path: Path, texture: Texture, then: Callable[[str], object]) -> None:
+        super().__init__()
+        self.path, self.texture, self.then = path, texture, then
+        self.animated, self.duration = False, 0.15
+        width, height = texture.size
+        self.sheet = {"frame_width": width, "frame_height": height, "animation_nb_frames": 1}
+        self.size = (560, 330)
+
+    def body(self, app: EditorApp, area: Rect) -> None:
+        ui, (width, height) = app.ui, self.texture.size
+        place, area = cut_top(area, self.PREVIEW)
+        self._draw_preview(ui, place)
+        line, area = cut_top(cut_top(area, theme.GAP)[1], LINE)
+        ui.label(line, f"{self.path.name} : {width} x {height} pixels", color=theme.DIM)
+        line, area = cut_top(area, LINE)
+        animated = checkbox(ui, "sprite:animated", line, "Elle contient plusieurs images (animation)",
+                            self.animated)
+        if animated is not None:
+            self.animated, self.error = animated, ""
+            self.size = (560, 560 if animated else 330)
+        if not self.animated:
+            return
+        for key, label, unit in self.FIELDS:
+            field, area = _field(app, area, label)
+            value = number_field(ui, f"sprite:{key}", cut_left(field, 220)[0], self.sheet[key], lo=1,
+                                 hi=max(width, height), unit=unit, integer=True)
+            if value is not None:
+                self.sheet[key], self.error = value, ""
+        field, area = _field(app, area, "Durée")
+        value = number_field(ui, "sprite:frame_duration", cut_left(field, 220)[0], self.duration, lo=0.02,
+                             hi=10, step=0.05, unit="s par image")
+        if value is not None:
+            self.duration = round(value, 3)
+        ui.paragraph(area, "Une ligne par mouvement (repos, marche, chute, saut…), une colonne par image. "
+                           "S'il manque des lignes, la première sert.", color=theme.DIM)
+
+    def _draw_preview(self, ui: Ui, place: Rect) -> None:
+        """The image, with the limits of each of its parts."""
+        width, height = self.texture.size
+        scale = min(1.0, place.w / width, place.h / height)
+        ui.gfx.draw_rect(tuple(place), theme.IMAGE)
+        x, y = place.x + (place.w - width * scale) / 2, place.y + (place.h - height * scale) / 2
+        ui.gfx.draw_image(self.texture, x, y, size=(width * scale, height * scale))
+        if not self.animated or sheet_problem(width, height, self.sheet):
+            return
+        w, h = self.sheet["frame_width"] * scale, self.sheet["frame_height"] * scale
+        if min(w, h) >= 4:                      # closer lines would hide the image
+            for row in range(int(height * scale / h)):
+                for column in range(self.sheet["animation_nb_frames"]):
+                    ui.gfx.draw_rect((x + column * w, y + row * h, w, h), theme.SELECTED, thickness=1)
+
+    def validate(self, app: EditorApp) -> None:
+        width, height = self.texture.size
+        sheet = (self.sheet if self.animated else
+                 {"frame_width": width, "frame_height": height, "animation_nb_frames": 1})
+        problem = sheet_problem(width, height, sheet)
+        if problem:
+            raise StorageError(problem)
+        duration = self.duration if self.animated else 0.15
+        name = app.model.storage.import_sprite(self.path, {**sheet, "frame_duration": duration})
+        app.dialog = None
+        app.refresh_files()
+        self.then(name)
 
 
 # ----- Helpers ----- #
