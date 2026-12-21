@@ -1,0 +1,157 @@
+# -*- coding: utf-8 -*-
+
+"""
+game_libs.level_session
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 1.0
+___________________________________________________________________________________________________
+Description:
+    A level being played: fixed timestep simulation, dialogs, music and rendering. Shared by
+    the game scene and the level editor, so that both run exactly the same game.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from __future__ import annotations
+from typing import TYPE_CHECKING
+
+# import game_libs
+from . import config, logger
+from .assets_registry import AssetsRegistry
+from .dialog.runtime import DialogRuntime
+from .ecs_core.engine import Engine
+from .header import ComponentTypes as C
+from .managers.audio import AudioManager
+from .managers.dialog import DialogManager
+from .managers.display import DisplayManager
+from .managers.event import EventManager
+from .rendering.entity_renderer import EntityRenderer
+from .rendering.level_renderer import LevelRenderer
+from .rendering.tilemap_renderer import TilemapRenderer
+
+if TYPE_CHECKING:
+    from .level.level import Level
+    from .rendering.gfx import Gfx
+
+MAX_SUBSTEPS: int = 5       # logic ticks caught up in one frame, at most
+MUSIC_FADE_MS: int = 500
+
+
+def apply_player_controls(engine: Engine, keys: dict) -> None:
+    """Push the input devices' key states into entities controlled by the player."""
+    for eid in engine.get_entities_with(C.CONTROLLED):
+        controlled = engine.get_component(eid, C.CONTROLLED)
+        if controlled.source == "player":
+            controlled.key_state = dict(keys)
+
+
+# ----- LevelSession class ----- #
+class LevelSession:
+    """
+    LevelSession object
+
+    load() then enter() start the level, update() and render() run it, leave() stops it.
+    """
+
+    def __init__(self, level_name: str) -> None:
+        """
+        Args:
+            - level_name (str): Name of the level to play.
+        """
+        self.level_name: str = level_name
+        self.engine: Engine = Engine()
+        self.level: Level | None = None
+        self._accumulator: float = 0.0
+        self._alpha: float = 0.0
+        self._fixed_dt: float = 1.0 / config.TPS_MAX if config.TPS_MAX > 0 else 0.0
+        self._dialog: DialogRuntime | None = None
+        self._dialog_name: str | None = None
+
+    # ----- Life cycle ----- #
+    def load(self) -> None:
+        """Load (or reload) the level and forget the interpolation of the previous one."""
+        self.level = AssetsRegistry.load_level(self.level_name, self.engine)
+        self._accumulator = self._alpha = 0.0
+        TilemapRenderer.clear_cache()
+        LevelRenderer._last_camera_pos = None
+        EntityRenderer._last_pos.clear()
+        LevelRenderer.update(self.level)
+
+    def enter(self) -> None:
+        """Start showing the level: display mode, music, no dialog left over."""
+        self._dialog = self._dialog_name = None
+        DialogManager.clear()
+        DisplayManager.enter_gameplay()
+        tilemap = self.level.tilemap
+        if tilemap.bgm:
+            AudioManager.play_bgm(tilemap.bgm, fadein_ms=MUSIC_FADE_MS)
+        if tilemap.bgs:
+            AudioManager.play_bgs(tilemap.bgs, fadein_ms=MUSIC_FADE_MS)
+
+    def leave(self) -> None:
+        """Stop showing the level."""
+        tilemap = self.level.tilemap
+        if tilemap.bgm:
+            AudioManager.stop_bgm(fadeout_ms=MUSIC_FADE_MS)
+        if tilemap.bgs:
+            AudioManager.stop("bgs", tilemap.bgs, fadeout_ms=MUSIC_FADE_MS)
+        DisplayManager.leave_gameplay()
+
+    # ----- Frame ----- #
+    def update(self, dt: float) -> None:
+        """Advance the simulation by dt seconds, in fixed steps."""
+        if self.level is None:
+            return
+        self._accumulator += dt
+        AudioManager.set_listener(*self.engine.get_component(self.level.player.eid, "Hitbox").pos)
+
+        if self._fixed_dt <= 0.0:
+            self._step(EventManager.get_keys(), dt)
+            self._alpha = self._accumulator = 0.0
+            self._update_dialogs(dt)
+            return
+
+        substeps = 0
+        while self._accumulator >= self._fixed_dt and substeps < MAX_SUBSTEPS:
+            EventManager.update(self._fixed_dt)
+            self._step(EventManager.get_keys(), self._fixed_dt)
+            self._accumulator -= self._fixed_dt
+            substeps += 1
+
+        self._alpha = min(self._accumulator / self._fixed_dt, 1.0)
+        self._update_dialogs(dt)
+
+    def _step(self, keys: dict, dt: float) -> None:
+        LevelRenderer.update(self.level)
+        apply_player_controls(self.engine, keys)
+        self.engine.update(self.level, dt)
+
+    def render(self, gfx: Gfx) -> None:
+        """Draw the level using interpolated transforms, then the dialog box."""
+        if self.level is None:
+            return
+        LevelRenderer.render(gfx, self.level, self._alpha)
+        if self._dialog and self._dialog.active:
+            with gfx.ui():
+                self._dialog.render(gfx)
+
+    def _update_dialogs(self, dt: float) -> None:
+        if self._dialog and self._dialog.active:
+            self._dialog.update(dt)
+            if not self._dialog.active and self._dialog_name is not None:
+                DialogManager.mark_done(self._dialog_name)
+                self._dialog_name = None
+            return
+
+        name = DialogManager.request_next()
+        if not name:
+            return
+        if self._dialog is None:
+            self._dialog = DialogRuntime(AssetsRegistry.load_dialog,
+                                         font_size=config.WINDOW_HEIGHT // 24, padding=5)
+        self._dialog_name = name
+        self._dialog.start_autorun(name)
