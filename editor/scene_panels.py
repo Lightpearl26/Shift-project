@@ -24,6 +24,7 @@ from game_libs.ui import checkbox, cut_top, list_box, pad, theme
 
 # import editor
 from .entity_settings import Lines, scrolled
+from .scene_settings import TrackPanel, tiles_lines
 
 if TYPE_CHECKING:
     from .app import EditorApp
@@ -73,8 +74,41 @@ def scene_message(app: EditorApp, rect: Rect) -> None:
 
 # ----- Right panel ----- #
 def scene_panel(app: EditorApp, rect: Rect) -> None:
-    """Settings of the scene."""
-    scrolled(app, rect, lambda lines: _scene_lines(app, lines))
+    """Settings of what is chosen in the scene, or of the scene."""
+    scene = app.scene
+    if not scene.ready or scene.level is None or scene.frame is None:
+        draw = _scene_lines
+    elif len(scene.chosen) > 1:
+        draw = _keys_lines
+    elif scene.track is not None:
+        draw = _track_lines
+    elif scene.tool.person is not None:
+        draw = _person_lines
+    elif scene.tool.cells is not None:
+        draw = tiles_lines
+    else:
+        draw = _scene_lines
+    scrolled(app, rect, lambda lines: draw(app, lines))
+
+
+def _track_lines(app: EditorApp, lines: Lines) -> None:
+    TrackPanel(app, lines, app.scene.track).draw()
+
+
+def _keys_lines(app: EditorApp, lines: Lines) -> None:
+    app.ui.label(lines.line(), f"{len(app.scene.chosen)} points clés", color=theme.ACCENT)
+    lines.text("Glissez-les ensemble sur la ligne de temps, ou choisissez-en un seul pour le régler.")
+    if app.ui.button("track:keys:remove", lines.line(), "Supprimer ces points clés", tooltip="Suppr"):
+        app.scene.remove_keys()
+
+
+def _person_lines(app: EditorApp, lines: Lines) -> None:
+    scene = app.scene
+    app.ui.label(lines.line(), scene.who(scene.tool.person), color=theme.ACCENT)
+    lines.text("La scène ne le contrôle pas : il suivra son comportement. Déplacez-le sur la carte, ou ajoutez sa "
+               "piste, pour décider de ce qu'il fait.")
+    if app.ui.button("track:start", lines.line(), "Ajouter sa piste", icon="+"):
+        scene.add_entity_track(scene.tool.person)
 
 
 def _scene_lines(app: EditorApp, lines: Lines) -> None:

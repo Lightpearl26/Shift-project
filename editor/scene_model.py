@@ -106,11 +106,14 @@ class SceneActions:
         """How scenes call an entity, which gets an id when it has none."""
         id = self.id_of(index)
         if not id:
-            taken = {str(entity.get("id")) for entity in self.entities()} | self._named()
-            number = 1 + max((int(name[1:]) for name in taken if name[:1] == "e" and name[1:].isdecimal()), default=0)
-            id = f"e{number}"
+            id = self.free_id()
             self._replace("Ajouter à la cinématique", {index: {**self.entity(index), "id": id}})
         return id
+
+    def free_id(self) -> str:
+        """The id the next entity named will have."""
+        taken = {str(entity.get("id")) for entity in self.entities()} | self._named()
+        return f"e{1 + max((int(id[1:]) for id in taken if id[:1] == 'e' and id[1:].isdecimal()), default=0)}"
 
     def _named(self) -> set[str]:
         """Every id used by the scenes of the level, even of entities that are gone."""

@@ -16,8 +16,8 @@ import pytest
 from game_libs.cinematic.script import parse
 
 # import editor
-from editor.scene_edits import (add_track, copy_keys, find_track, length, move_keys, new_scene, paste_keys, put,
-                                remove_keys, remove_track, set_length, tidy, tracks)
+from editor.scene_edits import (add_track, arrives, copy_keys, drop, find_track, last_value, length, move_keys,
+                                new_scene, paste_keys, put, remove_keys, remove_track, set_length, slides, tidy, tracks)
 
 HERE = {"t": 0, "pos": None}
 
@@ -128,3 +128,23 @@ def test_keys_at_the_same_instant_are_one_or_apart() -> None:
     assert str(data) == before
     assert keys(found) == [{"t": 1, "se": "a", "note": 1}, {"t": 3, "bgm": "b", "bgs": ""}]
     assert keys(found, 1) == [{"t": 2, "dialog": "a"}, {"t": 2.001, "dialog": "b"}]
+
+
+def test_removing_a_value_keeps_the_others(scene) -> None:
+    put(scene, 0, 0, {"facing": 1, "anim": "walk", "futur": 3}, "smooth")
+    drop(scene, 0, 0, ["anim"])
+    assert keys(scene) == [{"t": 0, "facing": 1, "futur": 3, "ease": "smooth"}]
+    drop(scene, 0, 0, ["facing", "futur"])
+    drop(scene, 0, 0, ["facing"])
+    assert keys(scene) == []
+
+
+def test_values_in_force_and_ways(scene) -> None:
+    put(scene, 0, 0, {"pos": [0, 0], "anim": "idle"})
+    put(scene, 0, 2, {"pos": [9, 0]}, "step")
+    put(scene, 0, 3, {"pos": [9, 0]})
+    put(scene, 0, 4, {"pos": [20, 0], "anim": None})
+    assert [last_value(scene, 0, t, "pos") for t in (0, 1.9, 2)] == [[0, 0], [0, 0], [9, 0]]
+    assert last_value(scene, 0, 3, "anim") == "idle" and last_value(scene, 0, 4, "anim") is None
+    assert slides(tracks(scene)[0]) == [(3, 4)]
+    assert [arrives(scene, 0, t) for t in (0, 2, 3, 4, 5)] == [False, True, True, True, False]

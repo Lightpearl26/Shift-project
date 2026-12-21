@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Callable
 # import game_libs
 from game_libs import logger
 from game_libs.assets_registry import AssetsRegistry
-from game_libs.cinematic.script import CinematicError, Frame, parse
+from game_libs.cinematic.script import CinematicError, Frame, Passage, parse
 from game_libs.cinematic.stage import Stage
 from game_libs.ecs_core.engine import Engine
 from game_libs.geometry import Rect
@@ -33,6 +33,7 @@ from game_libs.ui import cut_left, theme
 from . import scene_edits as edits
 from .entity_model import PLAYER
 from .scene_edits import Point
+from .scene_tools import SceneTool
 from .storage import StorageError
 from .timeline import STEP, Timeline, seconds
 
@@ -76,13 +77,15 @@ class SceneEditor:
         self.level: Level | None = None
         self.frame: Frame | None = None
         self.ranks: list[int] = []              # of the entities of level, in the document
-        self._saved: dict | None = None         # the document as it was read
+        self.saved: dict | None = None          # the document as it was read
         self._stage: Stage | None = None
         self._stale: bool = True                # the level has changed
         self._changed: bool = True              # the scene has changed
         self._tried: bool = False               # data is not what the document says
         self._copied: list[tuple[str, str, dict]] = []
+        self._guest: tuple[int, str] | None = None      # entity moved for the first time: (rank, id)
         self.timeline: Timeline = Timeline(self)
+        self.tool: SceneTool = SceneTool(self)
 
     # ----- Opening ----- #
     def refresh(self) -> None:
@@ -107,15 +110,17 @@ class SceneEditor:
     def close(self) -> None:
         """Show no scene."""
         self.stop()
-        self.name = self.data = self._saved = self.problem = self.track = None
+        self.name = self.data = self.saved = self.problem = self.track = None
         self.level = self.frame = self._stage = None
         self.cursor, self.chosen, self.broken, self.uses, self._stale = 0.0, set(), {}, [], True
         self.timeline.show_all()
+        self.tool.clear()
 
     def stop(self) -> None:
         """Give up what the mouse is doing."""
         self.pause()
         self.timeline.cancel()
+        self.tool.cancel()
         self._forget_try()
 
     def pause(self) -> None:
@@ -124,8 +129,13 @@ class SceneEditor:
     def _forget_try(self) -> None:
         """Back to what the document says."""
         if self._tried:
-            self.data, self._tried, self._changed = edits.tidy(self._saved), False, True
-            self.cursor = min(self.cursor, self.length)
+            self.data, self._tried, self._changed = edits.tidy(self.saved), False, True
+            self._prune()
+        if self._guest is not None:
+            entity = self._entity(self._guest[0])
+            if entity is not None:
+                entity.id = ""
+            self._guest = None
 
     def _load(self) -> None:
         """Take the document again; the scene may be gone."""
@@ -139,11 +149,11 @@ class SceneEditor:
             self.close()
             return
         try:
-            self._saved = model.cinematic(self.name)
+            self.saved = model.cinematic(self.name)
         except StorageError as e:
-            self.problem, self.data, self._saved = str(e), None, None
+            self.problem, self.data, self.saved = str(e), None, None
             return
-        self.data = edits.tidy(self._saved)
+        self.data = edits.tidy(self.saved)
         if self.data["level"] != model.level.name:
             self.problem = f"Cette cinématique se passe dans le niveau « {self.data['level']} », introuvable."
         self._prune()
@@ -167,24 +177,47 @@ class SceneEditor:
         if change.kind == "open":
             self.close()
         elif change.kind == "cinematic":
-            self.refresh()
+            self._load()
         elif change.kind not in ("script", "dialog"):
             self.stop()
             self._stale = True
 
     # ----- Changing ----- #
-    def edit(self, label: str, action: Callable[[dict], object]) -> bool:
-        """Change the scene as one step of the history. False, with a message, when it is refused."""
+    def edit(self, label: str, action: Callable[[dict], object], rank: int | None = None) -> bool:
+        """
+        Change the scene as one step of the history. False, with a message, when it is refused.
+        rank: entity used for the first time by the action, which gets an id.
+        """
         self._forget_try()
-        data = edits.tidy(self._saved)
+        history, model = self.app.model.history, self.app.model
+        data = edits.tidy(self.saved)
         action(data)
+        kept = set(self.chosen), self.track
+        history.begin(label)
         try:
-            self.app.model.set_cinematic(self.name, data, label, self._saved)
+            if rank is not None:
+                model.track_entity(rank)        # the one id_of() has announced
+            model.set_cinematic(self.name, data, label, self.saved)
         except StorageError as e:               # changed or removed by another program
+            history.cancel()
             self.app.notify(str(e), error=True)
             self.refresh()
             return False
+        finally:
+            history.end()
+        self.chosen, self.track = kept
+        self._prune()
         return True
+
+    def placed(self, point: Point) -> None:
+        """Choose the key an action has just put."""
+        self.chosen, self.track = {point}, point[0]
+
+    def choose(self, track: int | None) -> None:
+        """Show a track, at the instant of the cursor."""
+        self.track = track
+        self.chosen = set() if track is None or edits.key_at(self.data, track, self.cursor) is None else {
+            (track, self.cursor)}
 
     # ----- Instant ----- #
     @property
@@ -202,6 +235,10 @@ class SceneEditor:
         return self.data is not None and self.problem is None
 
     def update(self, dt: float) -> None:
+        """Advance by a frame."""
+        self.sync()
+
+    def sync(self) -> None:
         """Put the copy of the level in the state of the scene at the cursor."""
         if not self.ready:
             self.level = None
@@ -213,6 +250,24 @@ class SceneEditor:
         if self._changed:
             self._restage()
         self.frame = self._stage.show(self.cursor)
+
+    @property
+    def bases(self) -> dict[str, tuple[float, float]]:
+        """Where the camera and the characters of the scene are when it starts."""
+        return self._stage.bases if self._stage is not None else {}
+
+    @property
+    def passage(self) -> Passage:
+        """The scene as it is shown."""
+        return self._stage.passage
+
+    def _entity(self, rank: int):
+        """The entity of the level of the scene, or None."""
+        if self.level is None:
+            return None
+        if rank == PLAYER:
+            return self.level.player
+        return self.level.entities[self.ranks.index(rank)] if rank in self.ranks else None
 
     def _build(self) -> None:
         """A new copy of the level, as the editor draws it."""
@@ -245,7 +300,13 @@ class SceneEditor:
     # ----- Tracks ----- #
     def rank_of(self, id: str) -> int | None:
         """The entity of a track, or None when it is gone."""
+        if self._guest is not None and id == self._guest[1]:
+            return self._guest[0]
         return self.app.model.rank_of(id)
+
+    def id_of(self, rank: int) -> str:
+        """The id of an entity, or the one it will have once in the scene."""
+        return self.app.model.id_of(rank) or self.app.model.free_id()
 
     def who(self, rank: int) -> str:
         """Name of an entity, with a number when others have the same."""
@@ -271,12 +332,67 @@ class SceneEditor:
 
     def add_entity_track(self, rank: int) -> None:
         """Choose the track of an entity, which gets an id when it has none."""
-        history = self.app.model.history
-        history.begin("Ajouter une piste")
-        try:
-            self.add_track("entity", self.app.model.track_entity(rank))
-        finally:
-            history.end()
+        id = self.id_of(rank)
+        if edits.find_track(self.data, "entity", id) is None:
+            self.edit("Ajouter une piste", lambda data: edits.add_track(data, "entity", id), rank)
+        self.tool.person = None
+        self.track, self.chosen = edits.find_track(self.data, "entity", id), set()
+
+    def follow(self, track: int, t: float, rank: int) -> None:
+        """The camera follows an entity from an instant."""
+        id = self.id_of(rank)
+        self.edit("Suivre un personnage", lambda data: self.placed(edits.put(data, track, t, {"follow": id})), rank)
+
+    def rename_group(self, track: int, name: str) -> None:
+        """Change the name of a group of tiles."""
+        if edits.find_track(self.data, "tiles", name) is not None:
+            self.app.notify(f"Une autre piste s'appelle déjà « {name} ».", error=True)
+            return
+        self.edit("Renommer une piste", lambda data: edits.tracks(data)[track].update(name=name))
+
+    # ----- Tiles ----- #
+    def _cells(self) -> list[tuple[int, int]]:
+        """Tiles chosen on the map."""
+        if self.tool.cells is None:
+            return []
+        x0, y0, x1, y1 = self.tool.cells
+        return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+
+    def _cells_changed(self) -> dict[tuple[int, int], int]:
+        """Tiles changed by the key of the cursor, in the group chosen."""
+        if self.track is None or edits.tracks(self.data)[self.track]["kind"] != "tiles":
+            return {}
+        key = edits.key_at(self.data, self.track, self.cursor)
+        return {(x, y): tile for x, y, tile in key["cells"]} if key else {}
+
+    def tiles_changed(self) -> bool:
+        """Some of the tiles chosen are already changed at the cursor."""
+        return not self._cells_changed().keys().isdisjoint(self._cells())
+
+    def change_tiles(self, tile: int) -> None:
+        """The tiles chosen become another one at the cursor, in the group chosen or in a new one."""
+        cells = {**self._cells_changed(), **dict.fromkeys(self._cells(), tile)}
+        track = self.track if self.track is not None and edits.tracks(self.data)[self.track]["kind"] == "tiles" else None
+        name = edits.target_of(edits.tracks(self.data)[track]) if track is not None else self.free_group()
+        self._set_cells("Changer des tuiles", name, cells)
+
+    def keep_tiles(self) -> None:
+        """The tiles chosen are no longer changed at the cursor."""
+        gone = set(self._cells())
+        cells = {cell: tile for cell, tile in self._cells_changed().items() if cell not in gone}
+        self._set_cells("Ne plus changer des tuiles", edits.target_of(edits.tracks(self.data)[self.track]), cells)
+
+    def _set_cells(self, label: str, name: str, cells: dict[tuple[int, int], int]) -> None:
+        t, values = self.cursor, {"cells": [[x, y, tile] for (x, y), tile in cells.items()]}
+
+        def change(data: dict) -> None:
+            track = edits.add_track(data, "tiles", name)
+            if cells:
+                self.placed(edits.put(data, track, t, values))
+            else:
+                edits.drop(data, track, t, ["cells"])
+
+        self.edit(label, change)
 
     def remove_track(self, track: int) -> None:
         """Remove a track and its keys."""
@@ -313,7 +429,7 @@ class SceneEditor:
         """Keys pressed while the map of the scene is shown."""
         frame = self.app.ui.frame
         for combo, action in (("ctrl+c", self.copy_keys), ("ctrl+x", self.cut_keys), ("ctrl+v", self.paste_keys),
-                              ("delete", self.remove_keys), ("escape", self.stop),
+                              ("delete", self.remove_keys), ("escape", self._escape),
                               ("left", lambda: self.move_cursor(self.cursor - STEP)),
                               ("right", lambda: self.move_cursor(self.cursor + STEP)),
                               ("home", lambda: self.move_cursor(0)), ("end", lambda: self.move_cursor(self.length))):
@@ -321,14 +437,28 @@ class SceneEditor:
                 self.pause()
                 action()
 
+    def _escape(self) -> None:
+        """Drop the gesture; when there is none, what is chosen."""
+        if self.timeline.cancel() or self.tool.cancel():
+            self._forget_try()
+        else:
+            self.tool.clear()
+            self.chosen = set()
+
     # ----- Drawing ----- #
     def draw_controls(self, rect: Rect) -> None:
         """The instant, at the left of the first line of the timeline."""
         self.app.ui.label(cut_left(rect, 200)[0], f" {seconds(self.cursor)}  /  {seconds(self.length)}",
                           color=theme.TEXT)
 
-    def try_out(self, action: Callable[[dict], object]) -> None:
-        """Show the scene as an action would make it, without changing it; stop() forgets it."""
-        self.data = edits.tidy(self._saved)
+    def try_out(self, action: Callable[[dict], object], rank: int | None = None) -> None:
+        """
+        Show the scene as an action would make it, without changing it; stop() forgets it. rank:
+        entity the action uses, which may still have no id.
+        """
+        if rank is not None and not self.app.model.id_of(rank) and self._guest is None:
+            self._guest = rank, self.id_of(rank)
+            self._entity(rank).id = self._guest[1]
+        self.data = edits.tidy(self.saved)
         action(self.data)
         self._changed = self._tried = True

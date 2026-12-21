@@ -167,13 +167,37 @@ def paste_keys(data: dict, copied: list[tuple[str, str, dict]], t: float) -> set
     return points
 
 
-def slides(track: dict) -> list[tuple[float, float]]:
-    """(from, to) of the instants between which a value of a track goes little by little to another."""
+def drop(data: dict, track: int, t: float, names: Iterable[str]) -> None:
+    """Remove values from a key, and the key when nothing is left of it."""
+    key = key_at(data, track, t)
+    if key is None:
+        return
+    for name in names:
+        key.pop(name, None)
+    if not key.keys() - {"t", "ease"}:
+        tracks(data)[track]["keys"].remove(key)
+
+
+def last_value(data: dict, track: int, t: float, name: str) -> object | None:
+    """What the last key saying something about name wants, at an instant."""
+    return next((key[name] for key in reversed(tracks(data)[track]["keys"]) if key["t"] <= t and name in key), None)
+
+
+def arrives(data: dict, track: int, t: float) -> bool:
+    """A key of this instant is reached from another one, so that the way to reach it matters."""
+    return any(b == _instant(t) for _, b in slides(tracks(data)[track], every=True))
+
+
+def slides(track: dict, every: bool = False) -> list[tuple[float, float]]:
+    """
+    (from, to) of the instants between which a value of a track goes little by little to another.
+    every: even when it does not change, or changes at once.
+    """
     names = {"entity": ("pos",), "camera": PLACES}.get(track["kind"])
     found = set()
     for group in ([names] if names else [("black",), ("bars",)] if track["kind"] == "screen" else []):
         keys = [key for key in track["keys"] if any(name in key for name in group)]
-        found |= {(a["t"], b["t"]) for a, b in zip(keys, keys[1:]) if b.get("ease") != "step"
+        found |= {(a["t"], b["t"]) for a, b in zip(keys, keys[1:]) if every or b.get("ease") != "step"
                   and any(a.get(name) != b.get(name) for name in group)}
     return sorted(found)
 

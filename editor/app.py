@@ -267,12 +267,16 @@ class EditorApp:
             self._update_view()
             if self.blocks.picking is not None:
                 self.blocks.pick()
-            elif self.blocks.name is None and self.tab != "scenes":
+            elif self.blocks.name is None and self.tab == "scenes":
+                self.scene.tool.use_mouse()
+            elif self.blocks.name is None:
                 self._use_tools()
             for tilemap in self._tilemaps():    # that of the scene has the same tiles
                 tilemap.tileset.update_animation(dt)
         if not ui.wants_keyboard and self.dialog is None:
             self._shortcuts()
+        if self.tab == "scenes":
+            self.scene.sync()                   # the mouse may have changed it
         if self.map_shown:
             self._draw_map()
         self._draw_message(dt)
@@ -545,7 +549,7 @@ class EditorApp:
             self.ui.label(self.viewport.rect, text, color=theme.DIM, align="center")
             return
         if self.shown_level is not self.level:
-            self.viewport.render(self.ui.gfx, self.shown_level, self.overlays)
+            self.viewport.render(self.ui.gfx, self.shown_level, self.overlays, marks=self.scene.tool.draw)
             return
         self.viewport.render(self.ui.gfx, self.level, self.overlays, self.shown_background(),
                              marks=lambda gfx: draw_marks(self, gfx))

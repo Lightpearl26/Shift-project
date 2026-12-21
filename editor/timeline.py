@@ -293,6 +293,7 @@ class Timeline:
         elif toggle:
             scene.chosen ^= {found}
             scene.track = found[0]
+            self._show_one()
         else:
             if found not in scene.chosen:
                 scene.chosen = {found}
@@ -344,6 +345,8 @@ class Timeline:
             track = floor((self._press[1] - self._area.y + self._scroll) / ROW_H)
             scene.track = track if track < len(edits.tracks(scene.data)) else None
             scene.move_cursor(self.snapped(self.t_at(x)))
+        elif gesture == "area":
+            self._show_one()
         elif gesture == "end" and moved:
             end = self._end_at(x)
             scene.edit("Changer la durée de la scène", lambda data: edits.set_length(data, end))
@@ -351,6 +354,12 @@ class Timeline:
             dt = self._shift(x)
             label = "Déplacer des points clés" if len(points) > 1 else "Déplacer un point clé"
             scene.edit(label, lambda data: self._choose(edits.move_keys(data, points, dt)))
+
+    def _show_one(self) -> None:
+        """The panel shows the instant of the cursor: bring it on the only key chosen."""
+        if len(self.scene.chosen) == 1:
+            (self.scene.track, t), = self.scene.chosen
+            self.scene.move_cursor(t)
 
     def cancel(self) -> bool:
         """Give up what the mouse is doing; False when it does nothing."""
