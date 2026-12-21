@@ -9,8 +9,8 @@ File infos:
     - Version: 2.0
 ___________________________________________________________________________________________________
 Description:
-    Simple runtime for auto-advancing dialogs during gameplay, drawn as a box with the text
-    typed character by character.
+    Dialogs drawn as a box with the text typed character by character. They go on alone during
+    gameplay, and with a button during a scene.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -31,7 +31,7 @@ READING_TIME: float = 0.5       # left at the end of a line longer to type than 
 
 
 class DialogRuntime:
-    """Runtime that auto-advances dialog paragraphs without choices."""
+    """Runtime that shows dialog paragraphs without choices, one after the other."""
 
     def __init__(
         self,
@@ -49,6 +49,8 @@ class DialogRuntime:
         self._border_color = (255, 255, 255, 120)
         self._current: Optional[Dialog] = None
         self._lines: list[str] = []
+        self._speaker: str = ""
+        self._autorun: bool = True
         self._time_left: float = 0.0
         self._char_time_left: float = 0.0
         self._seconds_per_char: float = 0.02
@@ -67,20 +69,40 @@ class DialogRuntime:
         """Return True when a dialog is running."""
         return self._active
 
+    @property
+    def waiting(self) -> bool:
+        """The paragraph is written, and only press() goes on."""
+        return self._active and not self._autorun and self._char_index >= self._total_chars()
+
     def start_autorun(self, dialog_name: str) -> None:
         """Start an autorun dialog by name."""
+        self._start(dialog_name, True)
+
+    def start(self, dialog_name: str) -> None:
+        """Start a dialog the player goes through with press()."""
+        self._start(dialog_name, False)
+
+    def press(self) -> None:
+        """Write the rest of the paragraph, or go on when it is written."""
+        if not self.waiting:
+            self._char_index = self._total_chars()
+        else:
+            self._advance()
+
+    def _start(self, dialog_name: str, autorun: bool) -> None:
         self._dialog_name = dialog_name
         self._current = self._dialog_loader(dialog_name)
         self._active = True
+        self._autorun = autorun
         self._lines = []
         self._time_left = 0.0
         self._char_time_left = 0.0
         self._char_index = 0
         self._prepare_current()
 
-    def show(self, lines: list[str]) -> None:
+    def show(self, lines: list[str], speaker: str = "") -> None:
         """Show a whole paragraph, still."""
-        self._active, self._lines = True, lines or [""]
+        self._active, self._lines, self._speaker = True, lines or [""], speaker
         self._char_index = self._total_chars()
 
     def stop(self) -> None:
@@ -88,6 +110,7 @@ class DialogRuntime:
         self._active = False
         self._current = None
         self._lines = []
+        self._speaker = ""
         self._time_left = 0.0
         self._char_time_left = 0.0
         self._char_index = 0
@@ -109,6 +132,8 @@ class DialogRuntime:
             while self._char_time_left <= 0.0 and self._char_index < self._total_chars():
                 self._char_index += 1
                 self._char_time_left += self._seconds_per_char
+        if not self._autorun:
+            return
         self._time_left -= dt
         if self._time_left <= 0.0:
             self._advance()
@@ -143,6 +168,21 @@ class DialogRuntime:
             if remaining <= 0:
                 break
         gfx.draw_text(self._font, "\n".join(shown[:MAX_LINES]), panel[0] + pad + 20, panel[1] + pad)
+        if self._speaker:
+            self._draw_speaker(gfx, panel)
+        if self.waiting and self._current is not None:
+            for i, half in enumerate((8, 6, 4, 2)):         # a triangle pointing down
+                gfx.draw_rect((panel[0] + panel_w - 24 - half, panel[1] + panel[3] - 22 + i * 3, half * 2, 3),
+                              self._border_color)
+
+    def _draw_speaker(self, gfx: Gfx, panel: tuple[float, float, int, int]) -> None:
+        """Who speaks, in a small box above the left of the other one."""
+        text = "\n".join(self._font.wrap(self._speaker, panel[2] / 2)[:1])
+        width, height = self._font.measure(text)
+        box = (panel[0] + 20, panel[1] - height - 6, width + 24, height + 8)
+        gfx.draw_rect(box, (0, 0, 0, 220))
+        gfx.draw_rect(box, self._border_color, thickness=2)
+        gfx.draw_text(self._font, text, box[0] + 12, box[1] + 4)
 
     def _advance(self) -> None:
         if self._current is None:
@@ -187,7 +227,7 @@ class DialogRuntime:
             self.stop()
             return
         if isinstance(node, DialogParagraph):
-            self._lines = list(node.lines) or [""]
+            self._lines, self._speaker = list(node.lines) or [""], node.speaker
             line_count = max(1, len(self._lines))
             total_chars = self._total_chars()
             self._time_left = max(self._seconds_per_line * line_count,

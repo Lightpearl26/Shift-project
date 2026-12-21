@@ -19,7 +19,7 @@ from game_libs.dialog.component import Dialog, DialogParagraph, DialogOption, Di
 
 DIALOG_OPEN_RE = re.compile(r"<dialog\s+\"([^\"]+)\">\s*")
 DIALOG_CLOSE = "</dialog>"
-PARAGRAPH_OPEN = "<paragraph>"
+PARAGRAPH_OPEN_RE = re.compile(r"<paragraph(?:\s+\"([^\"]+)\")?>$")       # with who speaks, or not
 PARAGRAPH_CLOSE = "</paragraph>"
 CHOICE_OPEN = "<choice>"
 CHOICE_CLOSE = "</choice>"
@@ -39,6 +39,7 @@ class DialogError(ValueError):
 @dataclass
 class ParagraphBlock:
     lines: list[str]
+    speaker: str = ""
 
 
 @dataclass
@@ -106,8 +107,9 @@ def _parse_blocks(lines: list[str], start_index: int, end_tag: str) -> tuple[lis
             continue
         if line == end_tag:
             return blocks, index + 1
-        if line == PARAGRAPH_OPEN:
-            paragraph, index = _parse_paragraph(lines, index + 1)
+        paragraph_match = PARAGRAPH_OPEN_RE.match(line)
+        if paragraph_match:
+            paragraph, index = _parse_paragraph(lines, index + 1, paragraph_match.group(1) or "")
             blocks.append(paragraph)
             continue
         if line == CHOICE_OPEN:
@@ -124,7 +126,7 @@ def _parse_blocks(lines: list[str], start_index: int, end_tag: str) -> tuple[lis
     raise DialogError(f"Missing end tag: {end_tag}", len(lines))
 
 
-def _parse_paragraph(lines: list[str], start_index: int) -> tuple[ParagraphBlock, int]:
+def _parse_paragraph(lines: list[str], start_index: int, speaker: str) -> tuple[ParagraphBlock, int]:
     paragraph_lines: list[str] = []
     index = start_index
 
@@ -132,7 +134,7 @@ def _parse_paragraph(lines: list[str], start_index: int) -> tuple[ParagraphBlock
         line = lines[index]
         stripped = line.strip()
         if stripped == PARAGRAPH_CLOSE:
-            return ParagraphBlock(paragraph_lines), index + 1
+            return ParagraphBlock(paragraph_lines, speaker), index + 1
         paragraph_lines.append(stripped)
         index += 1
 
@@ -151,10 +153,11 @@ def _parse_choice(lines: list[str], start_index: int) -> tuple[ChoiceBlock, int]
             continue
         if line == CHOICE_CLOSE:
             return ChoiceBlock(prompt, options), index + 1
-        if line == PARAGRAPH_OPEN:
+        paragraph_match = PARAGRAPH_OPEN_RE.match(line)
+        if paragraph_match:
             if prompt is not None:
                 raise DialogError("Choice block cannot contain more than one paragraph.", index + 1)
-            prompt, index = _parse_paragraph(lines, index + 1)
+            prompt, index = _parse_paragraph(lines, index + 1, paragraph_match.group(1) or "")
             continue
         option_match = OPTION_OPEN_RE.match(line)
         if option_match:
@@ -203,11 +206,12 @@ def _build_sequence(blocks: list[Block]) -> Dialog:
 
 def _build_block(block: Block) -> Dialog:
     if isinstance(block, ParagraphBlock):
-        return Dialog(DialogParagraph(block.lines), [])
+        return Dialog(DialogParagraph(block.lines, block.speaker), [])
     if isinstance(block, ChoiceBlock):
         prompt_lines = block.prompt.lines if block.prompt else []
         option_names = [option.name for option in block.options]
-        option_node = DialogParagraph(prompt_lines) @ option_names
+        speaker = block.prompt.speaker if block.prompt else ""
+        option_node = DialogParagraph(prompt_lines, speaker) @ option_names
         branches: list[Dialog] = []
         for option in block.options:
             if not option.blocks:
