@@ -511,7 +511,7 @@ def _readable(level: dict) -> bool:
                                                 for key in NUMBERS[component])
 
     def overrides(value: object) -> bool:
-        if not isinstance(value, dict):
+        if not isinstance(value, dict) or not all(isinstance(v, dict) for v in value.values()):
             return False
         ai = value.get("AI") or {}
         return (point(value.get("Hitbox") or {}) and numbers(value, "Mass") and numbers(value, "Walk")

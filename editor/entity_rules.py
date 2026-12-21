@@ -57,6 +57,7 @@ def _seconds(mass: float) -> float:
     the drag never taking more than the whole speed.
     """
     dt = nav_dt()
+    mass = mass if mass > 0 else 1.0        # only in a damaged file
     return dt / min(1.0, 10 * config.DRAG_BASE * dt * mass)
 
 

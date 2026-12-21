@@ -120,7 +120,11 @@ class EntityTool:
         return found
 
     def point_at(self, world: Point) -> ScriptPoint | None:
-        """The point of the script shown there."""
+        """The point of the script shown there, unless the entity itself is: it can always be moved."""
+        if len(self.chosen) == 1:
+            x, y, w, h = self.model.hitbox(self.chosen[0])
+            if abs(world[0] - x) <= w / 2 and abs(world[1] - y) <= h / 2:
+                return None
         near = [(hypot(world[0] - p.place[0], world[1] - p.place[1]), p) for p in self.points()]
         distance, point = min(near, key=lambda item: item[0], default=(0, None))
         return point if distance <= POINT * self.pixel else None

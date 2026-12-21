@@ -159,9 +159,10 @@ def draw_point_labels(app: EditorApp) -> None:
         return
     view, font = app.viewport, theme.text_font()
     for point in app.tools.entities.points():
-        left = view.rect.x + (point.place[0] - view.x) * view.zoom + POINT + 4
-        top = view.rect.y + (point.place[1] - view.y) * view.zoom - 12
-        place = Rect(round(left), round(top), round(font.measure(point.label)[0]) + 12, 24)
+        width = round(font.measure(point.label)[0]) + 12
+        x = view.rect.x + (point.place[0] - view.x) * view.zoom
+        y = view.rect.y + (point.place[1] - view.y) * view.zoom
+        place = Rect(round(x - width / 2), round(y + POINT + 4), width, 24)
         if view.rect.x <= place.x and place.right <= view.rect.right and (
                 view.rect.y <= place.y and place.bottom <= view.rect.bottom):
             app.ui.gfx.draw_rect(tuple(place), (*theme.PANEL_DARK, 200))

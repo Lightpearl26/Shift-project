@@ -375,3 +375,74 @@ def test_map_stays_visible_under_the_points(level) -> None:
     assert 0 < changed.mean() < 0.1
     x, y = (round(n) for n in level.drive.screen(552, 408))
     assert changed[y - view.y, x - view.x]
+
+
+# ----- Found by the review ----- #
+def test_problem_of_an_entity_gone(level) -> None:
+    level.model.move_entities({TALKER: (-200, 100)})
+    level.check_in = 0
+    level.drive.frame()
+    problem = next(p for p in level.problems if p.entity == TALKER)
+    level.model.remove_entities([BLOCK])
+    level.show_problem(problem)
+    level.drive.frame(4)
+    assert level.tools.entities.chosen == [] and not level.failed and not level.message
+
+
+def test_failing_panel_does_not_close_the_editor(level, monkeypatch) -> None:
+    def broken(*args) -> None:
+        raise RuntimeError("cassé")
+
+    monkeypatch.setattr("editor.app.entity_panel", broken)
+    _select(level, BLOCK)
+    level.drive.frame(5)
+    assert not level.failed and level.message and level.tools.entities.chosen == []
+
+
+def test_new_type_has_a_name_of_its_own(level) -> None:
+    level.ask_new_type("pushable_block")
+    assert level.dialog.name == "Bloc à pousser 2"
+
+
+def test_type_edited_by_hand_is_drawn_after_reopening(level) -> None:
+    _add(level)
+    level.save()
+    path = level.model.storage.path("blueprint", "TestAI")
+    path.write_text(path.read_text(encoding="utf-8").replace('"width": 48', '"width": 200'), encoding="utf-8")
+    level.open_level("Tests")
+    level.drive.frame()
+    assert level._engine.get_component(level.level.entities[NEW].eid, "Hitbox").size[0] == 200
+
+
+def test_type_deleted_then_created_again(level) -> None:
+    level.model.create_type("TestAI", "B")
+    level.model.add_entity("B", 216, 280)
+    level.model.remove_entities([NEW])
+    level.model.delete_type("B")
+    level.model.create_type("idle", "B")
+    level.model.add_entity("B", 216, 280)
+    assert level._engine.get_component(level.level.entities[NEW].eid, "Hitbox").size[1] == 96
+
+
+def test_save_and_play_from_a_field(level) -> None:
+    """What is being typed is kept, then saved or played."""
+    _select(level, PATROL)
+    level.drive.click_on("entity:2:width")
+    level.drive.type("96")
+    level.drive.ctrl("s")
+    level.drive.frame()
+    assert level.model.hitbox(PATROL)[2] == 96 and not level.model.dirty
+    level.drive.click_on("entity:2:width")
+    level.drive.type("48")
+    level.drive.key(keys.F5)
+    level.drive.frame()
+    assert level.model.hitbox(PATROL)[2] == 48 and level.mode == "play"
+
+
+def test_name_of_a_point_does_not_hide_the_next_one(level) -> None:
+    level.viewport.zoom = 1
+    level.viewport.center_on(480, 400)
+    _select(level, PATROL)
+    level.drive.move(5, 5)
+    image, (x, y) = level.drive.image().astype(int), (round(n) for n in level.drive.screen(552, 408))
+    assert image[y, x][0] > 90              # its handle, not the dark label of the other point

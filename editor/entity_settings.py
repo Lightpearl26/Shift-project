@@ -40,6 +40,8 @@ WEIGHTS: tuple[int, int] = (1, 1000)    # kg
 SPEEDS: tuple[int, int] = (0, 1000)     # pixels per second
 FAR: int = 100000                       # largest number of a behaviour
 WEIGHT_HELP: str = "Plus lourd, il saute moins haut. La vitesse ne change pas."
+TYPE_WEIGHT_HELP: str = (WEIGHT_HELP + " Dans les autres niveaux, les entités dont la vitesse a été réglée "
+                         "à part iront plus ou moins vite.")
 
 
 # ----- Targets ----- #
@@ -357,7 +359,7 @@ def _body_rows(app: EditorApp, lines: _Lines, target: Target) -> None:
     place, button = lines.field("Poids")
     weight = number_field(ui, f"{key}:weight", place, target.weight(), lo=WEIGHTS[0], hi=WEIGHTS[1],
                           unit="kg")
-    ui.tooltip(f"{key}:weight:help", place, WEIGHT_HELP)
+    ui.tooltip(f"{key}:weight:help", place, WEIGHT_HELP if own else TYPE_WEIGHT_HELP)
     if weight is not None:
         target.set_weight(weight)
     if own and target.owns("Mass", "value") and lines.reset(f"{key}:weight", button):

@@ -283,3 +283,47 @@ def test_level_with_a_weight_that_is_not_a_number(model) -> None:
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(StorageError, match="abîmé"):
         model.open_level("Tests")
+
+
+# ----- Found by the review ----- #
+def test_type_of_the_saved_level_cannot_be_deleted(model) -> None:
+    """The level on the disk still needs it, whatever was removed here since."""
+    model.add_entity("idle", 100, 100)
+    model.save()
+    model.remove_entities([4])
+    with pytest.raises(StorageError, match="[Ee]nregistrez"):
+        model.delete_type("idle")
+    model.save()
+    model.delete_type("idle")
+
+
+def test_weight_of_a_type_keeps_speeds_set_apart(model) -> None:
+    index = model.add_entity("TestAI", 100, 100)
+    model.set_speed(index, 200)
+    before = deepcopy(model.level.data)
+    model.set_type_weight("TestAI", 120)
+    assert _speed(model, index) == pytest.approx(200) and _speed(model, PATROL) == pytest.approx(80)
+    model.undo()
+    assert model.level.data == before and model.blueprint("TestAI")["overrides"]["Mass"] == {"value": 60}
+
+
+def test_speed_of_a_type_reaches_entities_with_their_own_weight(model) -> None:
+    index = model.add_entity("TestAI", 100, 100)
+    model.set_weight(index, 30)
+    model.set_type_speed("TestAI", 160)
+    assert _speed(model, index) == pytest.approx(160) and _speed(model, PATROL) == pytest.approx(160)
+
+
+def test_damaged_component_of_an_entity(model) -> None:
+    path = model.storage.path("level", "Tests")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["entities"][0]["overrides"]["Truc"] = 5
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(StorageError, match="abîmé"):
+        model.open_level("Tests")
+
+
+def test_weight_of_zero(model) -> None:
+    model.set_values(PATROL, {"Mass": {"value": 0}}, "")
+    assert _speed(model, PATROL) > 0
+    model.set_weight(PATROL, 60)

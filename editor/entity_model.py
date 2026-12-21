@@ -320,8 +320,7 @@ class EntityActions:
     def set_type_size(self, name: str, width: float, height: float) -> None:
         """Change the size of a type; the feet of its entities of this level stay where they are."""
         label = "Changer la taille du type"
-        old = {i: self.hitbox(i) for i in range(PLAYER, len(self.entities()))
-               if str(self.entity(i).get("name")).casefold() == name.casefold()}
+        old = {i: self.hitbox(i) for i in self._entities_of(name)}
         self.history.begin(label)
         try:
             self.set_type_values(name, {"Hitbox": {"width": width, "height": height}}, label)
@@ -337,12 +336,34 @@ class EntityActions:
         parts = {"Mass": {"value": mass}}
         if "walk" in capabilities(self.blueprint(name)):
             parts["Walk"] = {"run_speed": _run_speed(self.type_speed(name), mass)}
-        self.set_type_values(name, parts, "Changer le poids du type")
+        self._set_type_speed(name, parts, "Changer le poids du type")
 
     def set_type_speed(self, name: str, speed: float) -> None:
         """Change the speed of a type on the ground, in pixels per second."""
         run = _run_speed(speed, effective(self.blueprint(name), {}, "Mass")["value"])
-        self.set_type_values(name, {"Walk": {"run_speed": run}}, "Changer la vitesse du type")
+        self._set_type_speed(name, {"Walk": {"run_speed": run}}, "Changer la vitesse du type")
+
+    def _set_type_speed(self, name: str, parts: dict[str, dict], label: str) -> None:
+        """
+        Set values of a type that change its speed or what a speed is stored as. In this level, an
+        entity with a speed of its own keeps it, and the others follow the type whatever they weigh.
+        """
+        old, speeds = self.type_speed(name), {i: self.speed(i) for i in self._entities_of(name)}
+        self.history.begin(label)
+        try:
+            self.set_type_values(name, parts, label)
+            for index, speed in speeds.items():
+                wanted = self.type_speed(name) if abs(speed - old) < 0.01 else speed
+                if abs(self.speed(index) - wanted) >= 0.01:
+                    run = _run_speed(wanted, self.value(index, "Mass")["value"])
+                    self.set_values(index, {"Walk": {"run_speed": run}}, label)
+        finally:
+            self.history.end()
+
+    def _entities_of(self, name: str) -> list[int]:
+        """Entities of a type in this level, PLAYER included."""
+        return [i for i in range(PLAYER, len(self.entities()))
+                if str(self.entity(i).get("name")).casefold() == name.casefold()]
 
     def set_capability(self, name: str, capability: str, on: bool) -> None:
         """Add or remove a capability of a type."""
@@ -376,6 +397,9 @@ class EntityActions:
         uses = self.type_uses(name)
         if uses:
             raise StorageError(f"Ce type est utilisé dans : {', '.join(uses)}.")
+        if self.level.name in self.storage.type_uses(name):
+            raise StorageError("Ce type est encore utilisé par ce niveau tel qu'il est enregistré : "
+                               "enregistrez d'abord le niveau.")
         self.storage.delete("blueprint", name)
         self.documents.pop(("blueprint", name), None)
         self._types.pop(name, None)

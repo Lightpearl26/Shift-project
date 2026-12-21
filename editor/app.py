@@ -117,6 +117,7 @@ class EditorApp:
         self.captured = None
         self._engine: Engine = Engine()
         self._drawable: dict[str, bool] = {}    # entities tried by reload_level()
+        self._after_field: Callable[[], object] | None = None      # to do once the field is left
         self._closing: bool = False
         self._fit: bool = False                 # show the whole map once the view has its size
         self._point: tuple[float, float] | None = None      # to show in the middle, likewise
@@ -196,7 +197,9 @@ class EditorApp:
         place = f"{last.filename}:{last.lineno}"
         count = self._errors[1] + 1 if self._errors[0] == place else 1
         self._errors = (place, count)
-        self.dialog = None                      # it may be what fails
+        self.dialog = None                      # it may be what fails, as the panel of a selection
+        self.chosen_type, self.tools.entities.chosen = None, []
+        self.tools.entities.pointing = None
         self.tools.finish()
         self.model.history.end()
         self.notify("Une erreur est survenue, votre travail est conservé. "
@@ -227,6 +230,15 @@ class EditorApp:
             self._check_level(dt)
             self._warn_copy(self.recovery.update(dt, self.model))
         self._draw_panels()
+        after, self._after_field = self._after_field, None
+        if after is not None:
+            after()                             # the panels have just stored what was typed
+        elif ui.focus is not None and self.dialog is None:
+            self._after_field = next((action for combo, action in (("ctrl+s", self.save),
+                                                                   ("f5", self.play.start))
+                                      if ui.frame.shortcut(combo)), None)
+            if self._after_field is not None:
+                ui.focus = None
         if self.level is not None:
             self._update_view()
             self._use_tools()
@@ -483,9 +495,11 @@ class EditorApp:
             for (kind, name), doc in model.documents.items():
                 if kind == "tilemap":
                     AssetsRegistry.set_memory(kind, name, self._drawable_map(doc))
-        for (kind, name), doc in model.documents.items():
-            if kind == "blueprint":
-                AssetsRegistry.set_memory(kind, name, doc.data)
+        for name in {"player", *(str(e.get("name")) for e in model.entities())}:
+            try:                                # as the panels show it, whatever was loaded before
+                AssetsRegistry.set_memory("blueprint", name, model.blueprint(name))
+            except StorageError:
+                AssetsRegistry.invalidate("blueprint", name)
         data = model.level.data
         entities = [e for e in model.entities() if self._drawable_entity(e)]
         AssetsRegistry.set_memory("level", model.level.name, {**data, "entities": entities})
@@ -732,7 +746,10 @@ class EditorApp:
         self.chosen_type, self.tools.entities.chosen = None, [index]
 
     def show_problem(self, problem: Problem) -> None:
-        """Show what a problem is about."""
+        """Show what a problem is about, if the level has not changed since it was found."""
+        if self.check_in is not None and problem not in check(self.model) + self.play_problems:
+            self.check_in = 0.0
+            return
         if problem.position is not None:
             self.show_point(problem.position)
         if problem.entity is not None:
@@ -751,9 +768,12 @@ class EditorApp:
             else:
                 self.model.set_entity_type(for_entity, name)
 
-        label = self.type_label(source)
-        self._show(NameDialog("Nouveau type d'entité", self.model.storage.free_name("blueprint", label),
-                              create, f"Copie de « {label} », qui ne change pas. Le nouveau type servira "
+        label, shown = self.type_label(source), {self.type_label(name).casefold() for name in self.types}
+        name, number = label, 1
+        while name.casefold() in shown or self.model.storage.exists("blueprint", name):
+            number += 1
+            name = f"{label} {number}"
+        self._show(NameDialog("Nouveau type d'entité", name, create, f"Copie de « {label} », qui ne change pas. Le nouveau type servira "
                               "dans tous les niveaux."))
 
     def ask_delete_type(self, name: str) -> None:
@@ -846,6 +866,7 @@ class EditorApp:
     def refresh_files(self) -> None:
         """Read again the names of the files offered in the lists."""
         storage = self.model.storage
+        self._drawable.clear()
         self.tilesets = storage.names("tileset")
         self.types = sorted(storage.names("blueprint"),
                             key=lambda name: (name != "player", self.type_label(name).casefold()))

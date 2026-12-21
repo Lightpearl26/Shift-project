@@ -147,3 +147,12 @@ def test_escape_gives_the_point_up(model, tool) -> None:
     tool.entities.pointing = ("target2_x", "target2_y")
     tool.cancel()
     assert tool.entities.pointing is None and tool.entities.chosen == [NEW]
+
+
+def test_entity_standing_on_its_point_is_moved(model, tool) -> None:
+    """The point under the entity never takes the mouse from it, even zoomed out."""
+    tool.entities.pixel = 8
+    tool.press((0, 0), (362, 396))
+    tool.drag((0, 0), (500, 396))
+    tool.release()
+    assert model.hitbox(NEW)[0] > 361 and model.behaviour(NEW)[1] == DEFAULTS
