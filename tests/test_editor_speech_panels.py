@@ -312,3 +312,27 @@ def test_problem_opens_the_dialog_or_the_block(app) -> None:
     app.show_problem(next(p for p in app.problems if p.script))
     app.drive.frame(2)
     assert app.blocks.shown and app.blocks.path == (0, 1) and app.tools.entities.chosen == [2]
+
+
+def test_dialog_changed_outside(talk) -> None:
+    app = talk((["un"], None))
+    path = app.model.storage.path("dialog", "essai")
+    path.write_text(write([Speech("essai", ["un", "ailleurs"])]), encoding="utf-8")
+    app.speech.set_paragraph(0, "ici")
+    assert app.message_error and "en dehors de l'éditeur" in app.message
+    assert app.speech.speech.paragraphs == ["un", "ailleurs"]
+    path.unlink()
+    app.speech.set_paragraph(0, "ici")
+    assert app.speech.file is None and "introuvable" in app.message
+
+
+def test_closing_while_typing_asks(talk, window) -> None:
+    app = talk((["un"], None))
+    app.drive.click_on(area(0))
+    app.drive.type(" deux")
+    window.close()
+    app.drive.frame(2)
+    assert not app.should_close() and app.dialog is not None and said(app).paragraphs == ["un deux"]
+    app.drive.click_on("dialog:0")
+    assert app.should_close()
+    assert "un deux" in app.model.storage.path("dialog", "essai").read_text(encoding="utf-8")

@@ -19,7 +19,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from contextlib import contextmanager
 from copy import deepcopy
-from typing import Iterator
+from typing import Iterable, Iterator
 from unicodedata import combining, normalize
 import re
 
@@ -257,9 +257,13 @@ def uses(script: Script, name: str) -> int:
                for item in _holders(script) for value in item.params.values())
 
 
-def make_setting(script: Script, item: Block | Condition, names: tuple[str, ...], label: str) -> None:
-    """Let each entity have its own value; names: ("target", "y") for a point."""
-    taken = {arg.name for arg in script.args}
+def make_setting(script: Script, item: Block | Condition, names: tuple[str, ...], label: str,
+                 kept: Iterable[str] = ()) -> None:
+    """
+    Let each entity have its own value. names: ("target", "y") for a point. kept: names the entities
+    still have a value for, from settings removed since.
+    """
+    taken = {arg.name for arg in script.args} | set(kept)
     ends = ("_x", "_y") if len(names) == 2 else ("",)
     plain = "".join(c for c in normalize("NFD", label.lower()) if not combining(c))
     base = name = re.sub(r"[^a-z0-9]+", "_", plain).strip("_") or "reglage"
@@ -268,9 +272,11 @@ def make_setting(script: Script, item: Block | Condition, names: tuple[str, ...]
         number += 1
         name = f"{base}_{number}"
     kind = _kind_of(item, names[0])
-    label = " ".join(label.split())
-    for key, end in zip(names, ends):
-        value = item.params.get(key)
+    label, values = " ".join(label.split()), [item.params.get(key) for key in names]
+    if kind == "int":                           # the fields accept decimals
+        values = [int(v) if isinstance(v, float) and v.is_integer() else v for v in values]
+        kind = "float" if any(isinstance(v, float) for v in values) else kind
+    for key, end, value in zip(names, ends, values):
         script.args.append(Arg(name + end, kind, None if value is None else literal(value),
                                label + end.replace("_", " ").upper()))
         item.params[key] = f"${name}{end}"

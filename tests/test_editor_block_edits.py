@@ -19,7 +19,7 @@ from game_libs.ecs_core.ai.vocabulary import COMMANDS, CONDITIONS, phrase_of
 # import editor
 from editor import block_edits as edits
 from editor.blocks import Block, Unwritable, read, write
-from editor.scripts import points, settings
+from editor.scripts import needs, points, settings
 
 HEAD = "page:\n    condition: True\n    commands:\n"
 
@@ -218,3 +218,15 @@ def test_variables() -> None:
     found = script("set_variable b 1", "if variable(a==1):", "    set_variable b 2",
                    "if variable(move_failed==True):", "    idle")
     assert edits.variables(found) == ["b", "a"]
+
+
+@pytest.mark.parametrize("line, kind, values", [("move_to 100.5 20", "float", (100.5, 20)),
+                                                ("move_to 100.0 20", "int", (100, 20)),
+                                                ("move_to 100 20", "int", (100, 20))])
+def test_point_with_decimals_becomes_a_setting(line, kind, values) -> None:
+    found = read(f"page:\n    condition: True\n    commands:\n        {line}\n")
+    edits.make_setting(found, edits.at(found, (0, 0)), ("target", "y"), "Point A")
+    text = write(found)
+    assert [arg.type for arg in found.args] == [kind, kind]
+    assert [setting.default for setting in settings(text)] == list(values)
+    needs(text, {})

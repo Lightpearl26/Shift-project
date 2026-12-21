@@ -23,7 +23,7 @@ import re
 from .blocks import title
 from .documents import Document
 from .entity_rules import display_name, effective
-from .storage import TEMPLATES, StorageError, check_name, check_word
+from .storage import TEMPLATES, ExternalChange, StorageError, check_name, check_word
 
 CHANGES: dict[str, str] = {"ai_script": "script", "dialog": "dialog"}   # kind of file -> of Change
 
@@ -45,14 +45,20 @@ class ScriptActions:
             return data and title(data["text"]) or name[len(TEMPLATES):]
         return name
 
-    def set_text(self, kind: str, name: str, text: str, label: str) -> None:
-        """Change a text; saved with the level."""
+    def set_text(self, kind: str, name: str, text: str, label: str, base: str | None = None) -> None:
+        """
+        Change a text; saved with the level. base: the text that was changed, ExternalChange when
+        the file is no longer the same.
+        """
         _not_a_template(name)
-        key = (kind, name)
-        if self.text(kind, name) == text:
+        key, current = (kind, name), self.text(kind, name)
+        if base is not None and current != base:
+            raise ExternalChange(f"« {name} » a été modifié en dehors de l'éditeur : le voici tel qu'il est "
+                                 "maintenant. Refaites votre changement.")
+        if current == text:
             return
         if key not in self.documents:
-            self.documents[key] = Document(kind, name, {"text": self.text(kind, name)})
+            self.documents[key] = Document(kind, name, {"text": current})
         self._set(label, self.documents[key], {"text": text}, CHANGES[kind])
 
     def create_text(self, kind: str, name: str, text: str) -> None:
@@ -121,6 +127,11 @@ class ScriptActions:
         """Types of entities running a script unless told otherwise."""
         return [where for kind, where, script, _ in self._behaviours(saved)
                 if kind == "type" and script.casefold() == name.casefold()]
+
+    def script_arguments(self, name: str) -> set[str]:
+        """Names of the settings whose value is kept by entities or types running a script."""
+        return {key for _, _, script, args in self._behaviours(False)
+                if script.casefold() == name.casefold() for key in args}
 
     def dialog_uses(self, name: str, saved: bool = False) -> list[str]:
         """What says a dialog, ready to be shown."""

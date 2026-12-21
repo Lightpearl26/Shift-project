@@ -268,7 +268,8 @@ def _ask_setting(app: EditorApp, item: Block | Condition, names: tuple[str, ...]
     def create(name: str) -> None:
         if not name.strip():
             raise StorageError("Donnez-lui un nom.")
-        change("Créer un réglage", lambda script, target: edits.make_setting(script, target, names, name))
+        change("Créer un réglage", lambda script, target: edits.make_setting(
+            script, target, names, name, app.model.script_arguments(app.blocks.name)))
 
     def ask_name() -> None:
         app.dialog = NameDialog(title, label, create,

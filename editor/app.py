@@ -229,6 +229,10 @@ class EditorApp:
     def _check_close(self) -> None:
         if DisplayManager.should_close() and not self._closing:
             DisplayManager.window.cancel_close()
+            if self.mode == "edit" and self.ui.focus is not None and self.dialog is None:
+                self.ui.focus = None            # what is being typed is stored first
+                self._after_field = lambda: self.when_saved(self._close)
+                return
             self.play.stop()
             self.when_saved(self._close)
 

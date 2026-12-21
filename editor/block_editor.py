@@ -123,6 +123,7 @@ class BlockEditor:
         Change the blocks as one step of the history: action changes the script it receives and
         returns the path of what is chosen next. False, with a message, when it is refused.
         """
+        self.picking = None                     # the block that waited for a point may go away
         script = read(self.text)
         try:
             path = action(script)
@@ -132,7 +133,12 @@ class BlockEditor:
             return False
         self._editing = True
         try:
-            self.app.model.set_text("ai_script", self.name, text, label)
+            self.app.model.set_text("ai_script", self.name, text, label, self.text)
+        except StorageError as e:               # changed or removed by another program
+            self.app.notify(str(e), error=True)
+            self.path = None
+            self._load()
+            return False
         finally:
             self._editing = False
         self._load()

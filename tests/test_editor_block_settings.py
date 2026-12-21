@@ -212,3 +212,28 @@ def test_settings_of_the_script(opened) -> None:            # noqa: F811
     _click(app, "arg:pause:remove")
     assert lines(app)[0] == "wait 4.0" and "rien" not in app.model.text("ai_script", "essai")
     assert "script:delete" in app.drive.rects
+
+
+# ----- Found by the review ----- #
+def test_deleting_the_block_whose_point_is_being_chosen(opened) -> None:    # noqa: F811
+    app = opened("move_to 1 2", "move_to 700 800")
+    _click(app, f"{choose(app, 0, 0)}:target:pick")
+    _click(app, "block:delete")
+    assert app.blocks.picking is None and app.blocks.shown and lines(app) == ["move_to 700 800"]
+    app.drive.click(*app.viewport.rect.center)
+    app.drive.frame()
+    assert lines(app) == ["move_to 700 800"]
+
+
+def test_new_setting_ignores_values_left_by_an_old_one(opened) -> None:     # noqa: F811
+    app = opened("wait 1.0")
+    key = choose(app, 0, 0)
+    _click(app, f"{key}:duration:setting")
+    _name(app, "Pause")
+    app.model.set_arguments(2, {"pause": 3.0})
+    app.drive.frame()
+    _click(app, f"{key}:duration:setting")
+    assert lines(app) == ["wait 1.0"]
+    _click(app, f"{key}:duration:setting")
+    _name(app, "Pause")
+    assert lines(app) == ["wait $pause_2"] and app.model.behaviour(2)[1]["pause_2"] == 1.0

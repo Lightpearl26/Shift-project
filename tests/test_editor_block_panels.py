@@ -276,3 +276,27 @@ def test_large_script(opened) -> None:
         app.drive.frame()
         times.append(perf_counter() - start)
     assert sorted(times)[20] < 0.016, f"budget: {sorted(times)[20] * 1000:.1f} ms"
+
+
+# ----- Files changed by another program ----- #
+def test_behaviour_changed_outside(opened) -> None:
+    app = opened("wait 1.0")
+    app.save()
+    path = app.model.storage.path("ai_script", "essai")
+    app.model.documents.pop(("ai_script", "essai"), None)
+    app.open_script("essai")
+    app.drive.frame()
+    path.write_text(script("wait 1.0", "jump"), encoding="utf-8")
+    app.blocks.add(WAIT)
+    assert app.message_error and "en dehors de l'éditeur" in app.message
+    assert lines(app) == ["wait 1.0", "jump"] and [b.cmd for b in app.blocks.script.situations[0].blocks][-1] == "jump"
+    app.blocks.add(WAIT)
+    app.save()
+    assert path.read_text(encoding="utf-8").count("jump") == 1 and lines(app)[-1] == "wait 1.0"
+
+
+def test_behaviour_deleted_outside(opened) -> None:
+    app = opened("wait 1.0")
+    app.model.storage.path("ai_script", "essai").unlink()
+    app.blocks.add(WAIT)
+    assert app.blocks.name is None and "introuvable" in app.message

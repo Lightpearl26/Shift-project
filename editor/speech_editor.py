@@ -149,7 +149,12 @@ class SpeechEditor:
         except Unwritable as e:
             self.app.notify(str(e), error=True)
             return False
-        self.app.model.set_text("dialog", self.file, text, label)
+        try:
+            self.app.model.set_text("dialog", self.file, text, label, self.text)
+        except StorageError as e:               # changed or removed by another program
+            self.app.notify(str(e), error=True)
+            self.refresh()
+            return False
         return True
 
     def set_paragraph(self, rank: int, text: str) -> None:
@@ -158,14 +163,15 @@ class SpeechEditor:
 
     def add_paragraph(self) -> None:
         """Add a text at the end, ready to be typed."""
-        self.edit("Ajouter un texte", lambda speech: speech.paragraphs.append(""))
+        if not self.edit("Ajouter un texte", lambda speech: speech.paragraphs.append("")):
+            return
         self.paragraph = self.typing = len(self.speech.paragraphs) - 1
 
     def move_paragraph(self, rank: int, step: int) -> None:
         """Move a text up (-1) or down (1)."""
-        self.edit("Déplacer un texte",
-                  lambda speech: speech.paragraphs.insert(rank + step, speech.paragraphs.pop(rank)))
-        self.paragraph = rank + step
+        if self.edit("Déplacer un texte",
+                     lambda speech: speech.paragraphs.insert(rank + step, speech.paragraphs.pop(rank))):
+            self.paragraph = rank + step
 
     def remove_paragraph(self, rank: int) -> None:
         """Remove a text."""
@@ -177,8 +183,8 @@ class SpeechEditor:
 
     def remove(self) -> None:
         """Remove this dialog from a file holding others."""
-        self._edit_file("Supprimer un dialogue", lambda speeches: speeches.remove(self.speech))
-        self.close()
+        if self._edit_file("Supprimer un dialogue", lambda speeches: speeches.remove(self.speech)):
+            self.close()
 
     def tied(self) -> bool:
         """It goes on with dialogs only its file has: a copy elsewhere would lose them."""
