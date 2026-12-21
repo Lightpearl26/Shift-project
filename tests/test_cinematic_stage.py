@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+
+"""
+tests.test_cinematic_stage
+___________________________________________________________________________________________________
+Description:
+    A level put in the state of a scene at an instant, both ways, and given back to the game.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from copy import deepcopy
+
+# import external modules
+import pyaudiogame as pa
+import pytest
+
+# import game_libs
+from game_libs.assets_registry import AssetsRegistry
+from game_libs.cinematic.script import CinematicError, parse
+from game_libs.cinematic.stage import STEP, Stage
+from game_libs.header import ComponentTypes as C
+from game_libs.managers.audio import AudioManager
+from game_libs.navigation import service
+
+from .helpers_scene import (BARS, COMPANION, FLOOR_Y, HERO, actor, entity, evasion, forget_prison, open_prison,
+                            run, scene)
+
+pytestmark = pytest.mark.gpu
+
+
+@pytest.fixture(autouse=True)
+def setup(dm, monkeypatch, tmp_path):
+    AudioManager.init(pa.AudioSession.offline())
+    monkeypatch.setattr(service, "DEFAULT_FOLDER", str(tmp_path))
+    yield
+    forget_prison()
+    AudioManager.shutdown()
+
+
+def staged(session, data: dict | None = None) -> Stage:
+    stage = Stage(session.level, parse("evasion", data or evasion()))
+    stage.start(stage.cinematic.passages[0])
+    return stage
+
+
+def pos(session, id: str) -> tuple[float, float]:
+    level = session.level
+    return tuple(level.engine.get_component(level.find(id).eid, C.HITBOX).pos)
+
+
+def get(session, id: str, component):
+    return session.engine.get_component(session.level.find(id).eid, component)
+
+
+IDLE = entity(*COMPANION, "e1", None)
+
+
+def test_show_places_actors_and_camera() -> None:
+    session = open_prison(IDLE)
+    stage = staged(session)
+    stage.show(1)
+    assert pos(session, "e1") == (850, FLOOR_Y)
+    assert tuple(get(session, "e1", C.NEXTPOSITION).value) == (850, FLOOR_Y)
+    assert get(session, "e1", C.XDIRECTION).value == -1
+    state = get(session, "e1", C.STATE)
+    assert state.has_flag("WALKING") and state.has_flag("ON_GROUND")
+    assert tuple(session.level.camera.pos) == (980, 540) and session.level.camera_held
+    stage.show(2.5)
+    assert not state.has_flag("WALKING") and pos(session, "e1") == (500, FLOOR_Y)
+    run(session, 0.5)
+    assert pos(session, "e1") == (500, FLOOR_Y) and pos(session, "player") == HERO
+
+
+def test_going_back_gives_everything_back() -> None:
+    session = open_prison(IDLE)
+    before = deepcopy(session.level.tilemap.grid)
+    data = evasion()
+    data["passages"][0]["tracks"][2]["keys"].append({"t": 3, "visible": False, "sprite": "player", "facing": 1})
+    stage, eid = staged(session, data), session.level.find("e1").eid
+    sprite = session.level.find("e1").sprite
+    stage.show(4)
+    assert all(session.level.tilemap.grid[y][x] == -1 for x, y, _ in BARS)
+    assert eid in session.engine.absent and session.level.find("e1").sprite.name == "player"
+    stage.show(0)
+    assert session.level.tilemap.grid == before
+    assert eid not in session.engine.absent and session.level.find("e1").sprite is sprite
+    assert pos(session, "e1") == COMPANION and tuple(session.level.camera.pos) == (960, 540)
+
+
+def test_only_actors_with_a_position_are_held() -> None:
+    session = open_prison(entity(600, 200, "e1", None))
+    stage = staged(session, scene(actor("e1", {"t": 0, "visible": True})))
+    stage.show(0)
+    assert not session.engine.held
+    run(session, 0.5)
+    assert pos(session, "e1")[1] > 200
+
+
+def test_an_actor_waiting_for_its_first_key_stays() -> None:
+    session = open_prison(entity(600, 200, "e1", None))
+    stage = staged(session, scene(actor("e1", {"t": 2, "pos": [700, 200]})))
+    stage.show(1)
+    run(session, 0.5)
+    assert pos(session, "e1") == (600, 200)
+
+
+def test_release_gives_back_the_physics_and_the_script() -> None:
+    script = ("page:\n    condition: True\n    commands:\n        set_variable begun True\n        wait 0.3\n"
+              "        set_variable begun False\n        wait 60\n")
+    session = open_prison(entity(*COMPANION, "e1"), scripts={"follow": script})
+    memory = get(session, "e1", C.AI)._ai_state
+    run(session, 1)
+    assert memory["begun"] is False
+    stage = staged(session, scene(actor("e1", {"t": 0, "pos": [600, 200]})))
+    stage.show(1)
+    stage.release()
+    assert not session.engine.held and not session.level.camera_held
+    run(session, 0.2)
+    assert pos(session, "e1")[1] > 200 and memory["begun"] is True
+    run(session, 1)
+    stage = staged(session, scene(actor("e1", {"t": 0, "pos": [600, 200]})))
+    stage.release(keep=session.level.find("e1").eid)
+    run(session, 0.2)
+    assert memory["begun"] is False
+
+
+def test_an_actor_left_in_a_wall_is_moved_to_the_nearest_free_place() -> None:
+    session = open_prison(IDLE)
+    stage = staged(session, scene(actor("e1", {"t": 0, "pos": [600, 500]})))
+    stage.show(1)
+    assert pos(session, "e1") == (600, 500)
+    stage.release()
+    freed = pos(session, "e1")
+    assert freed[0] == 600 and FLOOR_Y - STEP < freed[1] <= FLOOR_Y
+    stage = staged(session, scene(actor("e1", {"t": 0, "pos": [90000, 500]})))
+    stage.show(1)
+    stage.release()
+    assert pos(session, "e1") == freed                  # nothing free around: where it was
+
+
+def test_the_companion_goes_through_opened_bars(monkeypatch) -> None:
+    session = open_prison(start="", scenes={})
+    run(session, 4)
+    assert pos(session, "e1")[0] > 8 * 48 + 48
+    stage = staged(session, scene({"kind": "tiles", "name": "b", "keys": [{"t": 1, "cells": BARS}]}))
+    stage.show(1)
+    stage.release()
+    run(session, 6)
+    assert pos(session, "e1")[0] < 300
+
+
+def test_graphs_of_the_scenes_are_ready(monkeypatch) -> None:
+    session = open_prison(start="evasion")
+    built = []
+    monkeypatch.setattr(service, "load_or_build", lambda *a, **k: built.append(a))
+    from game_libs.ecs_core.physics import Body
+    body = Body.from_engine(session.engine, session.level.find("e1").eid)
+    closed = session.level.nav.graph_for(body)
+    stage = staged(session)
+    stage.show(4)
+    opened = session.level.nav.graph_for(body)
+    assert opened is not closed and not built
+    stage.show(0)
+    assert session.level.nav.graph_for(body) is closed and not built
+
+
+@pytest.mark.parametrize("track", [actor("e9", {"t": 0, "pos": [1, 1]}),
+                                   {"kind": "camera", "keys": [{"t": 0, "follow": "e9"}]}])
+def test_unknown_actor(track) -> None:
+    session = open_prison(IDLE)
+    with pytest.raises(CinematicError, match="evasion"):
+        staged(session, scene(track))
+    assert not session.engine.held
+
+
+def test_tiles_outside_or_unknown_are_left_out() -> None:
+    session = open_prison(IDLE)
+    before = deepcopy(session.level.tilemap.grid)
+    staged(session, scene({"kind": "tiles", "name": "b", "keys": [
+        {"t": 0, "cells": [[-1, 0, -1], [500, 3, -1], [2, 2, 9999], [2, 3, -7]]}]})).show(1)
+    assert session.level.tilemap.grid == before
+
+
+def test_a_level_with_a_damaged_scene_still_loads() -> None:
+    session = open_prison(start="evasion", scenes={"evasion": {"level": "Prison"}})
+    assert session.level.nav is not None
+    AssetsRegistry.invalidate("cinematic", "evasion")

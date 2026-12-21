@@ -11,7 +11,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
-from .cache import DEFAULT_FOLDER, load_or_build, profile_key
+from .cache import DEFAULT_FOLDER, load_or_build, map_key, profile_key
 
 if TYPE_CHECKING:
     from ..ecs_core.physics import Body
@@ -27,7 +27,8 @@ class NavService:
         self.dt = dt
         self.cache_folder = cache_folder or DEFAULT_FOLDER
         self.searches = 0
-        self._graphs: dict[str, NavGraph] = {}
+        self._graphs: dict[str, NavGraph] = {}      # of the map as it is now
+        self._layouts: dict[str, dict[str, NavGraph]] = {}       # by map, those already met
         self._budget = True
         self._queue: list[int] = []         # requesters denied a search, served first
         self._asked: set[int] = set()       # requesters seen this tick
@@ -36,8 +37,19 @@ class NavService:
         """Graph for bodies with template's physics profile (memory, then disk cache)."""
         key = profile_key(template, self.dt)
         if key not in self._graphs:
+            self._layouts.setdefault(map_key(self.tilemap), self._graphs)
             self._graphs[key] = load_or_build(self.tilemap, template, self.dt, self.cache_folder)
         return self._graphs[key]
+
+    def prepare(self, template: Body, tilemap: TilemapData) -> None:
+        """Have the graph ready for the day the map becomes this one."""
+        graphs, key = self._layouts.setdefault(map_key(tilemap), {}), profile_key(template, self.dt)
+        if key not in graphs:
+            graphs[key] = load_or_build(tilemap, template, self.dt, self.cache_folder)
+
+    def map_changed(self) -> None:
+        """Tiles of the map were modified in place: use the graphs of the map it is now."""
+        self._graphs = self._layouts.setdefault(map_key(self.tilemap), {})
 
     def new_tick(self) -> None:
         """Start a physics tick: one A* search becomes available."""

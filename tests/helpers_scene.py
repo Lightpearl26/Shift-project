@@ -1,0 +1,99 @@
+# -*- coding: utf-8 -*-
+
+"""
+tests.helpers_scene
+___________________________________________________________________________________________________
+Description:
+    A small prison kept in memory: the hero behind bars on the left, a companion on the right that
+    follows the hero, and scenes to play there.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import game_libs
+from game_libs import config
+from game_libs.assets_registry import AssetsRegistry
+from game_libs.level_session import LevelSession
+
+DT = 1.0 / config.TPS_MAX
+WIDTH, HEIGHT = 40, 12
+FLOOR_Y = 10 * 48 - 24                              # centre of what stands on the floor
+HERO, COMPANION = (144, FLOOR_Y), (1200, FLOOR_Y)
+BARS = [[8, y, -1] for y in range(1, 10)]           # cells removed when the bars open
+FOLLOW = "page:\n    condition: True\n    commands:\n        move_to player\n"
+SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voilà enfin !\n    </paragraph>\n'
+          '    <paragraph>\n        Sors-moi de là !\n    </paragraph>\n</dialog>\n')
+
+
+def tiles() -> list[list[int]]:
+    """Walls all around, and bars at column 8."""
+    rows = [[0] * WIDTH, *([0, *[-1] * (WIDTH - 2), 0] for _ in range(HEIGHT - 3)), [0] * WIDTH, [0] * WIDTH]
+    for x, y, _ in BARS:
+        rows[y][x] = 0
+    return rows
+
+
+def entity(x: float, y: float, id: str = "", script: str | None = "follow", kind: str = "TestAI_ifelse",
+           **more) -> dict:
+    """Data of an entity of the level."""
+    ai = {"name": "AIPageLogic", "script": script, "args": {}} if script else {"name": "Idle"}
+    return {"name": kind, **({"id": id} if id else {}), "overrides": {"Hitbox": {"x": x, "y": y}, "AI": ai}, **more}
+
+
+def scene(*tracks: dict, length: float = 4, level: str = "Prison", **more) -> dict:
+    """Data of a scene with one passage."""
+    return {"level": level, **more, "passages": [{"name": "Début", "length": length, "tracks": list(tracks)}]}
+
+
+def actor(id: str, *keys: dict) -> dict:
+    """A track of a character."""
+    return {"kind": "entity", "entity": id, "keys": list(keys)}
+
+
+def evasion() -> dict:
+    """The scene of the prison: 4 s, a dialog at 2 s, the bars open at 3 s."""
+    return scene(
+        {"kind": "screen", "keys": [{"t": 0, "black": 1, "bars": 1}, {"t": 0.5, "black": 0}]},
+        {"kind": "camera", "keys": [{"t": 0, "pos": None}, {"t": 2, "pos": [1000, 540], "ease": "smooth"}]},
+        actor("e1", {"t": 0, "pos": None}, {"t": 2, "pos": [500, FLOOR_Y]}),
+        {"kind": "dialog", "keys": [{"t": 2, "dialog": "evasion"}]},
+        {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 3, "cells": BARS}]},
+        {"kind": "sound", "keys": [{"t": 3, "se": "gate"}, {"t": 3, "bgm": "run"}]})
+
+
+def write_prison(*entities: dict, start: str = "", hero: tuple[float, float] = HERO, scenes: dict | None = None,
+                 scripts: dict | None = None, dialogs: dict | None = None) -> None:
+    """Put the level and what it uses in memory."""
+    put = AssetsRegistry.set_memory
+    put("tilemap", "Prison", {"size": [WIDTH, HEIGHT], "bgm": "calm", "bgs": "", "tileset": "Cave", "tiles": tiles(),
+                              "parallax": []})
+    for name, text in {"follow": FOLLOW, **(scripts or {})}.items():
+        put("ai_script", name, text)
+    for name, text in {"evasion": SPEECH, **(dialogs or {})}.items():
+        put("dialog", name, text)
+    for name, data in {"evasion": evasion(), **(scenes or {})}.items():
+        put("cinematic", name, data)
+    put("level", "Prison", {
+        "tilemap": "Prison", "player": {"Hitbox": {"x": hero[0], "y": hero[1]}}, "camera": {"x": 960, "y": 540},
+        "entities": list(entities or [entity(*COMPANION, "e1")]), **({"cinematic": start} if start else {})})
+
+
+def forget_prison() -> None:
+    """Remove everything from memory."""
+    AssetsRegistry.clear_memory()
+    AssetsRegistry.clear_cache()
+
+
+def open_prison(*entities: dict, **options) -> LevelSession:
+    """write_prison(), then the game started on it."""
+    write_prison(*entities, **options)
+    session = LevelSession("Prison")
+    session.load()
+    session.enter()
+    return session
+
+
+def run(session: LevelSession, seconds: float) -> None:
+    """Let the game go on, one tick at a time."""
+    for _ in range(round(seconds / DT)):
+        session.update(DT + 1e-9)

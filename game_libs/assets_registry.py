@@ -310,11 +310,17 @@ class AssetsRegistry:
         from .navigation.service import NavService
         from .ecs_core.ai.components import Idle
         from .ecs_core.physics import Body
+        from .cinematic.stage import maps_of
         level.nav = NavService(level.tilemap, nav_dt())
+        bodies = []
         for entity in level.entities:
             if (all(engine.has_component(entity.eid, c) for c in (C.AI, C.MASS, C.WALK))
                     and not isinstance(engine.get_component(entity.eid, C.AI).logic, Idle)):
-                level.nav.graph_for(Body.from_engine(engine, entity.eid))
+                bodies.append(Body.from_engine(engine, entity.eid))
+                level.nav.graph_for(bodies[-1])
+        for tilemap in maps_of(level) if bodies else ():        # as the scenes will change it
+            for body in bodies:
+                level.nav.prepare(body, tilemap)
 
     @classmethod
     def new_entity(cls, engine: Engine, entity_data: dict, is_player: bool=False) -> EntityData:

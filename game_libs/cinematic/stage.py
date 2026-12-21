@@ -1,0 +1,294 @@
+# -*- coding: utf-8 -*-
+
+"""
+game_libs.cinematic.stage
+___________________________________________________________________________________________________
+Description:
+    A level put in the state a scene has at an instant: characters, camera and tiles. The game and
+    the editor show their scenes with it.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from __future__ import annotations
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Iterator
+
+# import game_libs
+from .. import logger
+from ..assets_registry import AssetsRegistry
+from ..ecs_core.ai_input import release_ai_keys
+from ..geometry import Vector2
+from ..header import ComponentTypes as C
+from ..rendering.tilemap_renderer import TilemapRenderer
+from .script import CAMERA, Actor, Bases, Cell, Cinematic, CinematicError, Frame, Passage, Point, Shot, frame_at
+
+if TYPE_CHECKING:
+    from ..level.entity import EntityData
+    from ..level.level import Level
+    from ..level.sprite import SpriteSheet
+    from ..level.tilemap import TilemapData
+
+# animation -> states of an entity that show it
+FLAGS: dict[str, tuple[str, ...]] = {
+    "idle": ("ON_GROUND",), "walk": ("ON_GROUND", "WALKING"), "fall": ("FALLING",), "jump": ("JUMPING",),
+    "crouch": ("ON_GROUND", "CROUCHING"), "hang": ("HANGING",), "wall": ("WALL_STICKING",),
+    "climb": ("CLIMBING",), "dash": ("DASHING",),
+}
+MOVES: tuple[str, ...] = tuple({flag: None for flags in FLAGS.values() for flag in flags} | {
+    "RUNNING": None, "WALL_SLIDING": None})
+STEP: int = 8               # pixels between two places tried to get out of a wall
+REACH: int = 10             # tiles around which a free place is looked for
+
+
+@dataclass
+class _Cast:
+    """A character of the passage, and what it was before."""
+    entity: EntityData
+    held: bool
+    place: Point
+    facing: float
+    absent: bool
+    sprite: SpriteSheet | None
+
+
+# ----- Stage class ----- #
+class Stage:
+    """
+    Stage object
+
+    start() a passage, show() any instant of it in any order, then release() what it holds.
+    """
+
+    def __init__(self, level: Level, cinematic: Cinematic) -> None:
+        self.level: Level = level
+        self.cinematic: Cinematic = cinematic
+        self.passage: Passage | None = None
+        self.bases: Bases = {}
+        self._cast: dict[str, _Cast] = {}
+        self._tiles: dict[Cell, int] = {}           # cells changed -> tile they had
+        self._moves_camera: bool = False
+        for passage in cinematic.passages:
+            for track in passage.tracks:            # everything is there before anything moves
+                self._check(track)
+
+    def _check(self, track) -> None:
+        for key in track.keys:
+            follow, sprite = key.values.get("follow"), key.values.get("sprite")
+            if follow is not None:
+                self._entity(follow)
+            if sprite is not None:
+                try:
+                    AssetsRegistry.load_spritesheet(sprite)
+                except Exception as e:              # whatever a damaged file causes
+                    raise CinematicError(f"La cinématique « {self.cinematic.name} » utilise l'apparence "
+                                         f"« {sprite} », introuvable ou abîmée.") from e
+        if track.kind == "entity":
+            self._entity(track.target)
+
+    def _entity(self, id: str) -> EntityData:
+        entity = self.level.find(id)
+        if entity is None or not self.level.engine.has_component(entity.eid, C.HITBOX):
+            raise CinematicError(f"La cinématique « {self.cinematic.name} » utilise un personnage qui n'est "
+                                 "plus dans le niveau.")
+        return entity
+
+    # ----- Passage ----- #
+    def start(self, passage: Passage) -> None:
+        """Take the places everything has now, and hold what the passage moves."""
+        engine, camera = self.level.engine, self.level.camera
+        self.passage, self._cast = passage, {}
+        self.bases = {CAMERA: (camera.pos.x, camera.pos.y)}
+        for track in passage.tracks:
+            if track.kind != "entity":
+                continue
+            entity = self._entity(track.target)
+            place = tuple(engine.get_component(entity.eid, C.HITBOX).pos)
+            xdir = engine.get_component(entity.eid, C.XDIRECTION)
+            held = any(key.values.keys() & {"pos", "anim"} for key in track.keys)
+            self.bases[track.target] = place
+            self._cast[track.target] = _Cast(entity, held, place, xdir.value if xdir else 1.0,
+                                             entity.eid in engine.absent, entity.sprite)
+            if held:
+                engine.held.add(entity.eid)
+        self._moves_camera = any(track.kind == "camera" and track.keys for track in passage.tracks)
+        self.level.camera_held = self._moves_camera
+
+    def show(self, t: float) -> Frame:
+        """Put the level in the state of the passage at t."""
+        frame = frame_at(self.passage, t, self.bases)
+        for id, asked in frame.actors.items():
+            self._place(self._cast[id], asked)
+        if self._moves_camera:
+            self.level.camera.pos = Vector2(self.aim(frame.camera))
+        self._set_tiles(frame.tiles)
+        return frame
+
+    def aim(self, shot: Shot | None) -> Point:
+        """Where the camera is for a shot."""
+        if shot is None:
+            return self.bases[CAMERA]
+        (ax, ay), (bx, by) = (self._target(end) for end in (shot.start, shot.end))
+        return ax + (bx - ax) * shot.u, ay + (by - ay) * shot.u
+
+    def _target(self, target: Point | str) -> Point:
+        if isinstance(target, str):
+            return tuple(self.level.engine.get_component(self._entity(target).eid, C.HITBOX).pos)
+        return target
+
+    def _place(self, cast: _Cast, asked: Actor) -> None:
+        engine, entity = self.level.engine, cast.entity
+        absent = cast.absent if asked.visible is None else not asked.visible
+        (engine.absent.add if absent else engine.absent.discard)(entity.eid)
+        entity.sprite = cast.sprite if asked.sprite is None else AssetsRegistry.load_spritesheet(asked.sprite)
+        if cast.held:
+            _move(self.level, entity.eid, asked.pos or cast.place)
+            state = engine.get_component(entity.eid, C.STATE)
+            if state is not None:
+                state.remove_flag(*MOVES)
+                state.add_flag(*FLAGS[asked.anim])
+        xdir = engine.get_component(entity.eid, C.XDIRECTION)
+        if xdir is not None and (cast.held or asked.facing is not None):
+            xdir.value = float(asked.facing or cast.facing)
+
+    # ----- Tiles ----- #
+    def _set_tiles(self, asked: dict[Cell, int]) -> None:
+        """Change the tiles asked, and give the others back."""
+        tilemap = self.level.tilemap
+        changed = []
+        for x, y in self._tiles.keys() | asked.keys():
+            if not (0 <= x < tilemap.width and 0 <= y < tilemap.height):
+                continue
+            now = tilemap.grid[y][x]
+            tile = asked.get((x, y), self._tiles.get((x, y), now))
+            if tile != now and -1 <= tile < len(tilemap.tileset.tiles):
+                self._tiles.setdefault((x, y), now)
+                tilemap.grid[y][x] = tile
+                changed.append((x, y))
+        if changed:
+            TilemapRenderer.update_tiles(tilemap, changed)
+            _forget_paths(self.level)
+
+    # ----- End ----- #
+    def release(self, keep: int | None = None) -> None:
+        """
+        Give the characters and the camera back to the game, as they are. Their scripts start
+        again, except that of the entity keep.
+        """
+        engine = self.level.engine
+        for cast in self._cast.values():
+            if not cast.held:
+                continue
+            eid = cast.entity.eid
+            engine.held.discard(eid)
+            place = free_place(self.level, eid)
+            _move(self.level, eid, place or cast.place)
+            jump, ai = engine.get_component(eid, C.JUMP), engine.get_component(eid, C.AI)
+            if jump is not None:
+                jump.time_left, jump.forced = 0.0, False
+            if ai is not None and eid != keep:
+                restart(self.level, eid)
+        self._cast = {}
+        self.level.camera_held = False
+
+
+# ----- Helpers ----- #
+def _move(level: Level, eid: int, place: Point) -> None:
+    """Put the centre of an entity at a point, still."""
+    engine = level.engine
+    engine.get_component(eid, C.HITBOX).pos = Vector2(place)
+    following, velocity = engine.get_component(eid, C.NEXTPOSITION), engine.get_component(eid, C.VELOCITY)
+    if following is not None:
+        following.value = Vector2(place)
+    if velocity is not None:
+        velocity.value = Vector2(0, 0)
+
+
+def restart(level: Level, eid: int) -> None:
+    """The script of an entity goes back to its first action; what it remembers stays."""
+    ai = level.engine.get_component(eid, C.AI)
+    ai._cmd_state.clear()
+    if hasattr(ai.logic, "command_index"):
+        ai.logic.command_index = 0
+    controlled = level.engine.get_component(eid, C.CONTROLLED)
+    if controlled is not None and controlled.source == "ai":
+        release_ai_keys(level.engine, eid)
+
+
+def _forget_paths(level: Level) -> None:
+    """The map has changed: paths are looked for again."""
+    if getattr(level, "nav", None) is not None:
+        level.nav.map_changed()
+    for eid in level.engine.get_entities_with(C.AI):
+        state = level.engine.get_component(eid, C.AI)._cmd_state
+        for key in ("follower", "follower_target"):
+            state.pop(key, None)
+
+
+def free_place(level: Level, eid: int) -> Vector2 | None:
+    """The place of an entity, or the nearest one outside the walls; None when there is none around."""
+    hitbox, tilemap = level.engine.get_component(eid, C.HITBOX), level.tilemap
+    size = tilemap.tileset.tile_size
+    width, height = tilemap.width * size, tilemap.height * size
+    rect, center = hitbox.rect.copy(), Vector2(hitbox.pos)
+
+    def free(x: float, y: float) -> bool:
+        rect.center = (round(x), round(y))
+        return 0 <= x < width and 0 <= y < height and not tilemap.colliderect(rect)
+
+    if free(center.x, center.y):
+        return center
+    for ring in range(1, REACH * size // STEP + 1):
+        steps = range(-ring, ring + 1)
+        around = {(dx, dy) for dx in steps for dy in ((-ring, ring) if abs(dx) != ring else steps)}
+        for dx, dy in sorted(around, key=lambda d: (d[0] ** 2 + d[1] ** 2, d)):
+            x, y = center.x + dx * STEP, center.y + dy * STEP
+            if free(x, y):
+                return Vector2(x, y)
+    return None
+
+
+# ----- Scenes of a level ----- #
+def scenes_of(level: Level) -> list[str]:
+    """Names of the scenes that can be played in a level: at its start, or by its entities."""
+    found = [level.cinematic] if level.cinematic else []
+    for eid in level.engine.get_entities_with(C.AI):
+        for page in getattr(level.engine.get_component(eid, C.AI).logic, "pages", ()):
+            found += _asked([vars(command) for command in page.commands])
+    return list(dict.fromkeys(found))
+
+
+def _asked(commands: list[dict]) -> Iterator[str]:
+    """Scenes started by these commands and those inside their branches."""
+    for command in commands:
+        kargs = command["kargs"]
+        if command["cmd"] == "cinematic" and "name" in kargs:
+            yield str(kargs["name"])
+        elif command["cmd"] == "if":
+            yield from _asked([*(kargs.get("then") or ()), *(kargs.get("otherwise") or ())])
+
+
+def maps_of(level: Level) -> Iterator[TilemapData]:
+    """The map of a level each time one of its scenes changes some tiles."""
+    tilemap = level.tilemap
+    for name in scenes_of(level):
+        try:
+            cinematic = AssetsRegistry.load_cinematic(name)
+        except (OSError, ValueError) as e:          # said again when it is asked for
+            logger.warning(f"Cinematic [{name}] not prepared: {e}")
+            continue
+        if cinematic.level != level.name:
+            continue
+        grid, last = [row[:] for row in tilemap.grid], tilemap.grid
+        for passage in cinematic.passages:
+            keys = sorted((key for track in passage.tracks if track.kind == "tiles" for key in track.keys),
+                          key=lambda key: key.t)
+            for key in keys:
+                for (x, y), tile in key.values["cells"].items():
+                    if (0 <= x < tilemap.width and 0 <= y < tilemap.height
+                            and -1 <= tile < len(tilemap.tileset.tiles)):
+                        grid[y][x] = tile
+                if grid != last:
+                    last = [row[:] for row in grid]
+                    yield replace(tilemap, grid=last)
