@@ -14,12 +14,13 @@ ________________________________________________________________________________
 from game_libs import config
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.level_session import LevelSession
+from game_libs.managers.event import EventManager
 
 DT = 1.0 / config.TPS_MAX
-WIDTH, HEIGHT = 40, 12
-FLOOR_Y = 10 * 48 - 24                              # centre of what stands on the floor
+WIDTH, HEIGHT = 60, 26                              # larger than the screen
+FLOOR_Y = 24 * 48 - 24                              # centre of what stands on the floor
 HERO, COMPANION = (144, FLOOR_Y), (1200, FLOOR_Y)
-BARS = [[8, y, -1] for y in range(1, 10)]           # cells removed when the bars open
+BARS = [[8, y, -1] for y in range(1, 24)]           # cells removed when the bars open
 FOLLOW = "page:\n    condition: True\n    commands:\n        move_to player\n"
 SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voilà enfin !\n    </paragraph>\n'
           '    <paragraph>\n        Sors-moi de là !\n    </paragraph>\n</dialog>\n')
@@ -54,7 +55,7 @@ def evasion() -> dict:
     """The scene of the prison: 4 s, a dialog at 2 s, the bars open at 3 s."""
     return scene(
         {"kind": "screen", "keys": [{"t": 0, "black": 1, "bars": 1}, {"t": 0.5, "black": 0}]},
-        {"kind": "camera", "keys": [{"t": 0, "pos": None}, {"t": 2, "pos": [1000, 540], "ease": "smooth"}]},
+        {"kind": "camera", "keys": [{"t": 0, "pos": None}, {"t": 2, "pos": [1500, 700], "ease": "smooth"}]},
         actor("e1", {"t": 0, "pos": None}, {"t": 2, "pos": [500, FLOOR_Y]}),
         {"kind": "dialog", "keys": [{"t": 2, "dialog": "evasion"}]},
         {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 3, "cells": BARS}]},
@@ -74,7 +75,7 @@ def write_prison(*entities: dict, start: str = "", hero: tuple[float, float] = H
     for name, data in {"evasion": evasion(), **(scenes or {})}.items():
         put("cinematic", name, data)
     put("level", "Prison", {
-        "tilemap": "Prison", "player": {"Hitbox": {"x": hero[0], "y": hero[1]}}, "camera": {"x": 960, "y": 540},
+        "tilemap": "Prison", "player": {"Hitbox": {"x": hero[0], "y": hero[1]}}, "camera": {"x": 960, "y": 700},
         "entities": list(entities or [entity(*COMPANION, "e1")]), **({"cinematic": start} if start else {})})
 
 
@@ -97,3 +98,34 @@ def run(session: LevelSession, seconds: float) -> None:
     """Let the game go on, one tick at a time."""
     for _ in range(round(seconds / DT)):
         session.update(DT + 1e-9)
+
+
+class Hands:
+    """What the player holds: hands.down |= {"JUMP"}. Replaces the keyboard of the window."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.down: set[str] = set()
+        monkeypatch.setattr(EventManager, "window", self)
+        EventManager._down = set()
+
+    @property
+    def keyboard(self) -> "Hands.Keyboard":
+        return Hands.Keyboard({code for name in self.down for code in EventManager._keys[name]})
+
+    @staticmethod
+    def gamepad(index: int):
+        return type("Pad", (), {"connected": False})
+
+    class Keyboard:
+        def __init__(self, codes: set[int]) -> None:
+            self.codes = codes
+
+        def down(self, code: int) -> bool:
+            return code in self.codes
+
+    def tap(self, session: LevelSession, name: str) -> None:
+        """Press a key for one tick, then let it go."""
+        self.down.add(name)
+        run(session, DT)
+        self.down.discard(name)
+        run(session, DT)

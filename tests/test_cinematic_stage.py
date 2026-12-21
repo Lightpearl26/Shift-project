@@ -66,7 +66,7 @@ def test_show_places_actors_and_camera() -> None:
     assert get(session, "e1", C.XDIRECTION).value == -1
     state = get(session, "e1", C.STATE)
     assert state.has_flag("WALKING") and state.has_flag("ON_GROUND")
-    assert tuple(session.level.camera.pos) == (980, 540) and session.level.camera_held
+    assert tuple(session.level.camera.pos) == (1230, 700) and session.level.camera_held
     stage.show(2.5)
     assert not state.has_flag("WALKING") and pos(session, "e1") == (500, FLOOR_Y)
     run(session, 0.5)
@@ -86,7 +86,7 @@ def test_going_back_gives_everything_back() -> None:
     stage.show(0)
     assert session.level.tilemap.grid == before
     assert eid not in session.engine.absent and session.level.find("e1").sprite is sprite
-    assert pos(session, "e1") == COMPANION and tuple(session.level.camera.pos) == (960, 540)
+    assert pos(session, "e1") == COMPANION and tuple(session.level.camera.pos) == (960, 700)
 
 
 def test_only_actors_with_a_position_are_held() -> None:
@@ -128,9 +128,9 @@ def test_release_gives_back_the_physics_and_the_script() -> None:
 
 def test_an_actor_left_in_a_wall_is_moved_to_the_nearest_free_place() -> None:
     session = open_prison(IDLE)
-    stage = staged(session, scene(actor("e1", {"t": 0, "pos": [600, 500]})))
+    stage = staged(session, scene(actor("e1", {"t": 0, "pos": [600, 1180]})))
     stage.show(1)
-    assert pos(session, "e1") == (600, 500)
+    assert pos(session, "e1") == (600, 1180)
     stage.release()
     freed = pos(session, "e1")
     assert freed[0] == 600 and FLOOR_Y - STEP < freed[1] <= FLOOR_Y
@@ -187,3 +187,9 @@ def test_a_level_with_a_damaged_scene_still_loads() -> None:
     session = open_prison(start="evasion", scenes={"evasion": {"level": "Prison"}})
     assert session.level.nav is not None
     AssetsRegistry.invalidate("cinematic", "evasion")
+
+
+def test_the_camera_never_shows_the_outside() -> None:
+    session = open_prison(IDLE)
+    staged(session, scene({"kind": "camera", "keys": [{"t": 0, "follow": "player"}]})).show(1)
+    assert tuple(session.level.camera.pos) == (960, 708)

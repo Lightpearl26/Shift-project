@@ -1,0 +1,353 @@
+# -*- coding: utf-8 -*-
+
+"""
+tests.test_cinematic_play
+___________________________________________________________________________________________________
+Description:
+    Scenes played in a game: time, dialogs, skipping, pause, errors, and the hand given back.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import external modules
+import pyaudiogame as pa
+import pytest
+
+# import game_libs
+from game_libs import logger
+from game_libs.assets_registry import AssetsRegistry
+from game_libs.header import ComponentTypes as C
+from game_libs.managers.audio import AudioManager
+from game_libs.managers.cinematic import CinematicManager
+from game_libs.managers.dialog import DialogManager
+from game_libs.navigation import service
+
+from .helpers_scene import (BARS, COMPANION, DT, FLOOR_Y, HERO, Hands, actor, entity, evasion, forget_prison,
+                            open_prison, run, scene)
+
+pytestmark = pytest.mark.gpu
+IDLE = entity(*COMPANION, "e1", None)
+
+
+@pytest.fixture(scope="module")
+def cache(tmp_path_factory):
+    return str(tmp_path_factory.mktemp("navigation"))
+
+
+@pytest.fixture(autouse=True)
+def heard(dm, monkeypatch, cache):
+    """Sound effects played."""
+    AudioManager.init(pa.AudioSession.offline())
+    monkeypatch.setattr(service, "DEFAULT_FOLDER", cache)
+    played = []
+    monkeypatch.setattr(AudioManager, "play_se", lambda name, *a, **k: played.append(name))
+    yield played
+    DialogManager.clear()
+    CinematicManager.clear()
+    forget_prison()
+    AudioManager.shutdown()
+
+
+@pytest.fixture
+def hands(monkeypatch) -> Hands:
+    return Hands(monkeypatch)
+
+
+def pos(session, id: str) -> tuple[float, float]:
+    return tuple(session.engine.get_component(session.level.find(id).eid, C.HITBOX).pos)
+
+
+def talk(session, hands: Hands) -> None:
+    """Go to the end of the dialog being said."""
+    while session.cinematic and session.cinematic.dialog.active:
+        hands.tap(session, "ACTION")
+
+
+def to_dialog(session) -> None:
+    for _ in range(200):
+        if session.cinematic and session.cinematic.dialog and session.cinematic.dialog.active:
+            return
+        run(session, DT)
+    raise AssertionError("no dialog")
+
+
+def finish(session, hands: Hands) -> None:
+    """Watch the scene to the return of the camera."""
+    run(session, DT)
+    for _ in range(400):
+        if session.cinematic is None:
+            return
+        if session.cinematic.dialog and session.cinematic.dialog.active:
+            hands.tap(session, "ACTION")
+        else:
+            run(session, DT)
+    raise AssertionError("endless scene")
+
+
+def opened(session) -> bool:
+    return all(session.level.tilemap.grid[y][x] == -1 for x, y, _ in BARS)
+
+
+def test_the_scene_of_the_level_starts_with_it(hands) -> None:
+    session = open_prison(IDLE, start="evasion")
+    hands.down = {"RIGHT"}
+    run(session, DT)
+    assert session.cinematic.t == 0 and session.cinematic.black == 1
+    run(session, 0.5)
+    assert pos(session, "player") == HERO and pos(session, "e1")[0] < COMPANION[0]
+
+
+def test_without_scenes(hands) -> None:
+    session = open_prison(IDLE, start="evasion")
+    session.scenes = False
+    run(session, 0.5)
+    assert session.cinematic is None and CinematicManager.finished("evasion") == 1
+
+
+def test_the_cursor_waits_for_the_dialog(hands, heard) -> None:
+    session = open_prison(IDLE, start="evasion")
+    run(session, 12)
+    assert session.cinematic.t == 2 and session.cinematic.dialog.waiting
+    assert pos(session, "e1") == (500, FLOOR_Y) and not opened(session) and heard == []
+    talk(session, hands)
+    run(session, 1.2)
+    assert opened(session) and heard == ["gate"] and session.bgm == "run"
+
+
+def test_a_held_key_counts_once(hands) -> None:
+    session = open_prison(IDLE, start="evasion")
+    to_dialog(session)
+    hands.down = {"JUMP"}
+    run(session, 3)
+    assert session.cinematic.dialog._lines == ["Te voilà enfin !"]
+
+
+def test_others_live_their_script(hands) -> None:
+    session = open_prison(IDLE, entity(1500, FLOOR_Y, "e2", "walk"), start="evasion",
+                          scripts={"walk": "page:\n    condition: True\n    commands:\n        move_right 200\n"
+                                           "        move_left 200\n"})
+    to_dialog(session)
+    places = set()
+    for _ in range(20):
+        run(session, 0.1)
+        places.add(pos(session, "e2")[0])
+    assert session.cinematic.t == 2 and len(places) > 10
+
+
+def test_the_hero_lands_first(hands) -> None:
+    session = open_prison(IDLE, hero=(144, 900))
+    CinematicManager.request("evasion", 99)
+    run(session, 0.1)
+    assert session.cinematic.t < 0 and session.cinematic.active
+    run(session, 1.8)
+    assert session.cinematic.t >= 0 and pos(session, "player")[1] == FLOOR_Y
+
+
+def test_the_hero_is_not_waited_for_ever(hands) -> None:
+    session = open_prison(IDLE, hero=(144, 100))
+    session.engine.held.add(session.level.player.eid)
+    CinematicManager.request("evasion", 99)
+    run(session, 1.8)
+    assert session.cinematic.t < 0
+    run(session, 0.4)
+    assert session.cinematic.t >= 0
+
+
+def test_hand_is_given_back(hands) -> None:
+    session = open_prison(IDLE, start="evasion")
+    to_dialog(session)
+    talk(session, hands)
+    while session.cinematic.active:
+        run(session, DT)
+    camera = session.level.camera
+    before, steps = camera.pos.x, []
+    assert before == 1500 and session.cinematic.bars == 1
+    hands.down = {"RIGHT"}
+    while session.cinematic is not None:
+        run(session, DT)
+        steps.append(before - camera.pos.x)
+        before = camera.pos.x
+    assert len(steps) in (10, 11) and max(steps) < 100      # 540 pixels in half a second, no jump
+    run(session, 0.2)
+    assert abs(camera.pos.x - before) < 5 and pos(session, "player")[0] > HERO[0] + 40
+    assert not session.level.camera_held and not session.engine.held
+
+
+def test_the_last_press_does_not_jump(hands) -> None:
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": scene(
+        {"kind": "dialog", "keys": [{"t": 1, "dialog": "evasion"}]}, length=1)})
+    to_dialog(session)
+    for _ in range(3):
+        hands.tap(session, "JUMP")
+    hands.down = {"JUMP"}
+    while session.cinematic is not None:
+        run(session, DT)
+    run(session, 0.5)
+    assert pos(session, "player") == HERO
+    hands.down = set()
+    run(session, 0.1)
+    hands.down = {"JUMP"}
+    run(session, 0.2)
+    assert pos(session, "player")[1] < FLOOR_Y
+
+
+def end_state(session) -> tuple:
+    level = session.level
+    eid = level.find("e1").eid
+    return ([row[:] for row in level.tilemap.grid], pos(session, "e1"), pos(session, "player"),
+            level.find("e1").sprite and level.find("e1").sprite.name, eid in session.engine.absent, session.bgm, session.bgs,
+            tuple(round(value) for value in level.camera.pos), set(session.engine.held))
+
+
+def long_scene() -> dict:
+    data = evasion()
+    data["passages"][0]["length"] = 6
+    data["passages"][0]["tracks"][2]["keys"] += [{"t": 4, "sprite": "player"}, {"t": 5, "visible": False}]
+    return data
+
+
+@pytest.mark.parametrize("when", [0.1, 1.0, "dialog", 3.5])
+def test_skipping_ends_in_the_same_state(hands, heard, when) -> None:
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": long_scene()})
+    finish(session, hands)
+    run(session, 0.5)
+    watched = end_state(session)
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": long_scene()})
+    to_dialog(session) if when == "dialog" else run(session, min(when, 2.1))
+    if when == 3.5:
+        to_dialog(session)
+        talk(session, hands)
+        run(session, 1.4)
+    heard.clear()
+    hands.down = {"ACTION"}
+    run(session, 1.6)
+    assert not session.cinematic.active
+    run(session, 1)
+    assert end_state(session) == watched and heard == []
+
+
+def test_a_short_press_does_not_skip(hands) -> None:
+    session = open_prison(IDLE, start="evasion")
+    to_dialog(session)
+    for _ in range(3):
+        hands.down = {"ACTION"}
+        run(session, 1.4)
+        assert 0.9 < session.cinematic.skip < 1
+        hands.down = set()
+        run(session, DT)
+        assert session.cinematic is None or session.cinematic.skip == 0
+    assert session.cinematic.active or session.cinematic.t >= 2
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_once_only_unless_replay(hands, replay) -> None:
+    session = open_prison(IDLE, scenes={"evasion": scene(length=1, replay=replay)})
+    for i in range(1, 3):
+        CinematicManager.request("evasion")
+        run(session, DT)
+        assert (session.cinematic is not None) == (i == 1 or replay)
+        run(session, 2)
+        assert CinematicManager.finished("evasion") == i
+
+
+def test_scenes_wait_for_their_turn(hands) -> None:
+    session = open_prison(IDLE, scenes={"a": scene(length=1), "b": scene(length=1)})
+    for name in ("a", "b", "a", "b"):
+        CinematicManager.request(name)
+    seen = []
+    for _ in range(80):
+        run(session, DT)
+        if session.cinematic and session.cinematic.name not in seen:
+            seen.append(session.cinematic.name)
+    assert seen == ["a", "b"] and session.cinematic is None
+
+
+def test_dialogs_of_scripts_wait_for_the_end(hands) -> None:
+    session = open_prison(IDLE, scenes={"a": scene(length=1)},
+                          dialogs={"one": '<dialog "one">\n<paragraph>\nUn.\n</paragraph>\n</dialog>\n'})
+    DialogManager.enqueue("one")
+    run(session, 0.2)
+    assert session._dialog.active
+    CinematicManager.request("a")
+    run(session, DT)
+    assert not session._dialog.active and DialogManager.finished("one") == 1
+    DialogManager.enqueue("one")
+    run(session, 0.8)
+    assert not session._dialog.active
+    run(session, 0.4)
+    assert session._dialog.active
+
+
+def test_pause_keeps_the_scene(hands) -> None:
+    session = open_prison(IDLE, start="evasion")
+    to_dialog(session)
+    run(session, 0.1)
+    before = session.cinematic, session.cinematic.t, session.cinematic.dialog._char_index
+    session.leave()
+    session.enter()
+    assert (session.cinematic, session.cinematic.t, session.cinematic.dialog._char_index) == before
+    finish(session, hands)
+    assert opened(session)
+
+
+def test_a_level_loaded_again_starts_fresh(hands) -> None:
+    session = open_prison(IDLE, start="evasion")
+    finish(session, hands)
+    assert opened(session) and session.bgm == "run"
+    session.load()
+    assert not opened(session) and session.bgm == "calm" and not session.level.camera_held
+    run(session, DT)
+    assert session.cinematic.t == 0
+
+
+DIALOG = {"kind": "dialog", "keys": [{"t": 0.2, "dialog": "absent"}]}
+DARK = {"kind": "screen", "keys": [{"t": 0, "black": 1, "bars": 1}]}
+MOVES = actor("e1", {"t": 0, "pos": [600, 200]})
+
+
+@pytest.mark.parametrize("broken", [{"level": "Prison"}, scene(DARK, MOVES, DIALOG), scene(DARK, actor("e9")),
+                                    scene(DARK, level="Ailleurs"), scene(DARK, actor("e1", {"t": 0, "sprite": "?"}))],
+                         ids=["file", "dialog", "actor", "level", "sprite"])
+def test_a_broken_scene_gives_the_hand_back(hands, monkeypatch, broken) -> None:
+    said = []
+    monkeypatch.setattr(type(logger), "error", lambda self, message: said.append(message))
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": broken})
+    run(session, 0.3)
+    assert len(said) == 1 and "evasion" in said[0]
+    assert session.cinematic is None or not session.cinematic.active and session.cinematic.black == 0
+    assert not session.engine.held and CinematicManager.finished("evasion") == 1
+    hands.down = {"RIGHT"}
+    run(session, 3)                             # e1 falls to the ground
+    assert session.cinematic is None and pos(session, "player")[0] > HERO[0]
+    assert pos(session, "e1")[1] == FLOOR_Y
+
+
+def test_a_scene_ending_in_black_cuts(hands) -> None:
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": scene(
+        {"kind": "camera", "keys": [{"t": 0, "pos": [1500, 700]}]},
+        {"kind": "screen", "keys": [{"t": 0, "black": 0}, {"t": 1, "black": 1}]}, length=1)})
+    while session.cinematic is None or session.cinematic.active:
+        run(session, DT)
+    assert session.cinematic.black == 1 and session.level.camera.pos.x == 960
+    run(session, 0.25)
+    assert 0 < session.cinematic.black < 1
+    run(session, 0.4)
+    assert session.cinematic is None
+
+
+def test_the_scene_is_drawn(dm, hands) -> None:
+    def image(session):
+        dm.begin_frame()
+        session.render(dm.gfx)
+        dm.gfx.end()
+        return dm.renderer.end_frame(capture=True)[..., :3]
+
+    session = open_prison(IDLE, start="evasion")
+    run(session, 2 * DT)
+    assert image(session)[300:700].max() < 60
+    run(session, 1)
+    shown = image(session)
+    assert not shown[:100].any() and not shown[-100:].any() and shown[300:700].max() > 60
+    hands.down = {"ACTION"}
+    run(session, 0.7)
+    assert image(session)[:100, -150:].any()

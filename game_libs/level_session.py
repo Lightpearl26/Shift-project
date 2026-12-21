@@ -9,7 +9,7 @@ File infos:
     - Version: 1.0
 ___________________________________________________________________________________________________
 Description:
-    A level being played: fixed timestep simulation, dialogs, music and rendering. Shared by
+    A level being played: fixed timestep simulation, dialogs, scenes, music and rendering. Shared by
     the game scene and the level editor, so that both run exactly the same game.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
@@ -26,19 +26,22 @@ from .dialog.runtime import DialogRuntime
 from .ecs_core.engine import Engine
 from .header import ComponentTypes as C
 from .managers.audio import AudioManager
+from .managers.cinematic import CinematicManager
 from .managers.dialog import DialogManager
 from .managers.display import DisplayManager
-from .managers.event import EventManager
+from .managers.event import EventManager, KeyState
 from .rendering.entity_renderer import EntityRenderer
 from .rendering.level_renderer import LevelRenderer
 from .rendering.tilemap_renderer import TilemapRenderer
 
 if TYPE_CHECKING:
+    from .cinematic.player import CinematicPlayer
     from .level.level import Level
     from .rendering.gfx import Gfx
 
 MAX_SUBSTEPS: int = 5       # logic ticks caught up in one frame, at most
 MUSIC_FADE_MS: int = 500
+DIALOG_KEYS: tuple[str, ...] = ("JUMP", "ACTION")       # those that go on during a scene
 
 
 def apply_player_controls(engine: Engine, keys: dict) -> None:
@@ -55,13 +58,21 @@ class LevelSession:
     LevelSession object
 
     load() then enter() start the level, update() and render() run it, leave() stops it.
+
+    Attributes:
+        - cinematic (CinematicPlayer | None): The scene being played.
     """
 
-    def __init__(self, level_name: str) -> None:
+    def __init__(self, level_name: str, scenes: bool = True) -> None:
         """
         Args:
             - level_name (str): Name of the level to play.
+            - scenes (bool): False: no scene is played, whoever asks for it goes on.
         """
+        self.scenes: bool = scenes
+        self.cinematic: CinematicPlayer | None = None
+        self._played: set[str] = set()          # scenes that are not to be played again
+        self._waited: set[str] = set()          # keys that count again once released
         self.level_name: str = level_name
         self.engine: Engine = Engine()
         self.level: Level | None = None
@@ -80,6 +91,10 @@ class LevelSession:
         self._accumulator = self._alpha = 0.0
         self._dialog = self._dialog_name = None
         DialogManager.clear()
+        CinematicManager.clear()
+        self.cinematic, self._played, self._waited = None, set(), set()
+        if self.level.cinematic:
+            CinematicManager.request(self.level.cinematic)
         self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
         TilemapRenderer.clear_cache()
         LevelRenderer._last_camera_pos = None
@@ -143,19 +158,55 @@ class LevelSession:
 
     def _step(self, keys: dict, dt: float) -> None:
         LevelRenderer.update(self.level)
-        apply_player_controls(self.engine, keys)
+        self._start_cinematic()
+        scene = self.cinematic
+        if scene is not None:
+            busy = scene.active
+            scene.tick(keys, dt)
+            if scene.done:
+                self.cinematic = None
+            if busy:
+                if not scene.active:            # the last press was for the scene
+                    self._waited = {key for key in DIALOG_KEYS if keys.get(key)}
+                keys = {}
+        self._waited = {key for key in self._waited if keys.get(key) or not keys}
+        apply_player_controls(self.engine, {key: KeyState.RELEASED if key in self._waited else state
+                                            for key, state in keys.items()})
         self.engine.update(self.level, dt)
 
+    def _start_cinematic(self) -> None:
+        """Play the next scene asked for, once the previous one is over."""
+        from .cinematic.player import CinematicPlayer       # the managers import this module
+        while self.cinematic is None and (asked := CinematicManager.request_next()):
+            name, by = asked
+            if self.scenes and name not in self._played:
+                try:
+                    self.cinematic = CinematicPlayer(self, name, by)
+                except Exception as e:          # whatever a damaged file causes: the game goes on
+                    logger.error(f"Cinematic [{name}] not played: {e}")
+                if self.cinematic is None or not self.cinematic.replay:
+                    self._played.add(name)
+            if self.cinematic is None:
+                CinematicManager.mark_done(name)
+            elif self._dialog and self._dialog.active:
+                self._dialog.stop()
+                DialogManager.mark_done(self._dialog_name)
+                self._dialog_name = None
+
     def render(self, gfx: Gfx) -> None:
-        """Draw the level using interpolated transforms, then the dialog box."""
+        """Draw the level using interpolated transforms, then the scene or the dialog box."""
         if self.level is None:
             return
         LevelRenderer.render(gfx, self.level, self._alpha)
+        if self.cinematic is not None:
+            self.cinematic.render(gfx, self._alpha)
         if self._dialog and self._dialog.active:
             with gfx.ui():
                 self._dialog.render(gfx)
 
     def _update_dialogs(self, dt: float) -> None:
+        if self.cinematic is not None and self.cinematic.active:
+            return                              # those of the scripts wait for its end
         if self._dialog and self._dialog.active:
             self._run_dialog(self._dialog.update, dt)
             return

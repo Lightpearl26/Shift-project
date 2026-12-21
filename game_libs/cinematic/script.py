@@ -319,3 +319,12 @@ def sounds_between(passage: Passage, t0: float, t1: float) -> list[tuple[str, st
 def last_music(passage: Passage) -> dict[str, str]:
     """Music and ambience the passage leaves playing."""
     return {kind: name for _, kind, name in _sounds(passage) if kind != "se"}
+
+
+def cuts(passage: Passage, t0: float, t1: float) -> bool:
+    """Something changes place at once after t0, up to t1 included: it is not to be drawn moving."""
+    for track in passage.tracks:
+        placed = [key for key in track.keys if "pos" in key.values or "follow" in key.values]
+        if any(t0 < key.t <= t1 and (i == 0 or key.ease == "step") for i, key in enumerate(placed)):
+            return True
+    return False

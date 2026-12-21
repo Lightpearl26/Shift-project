@@ -14,7 +14,7 @@ import pytest
 
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
-from game_libs.cinematic.script import (CinematicError, Shot, frame_at, last_music, parse, sounds_between,
+from game_libs.cinematic.script import (CinematicError, Shot, cuts, frame_at, last_music, parse, sounds_between,
                                         stops)
 
 BASES = {"e1": (10.0, 20.0), "camera": (500.0, 400.0)}
@@ -124,6 +124,11 @@ def test_sounds_are_heard_once() -> None:
     assert sounds_between(scene, -1, 0) == [("bgm", "calm")]
     assert sounds_between(scene, 0, 1) == [("se", "gate")] and sounds_between(scene, 1, 1.9) == []
     assert last_music(scene) == {"bgm": "run", "bgs": ""}
+
+
+def test_cuts_are_the_moves_without_a_path() -> None:
+    line = passage(actor({"t": 1, "pos": [0, 0]}, {"t": 2, "pos": [9, 0]}, {"t": 3, "pos": [500, 0], "ease": "step"}))
+    assert [cuts(line, t - 0.5, t) for t in (0.5, 1, 2, 3, 4)] == [False, True, False, True, False]
 
 
 def test_keys_are_sorted_and_the_length_reaches_them() -> None:

@@ -21,6 +21,7 @@ from ..assets_registry import AssetsRegistry
 from ..ecs_core.ai_input import release_ai_keys
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
+from ..level.components import clamp_camera
 from ..rendering.tilemap_renderer import TilemapRenderer
 from .script import CAMERA, Actor, Bases, Cell, Cinematic, CinematicError, Frame, Passage, Point, Shot, frame_at
 
@@ -68,7 +69,7 @@ class Stage:
         self.bases: Bases = {}
         self._cast: dict[str, _Cast] = {}
         self._tiles: dict[Cell, int] = {}           # cells changed -> tile they had
-        self._moves_camera: bool = False
+        self.moves_camera: bool = False
         for passage in cinematic.passages:
             for track in passage.tracks:            # everything is there before anything moves
                 self._check(track)
@@ -112,21 +113,22 @@ class Stage:
                                              entity.eid in engine.absent, entity.sprite)
             if held:
                 engine.held.add(entity.eid)
-        self._moves_camera = any(track.kind == "camera" and track.keys for track in passage.tracks)
-        self.level.camera_held = self._moves_camera
+        self.moves_camera = any(track.kind == "camera" and track.keys for track in passage.tracks)
+        self.level.camera_held = self.moves_camera
 
     def show(self, t: float) -> Frame:
         """Put the level in the state of the passage at t."""
         frame = frame_at(self.passage, t, self.bases)
         for id, asked in frame.actors.items():
             self._place(self._cast[id], asked)
-        if self._moves_camera:
-            self.level.camera.pos = Vector2(self.aim(frame.camera))
+        if self.moves_camera:
+            camera = self.level.camera
+            camera.pos = clamp_camera(Vector2(self.aim(frame.camera)), camera.size, self.level.tilemap)
         self._set_tiles(frame.tiles)
         return frame
 
     def aim(self, shot: Shot | None) -> Point:
-        """Where the camera is for a shot."""
+        """Where the camera is for a shot, before the edges of the map stop it."""
         if shot is None:
             return self.bases[CAMERA]
         (ax, ay), (bx, by) = (self._target(end) for end in (shot.start, shot.end))
