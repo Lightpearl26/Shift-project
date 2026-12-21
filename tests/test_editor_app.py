@@ -348,7 +348,7 @@ def test_external_change_dialog(app, button, tile) -> None:
 def test_resize_window_relayout(app, monkeypatch) -> None:
     app.open_level("Tuto-1")
     for size in ((1280, 720), (2560, 1440)):
-        monkeypatch.setattr(app, "_canvas_size", lambda size=size: size)
+        monkeypatch.setattr(app, "canvas_size", lambda size=size: size)
         app.drive.frame()
         assert app.ui.gfx.size == size
         assert tuple(app.viewport.rect) == (300, 44, size[0] - 620, size[1] - 72)

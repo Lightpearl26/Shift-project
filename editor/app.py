@@ -36,6 +36,7 @@ from game_libs.managers.audio import AudioManager
 from game_libs.managers.display import DisplayManager
 from game_libs.managers.event import EventManager
 from game_libs.managers.options import OptionsManager
+from game_libs.navigation import build as navigation_build
 from game_libs.rendering.tilemap_renderer import TilemapRenderer
 from game_libs.ui import LEFT, MIDDLE, RIGHT, InputFrame, Ui, contains, cut_bottom, cut_left, cut_right
 from game_libs.ui import cut_top, pad, theme
@@ -45,6 +46,7 @@ from .dialogs import Choose, Confirm, Dialog, NameDialog, NewLevel, OpenLevel
 from .model import Change, Document, EditorModel
 from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
 from .panels import panel_area, problems_bar
+from .play import PlayMode
 from .storage import IMAGES, IMPORTS, ExternalChange, Storage, StorageError
 from .tools import ToolBox
 from .validation import Problem, check
@@ -83,7 +85,8 @@ class EditorApp:
         self.ui: Ui = Ui()
         self.viewport: Viewport = Viewport()
         self.overlays: Overlays = Overlays()
-        self.mode: str = "edit"
+        self.play: PlayMode = PlayMode(self)
+        self.mode: str = "edit"                 # or "play"
         self.tab: str = "scenery"               # of the left panel
         self.problems: list[Problem] = []
         self.show_problems: bool = False
@@ -137,7 +140,11 @@ class EditorApp:
         try:
             AudioManager.update()
             self._check_close()
-            DisplayManager.set_canvas(self._canvas_size())
+            if self.mode == "play":
+                if not self.play.frame(min(DisplayManager.get_delta_time(), 0.25)):
+                    sleep(0.02)
+                return
+            DisplayManager.set_canvas(self.canvas_size())
             if not DisplayManager.begin_frame():        # minimised
                 sleep(0.02)
                 return
@@ -150,9 +157,9 @@ class EditorApp:
         except Exception as e:
             self._on_error(e)
         finally:
-            self._end_frame()
+            self.end_frame()
 
-    def _end_frame(self) -> None:
+    def end_frame(self) -> None:
         """Present the frame when one was started, even after an error."""
         if not DisplayManager.renderer.in_frame:
             return
@@ -176,12 +183,14 @@ class EditorApp:
         if count >= MAX_ERRORS:
             self.failed = self._closing = True
 
-    def _canvas_size(self) -> tuple[int, int]:
+    def canvas_size(self) -> tuple[int, int]:
+        """Size the interface is drawn in."""
         return canvas_size(DisplayManager.window.framebuffer_size)
 
     def _check_close(self) -> None:
         if DisplayManager.should_close() and not self._closing:
             DisplayManager.window.cancel_close()
+            self.play.stop()
             self.when_saved(self._close)
 
     def _close(self) -> None:
@@ -278,6 +287,11 @@ class EditorApp:
                selected=shown.collisions, tooltip="Montrer les tuiles solides en rouge")
         button("game_frame", "Cadre du jeu", lambda: _toggle(shown, "game_frame"),
                selected=shown.game_frame, tooltip="Montrer ce que le joueur verra à l'écran")
+        width = theme.text_font().measure("Jouer")[0] + 48
+        place, area = cut_right(area, width)
+        if ui.button("play", place, "Jouer", icon="▶", enabled=opened,
+                     tooltip="Jouer le niveau (F5). Maj+F5 : commencer sous la souris. Échap : revenir"):
+            self.play.start()
         ui.label(pad(area, 4), self._level_title(), color=theme.DIM, align="center")
 
     def _shortcuts(self) -> None:
@@ -287,8 +301,12 @@ class EditorApp:
                               ("ctrl+shift+z", self.redo)):
             if frame.shortcut(combo):
                 action()
+        if frame.shortcut("f5"):
+            self.play.start()
         if self.level is None:
             return
+        if frame.shortcut("shift+f5"):
+            self.play.start(self._start_point())
         tools = self.tools
         for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", tools.cut), ("delete", tools.delete),
                               ("escape", tools.cancel),
@@ -299,6 +317,16 @@ class EditorApp:
             if frame.shortcut(char):
                 tools.finish()
                 tools.tool = tool
+
+    def _start_point(self) -> tuple[float, float] | None:
+        """Point of the level under the mouse, when it is on the map of the level."""
+        view, mouse = self.viewport, self.ui.frame.mouse
+        if self.shown_background() is not None or not contains(view.rect, mouse):
+            return None
+        tilemap = self.level.tilemap
+        x, y = view.world_at(mouse)
+        width, height = (n * tilemap.tileset.tile_size for n in (tilemap.width, tilemap.height))
+        return (x, y) if 0 <= x < width and 0 <= y < height else None
 
     def _cell_for_paste(self) -> Cell:
         """Tile under the mouse, or the first one shown when it is elsewhere."""
@@ -719,11 +747,13 @@ def _loads(load: Callable, *args) -> bool:
 def main() -> int:
     """Run the editor; returns the exit code of the program."""
     logger.info("======= Start Editor =======")
+    navigation_build.warm_up(wait=False)        # "Play" will need the pathfinding workers
     app = EditorApp()
     app.init()
     while not app.should_close():
         app.run_frame()
     app.shutdown_editor()
+    navigation_build.shut_down()
     AudioManager.shutdown()
     DisplayManager.shutdown()
     logger.info("======= Editor Closed =======")

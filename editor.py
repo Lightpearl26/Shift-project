@@ -12,8 +12,8 @@ ________________________________________________________________________________
 # import built-in modules
 import sys
 
-# import editor: the package, which Python finds before this file
-from editor.app import main
-
 if __name__ == "__main__":
+    # the package, which Python finds before this file; imported here because the pathfinding
+    # workers run this file again under another name
+    from editor.app import main
     sys.exit(main())
