@@ -44,6 +44,12 @@ class Setting:
     default: int | float | bool | str | None
     text: str                           # its description, or its name
 
+    def accepts(self, value: object) -> bool:
+        """This value is of the type of the setting."""
+        if self.type == "bool" or isinstance(value, bool):
+            return self.type == "bool" and isinstance(value, bool)
+        return isinstance(value, {"int": int, "float": (int, float)}.get(self.type, str))
+
 
 @dataclass(frozen=True)
 class Needs:

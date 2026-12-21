@@ -17,15 +17,27 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from math import hypot
+from typing import NamedTuple
 
 # import editor
 from .documents import Change
 from .entity_model import PLAYER
 from .entity_rules import Point, snap
 from .model import EditorModel
+from .scripts import points
+from .storage import StorageError
 
 SHAKE: float = 4            # screen pixels the mouse may move during a click
+POINT: float = 10           # radius on the screen of a point of a script
 REACH: float = 8            # screen pixels around the centre of an entity where it can be caught
+
+
+class ScriptPoint(NamedTuple):
+    """A place of the level in the settings of the script of an entity."""
+    x: str                  # names of the two settings
+    y: str
+    label: str
+    place: Point
 
 
 # ----- EntityTool class ----- #
@@ -37,6 +49,7 @@ class EntityTool:
         - chosen (list[int]): Ranks of the entities selected, PLAYER included.
         - moving (dict[int, Point]): Where a release would put the centre of each one.
         - area (tuple[Point, Point] | None): Corners of the rectangle being drawn to select.
+        - pointing (tuple[str, str] | None): Settings of the script that the next click places.
         - free (bool): Move anywhere rather than on the grid.
         - toggle (bool): A click adds to the selection, or removes from it.
         - pixel (float): Size of a screen pixel, in level pixels.
@@ -47,10 +60,13 @@ class EntityTool:
         self.chosen: list[int] = []
         self.moving: dict[int, Point] = {}
         self.area: tuple[Point, Point] | None = None
+        self.pointing: tuple[str, str] | None = None
         self.free: bool = False
         self.toggle: bool = False
         self.pixel: float = 1.0
-        self._gesture: str | None = None        # "move" or "area", between press and release
+        self._gesture: str | None = None        # "move", "area" or "point", until the release
+        self._held: ScriptPoint | None = None   # point caught, and where it would be
+        self._placed: bool = False              # it has moved
         self._start: Point = (0, 0)
         self._grabbed: int = PLAYER
         self._kept: list[int] = []              # selected before the rectangle
@@ -85,10 +101,42 @@ class EntityTool:
         """Where an entity of this size goes when it is dropped at a point."""
         return center if self.free else snap(center, size, self.model.tile_size())
 
+    def points(self) -> list[ScriptPoint]:
+        """Points of the script of the entity selected, when there is only one."""
+        if len(self.chosen) != 1:
+            return []
+        script, args = self.model.behaviour(self.chosen[0])
+        try:
+            text = self.model.storage.read("ai_script", script)["text"] if script else ""
+        except StorageError:
+            return []
+        found = []
+        for x, y, label in points(text):
+            place = args.get(x), args.get(y)
+            if self._held is not None and self._held[:2] == (x, y):
+                place = self._held.place
+            if all(isinstance(n, (int, float)) for n in place):
+                found.append(ScriptPoint(x, y, label, place))
+        return found
+
+    def point_at(self, world: Point) -> ScriptPoint | None:
+        """The point of the script shown there."""
+        near = [(hypot(world[0] - p.place[0], world[1] - p.place[1]), p) for p in self.points()]
+        distance, point = min(near, key=lambda item: item[0], default=(0, None))
+        return point if distance <= POINT * self.pixel else None
+
     # ----- Gestures ----- #
     def press(self, world: Point) -> None:
         """The button goes down at a point of the level."""
-        self._start, found = world, self.at(world)
+        self._start = world
+        if self.pointing is not None and len(self.chosen) == 1:
+            self._hold(ScriptPoint(*self.pointing, "", world), world)
+            return
+        self.pointing, self._held = None, self.point_at(world)
+        if self._held is not None:
+            self._gesture = "point"
+            return
+        found = self.at(world)
         if found is None:
             self._gesture = "area"
             self._kept = self.chosen if self.toggle else []
@@ -100,10 +148,25 @@ class EntityTool:
             if found not in self.chosen:
                 self.chosen = [found]
 
+    def _hold(self, point: ScriptPoint, world: Point) -> None:
+        """Bring a point of the script where the entity would stand."""
+        place = self.place(world, self.model.hitbox(self.chosen[0])[2:])
+        self._gesture, self._held, self._placed = "point", point._replace(place=place), True
+
+    def _store_point(self, point: ScriptPoint) -> None:
+        index = self.chosen[0]
+        script, _ = self.model.behaviour(index)
+        whole = {s.name for s in self.model.script_settings(str(script)) if s.type == "int"}
+        values = dict(zip((point.x, point.y), point.place))
+        self.model.set_arguments(index, {name: round(n) if name in whole else n
+                                         for name, n in values.items()}, "Placer un point")
+
     def drag(self, world: Point) -> None:
         """The mouse moves with the button down."""
         dx, dy = world[0] - self._start[0], world[1] - self._start[1]
-        if self._gesture == "area":
+        if self._gesture == "point" and (self._placed or hypot(dx, dy) > SHAKE * self.pixel):
+            self._hold(self._held, world)
+        elif self._gesture == "area":
             self.area = self._start, world
             self.chosen = sorted({*self._kept, *self._touched()})
         elif self._gesture == "move" and (self.moving or hypot(dx, dy) > SHAKE * self.pixel):
@@ -115,8 +178,12 @@ class EntityTool:
     def release(self) -> None:
         """The button goes up: the gesture becomes one action."""
         gesture, moving = self._gesture, self.moving
+        point = self._held if self._placed else None
         self.cancel_gesture()
-        if gesture == "move" and moving:
+        if point is not None:
+            self.pointing = None
+            self._store_point(point)
+        elif gesture == "move" and moving:
             self.model.move_entities(moving)
         elif gesture == "move":
             self.chosen = [self._grabbed]
@@ -124,6 +191,7 @@ class EntityTool:
     def cancel_gesture(self) -> None:
         """Give up what the mouse is doing."""
         self._gesture, self.moving, self.area = None, {}, None
+        self._held, self._placed = None, False
 
     def _touched(self) -> list[int]:
         """Entities touched by the rectangle."""

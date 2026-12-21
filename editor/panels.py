@@ -281,8 +281,8 @@ def problems_bar(app: EditorApp, rect: Rect, above: Rect) -> Rect:
     ui.panel(area)
     rows = [f"{'Empêche de jouer' if p.blocking else 'À vérifier'} : {p.message}" for p in problems]
     index = list_box(ui, "problem", pad(area, 1), rows, None)
-    if index is not None and problems[index].position is not None:
-        app.show_point(problems[index].position)
+    if index is not None:
+        app.show_problem(problems[index])
     return above
 
 

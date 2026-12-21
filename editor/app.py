@@ -43,7 +43,8 @@ from game_libs.ui import LEFT, MIDDLE, RIGHT, InputFrame, Ui, contains, cut_bott
 from game_libs.ui import cut_top, pad, theme
 
 # import editor
-from .entity_panels import drop_type
+from .entity_panels import draw_point_labels, drop_type
+from .entity_settings import entity_panel, type_panel
 from .entity_rules import display_name
 from .dialogs import Choose, Confirm, Dialog, NameDialog, NewLevel, OpenLevel
 from .model import Change, Document, EditorModel
@@ -95,6 +96,9 @@ class EditorApp:
         self.tab: str = "scenery"               # of the left panel
         self.chosen_type: str | None = None     # type of entity whose settings are shown
         self.types: list[str] = []              # types of entities, the player first
+        self.uses: dict[str, int] = {}          # level -> its entities of the type shown
+        self.scripts: list[str] = []            # behaviours
+        self.sprites: list[str] = []            # images of entities
         self._scenery_tool: str = "brush"       # tool to take again when leaving the entities
         self.problems: list[Problem] = []
         self.show_problems: bool = False
@@ -251,10 +255,19 @@ class EditorApp:
             self.ui.panel(rect)
         if self.model.level is not None:
             left_panel(self, panel_area(left))
-            level_panel(self, panel_area(right))
+            self._right_panel(panel_area(right))
             # they take their place on the map, so that a click on them never reaches it
             view = background_banner(self, problems_bar(self, bottom, view))
         self.viewport.rect = view
+
+    def _right_panel(self, rect: Rect) -> None:
+        """Settings of what is chosen, or of the level."""
+        if self.tab == "entities" and self.tools.entities.chosen:
+            entity_panel(self, rect)
+        elif self.tab == "entities" and self.chosen_type is not None:
+            type_panel(self, rect)
+        else:
+            level_panel(self, rect)
 
     def _check_level(self, dt: float) -> None:
         """Look for problems once the user has stopped for a moment."""
@@ -267,6 +280,7 @@ class EditorApp:
             self.users = {name: self.model.other_users(name)
                           for kind, name in self.model.documents if kind == "tilemap"}
             self.shared = self.users[self.model.map.name]
+            self._count_uses()
 
     def _top_bar(self, rect: Rect) -> None:
         ui, opened = self.ui, self.model.level is not None
@@ -433,6 +447,7 @@ class EditorApp:
             return
         self.viewport.render(self.ui.gfx, self.level, self.overlays, self.shown_background(),
                              marks=lambda gfx: draw_marks(self, gfx))
+        draw_point_labels(self)
 
     # ----- Mirror of the model ----- #
     def _on_change(self, change: Change) -> None:
@@ -689,6 +704,7 @@ class EditorApp:
     def open_tab(self, tab: str) -> None:
         """Show a tab of the left panel; the one of the entities has its own tool."""
         self.tools.finish()
+        self.tools.entities.pointing = None
         self.tab = tab
         if tab == "entities" and self.tools.tool != "entity":
             self._scenery_tool, self.tools.tool = self.tools.tool, "entity"
@@ -702,6 +718,52 @@ class EditorApp:
         """Show the settings of a type rather than those of an entity."""
         self.tools.entities.chosen = []
         self.chosen_type = name
+        self._count_uses()
+
+    def _count_uses(self) -> None:
+        if self.chosen_type is not None:
+            self.uses = self.model.type_uses(self.chosen_type)
+
+    def select_entity(self, index: int) -> None:
+        """Show the settings of an entity."""
+        self.open_tab("entities")
+        self.chosen_type, self.tools.entities.chosen = None, [index]
+
+    def show_problem(self, problem: Problem) -> None:
+        """Show what a problem is about."""
+        if problem.position is not None:
+            self.show_point(problem.position)
+        if problem.entity is not None:
+            self.select_entity(problem.entity)
+
+    def ask_new_type(self, source: str, for_entity: int | None = None) -> None:
+        """
+        Ask for the name of a copy of a type. for_entity: the entity that takes the new type, able
+        to have a behaviour.
+        """
+        def create(name: str) -> None:
+            self.model.create_type(source, name, behaviour=for_entity is not None)
+            self.refresh_files()
+            if for_entity is None:
+                self.select_type(name)
+            else:
+                self.model.set_entity_type(for_entity, name)
+
+        label = self.type_label(source)
+        self._show(NameDialog("Nouveau type d'entité", self.model.storage.free_name("blueprint", label),
+                              create, f"Copie de « {label} », qui ne change pas. Le nouveau type servira "
+                              "dans tous les niveaux."))
+
+    def ask_delete_type(self, name: str) -> None:
+        """Ask before removing the file of a type."""
+        def delete() -> None:
+            self.model.delete_type(name)
+            self.refresh_files()
+
+        self._show(Confirm("Supprimer le type ?",
+                           f"« {self.type_label(name)} » sera supprimé du projet. Annuler (Ctrl+Z) ne le "
+                           "ramènera pas.",
+                           (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     def on_level(self, point: tuple[float, float]) -> bool:
         """This point is inside the map of the level."""
@@ -785,6 +847,9 @@ class EditorApp:
         self.tilesets = storage.names("tileset")
         self.types = sorted(storage.names("blueprint"),
                             key=lambda name: (name != "player", self.type_label(name).casefold()))
+        if self.chosen_type not in self.types:
+            self.chosen_type = None
+        self.scripts, self.sprites = storage.names("ai_script"), storage.names("spritesheet")
         self.sounds = {category: [Path(path).stem for path in storage.files(category)]
                        for category in SOUNDS}
 

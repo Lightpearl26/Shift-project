@@ -24,6 +24,7 @@ from typing import Iterable
 # import editor
 from .documents import Document
 from .entity_rules import Point, capabilities, effective, run_speed_for, speed_of, with_capability
+from .scripts import Setting, settings
 from .storage import StorageError, check_name
 
 PLAYER: int = -1
@@ -87,6 +88,15 @@ class EntityActions:
     def sprite(self, index: int) -> str | None:
         """Name of the image of an entity."""
         return self.entity(index).get("sprite", self.type_of(index).get("sprite"))
+
+    def speed(self, index: int) -> float:
+        """Full speed of an entity on the ground, in pixels per second."""
+        return speed_of(self.value(index, "Walk")["run_speed"], self.value(index, "Mass")["value"])
+
+    def type_speed(self, name: str) -> float:
+        """Full speed of a type on the ground, in pixels per second."""
+        base = self.blueprint(name)
+        return speed_of(effective(base, {}, "Walk")["run_speed"], effective(base, {}, "Mass")["value"])
 
     def copy_entities(self, indices: Iterable[int]) -> list[dict]:
         """Copies of entities, for paste_entities(); the player is ignored."""
@@ -168,11 +178,8 @@ class EntityActions:
         new = effective(base, {}, "Mass")["value"] if mass is None else mass
         parts = {"Mass": {"value": mass}}
         if "walk" in capabilities(base):
-            parts["Walk"] = {"run_speed": _run_speed(self._speed(index), new)}
+            parts["Walk"] = {"run_speed": _run_speed(self.speed(index), new)}
         self.set_values(index, parts, "Changer le poids")
-
-    def _speed(self, index: int) -> float:
-        return speed_of(self.value(index, "Walk")["run_speed"], self.value(index, "Mass")["value"])
 
     def set_speed(self, index: int, speed: float) -> None:
         """Change the speed of an entity on the ground, in pixels per second."""
@@ -195,6 +202,105 @@ class EntityActions:
         """Change the type of an entity, which keeps its own values."""
         self._replace("Changer le type", {index: {**self.entity(index), "name": name}})
 
+    # ----- Behaviour ----- #
+    def _behaviour(self, ai: dict) -> tuple[str | None, dict]:
+        """(script, all its settings) of the values of a component AI; (None, {}) when it has none."""
+        script = ai.get("script")
+        if ai.get("name") != "AIPageLogic" or not script:
+            return None, {}
+        return script, {**self._defaults(script), **(ai.get("args") or {})}
+
+    def script_settings(self, script: str) -> list[Setting]:
+        """Settings of a script, none when it cannot be read."""
+        try:
+            return settings(self.storage.read("ai_script", script)["text"])
+        except StorageError:
+            return []
+
+    def _defaults(self, script: str) -> dict:
+        return {s.name: s.default for s in self.script_settings(script) if s.default is not None}
+
+    def behaviour(self, index: int) -> tuple[str | None, dict]:
+        """Script an entity runs, and the values of its settings."""
+        if "behaviour" not in capabilities(self.type_of(index)):
+            return None, {}
+        return self._behaviour(self.value(index, "AI"))
+
+    def type_behaviour(self, name: str) -> tuple[str | None, dict]:
+        """Script the entities of a type run unless they have their own."""
+        return self._behaviour(effective(self.blueprint(name), {}, "AI"))
+
+    def set_behaviour(self, index: int, script: str | None) -> None:
+        """Change the script of an entity; the values that the new one knows too are kept."""
+        base = effective(self.type_of(index), {}, "AI")
+        if script is None:
+            own = {} if base.get("name", "Idle") == "Idle" else {"name": "Idle"}
+        else:
+            same, values = self._behaviour(base)
+            known = {**(values if same == script else {}), **self.behaviour(index)[1]}
+            own = self._own_behaviour(base, script, self._kept(script, known))
+        self._store_behaviour(index, own, "Changer le comportement")
+
+    def set_arguments(self, index: int, values: dict, label: str = "Régler le comportement") -> None:
+        """Change settings of the script of an entity."""
+        script, args = self.behaviour(index)
+        if script is not None:
+            base = effective(self.type_of(index), {}, "AI")
+            self._store_behaviour(index, self._own_behaviour(base, script, {**args, **values}), label)
+
+    def reset_behaviour(self, index: int) -> None:
+        """Give an entity the behaviour of its type."""
+        self._store_behaviour(index, {}, "Changer le comportement")
+
+    def _store_behaviour(self, index: int, own: dict, label: str) -> None:
+        entity = self.entity(index)
+        overrides = {k: v for k, v in (entity.get("overrides") or {}).items() if k != "AI"}
+        if own:
+            overrides["AI"] = own
+        self._replace(label, {index: {**entity, "overrides": overrides}})
+
+    def _own_behaviour(self, base: dict, script: str, args: dict) -> dict:
+        """What an entity stores to run a script when its type has base."""
+        own = {}
+        if base.get("name") != "AIPageLogic":
+            own["name"] = "AIPageLogic"
+        if base.get("script") != script:
+            own["script"] = script
+        if self._behaviour(base) != (script, args):
+            own["args"] = args              # all of them: the game does not mix them with the type's
+        return own
+
+    def _kept(self, script: str, values: dict) -> dict:
+        """Settings of a script: these values when they suit it, or its own."""
+        kept = {s.name: values[s.name] if s.accepts(values.get(s.name)) else s.default
+                for s in self.script_settings(script)}
+        return {name: value for name, value in kept.items() if value is not None}
+
+    def set_type_behaviour(self, name: str, script: str | None) -> None:
+        """Change the script of a type."""
+        ai = {"name": "Idle"}
+        if script is not None:
+            args = self._kept(script, self.type_behaviour(name)[1])
+            ai = {"name": "AIPageLogic", "script": script, "args": self._chosen(script, args)}
+        self._store_type_behaviour(name, ai, "Changer le comportement du type")
+
+    def set_type_arguments(self, name: str, values: dict) -> None:
+        """Change settings of the script of a type."""
+        script, args = self.type_behaviour(name)
+        if script is not None:
+            ai = {**effective(self.blueprint(name), {}, "AI"),
+                  "args": self._chosen(script, {**args, **values})}
+            self._store_type_behaviour(name, ai, "Régler le comportement du type")
+
+    def _chosen(self, script: str, args: dict) -> dict:
+        """The settings that differ from those written in the script."""
+        defaults = self._defaults(script)
+        return {k: v for k, v in args.items() if k not in defaults or defaults[k] != v}
+
+    def _store_type_behaviour(self, name: str, ai: dict, label: str) -> None:
+        overrides = self.blueprint(name).get("overrides") or {}
+        self.edit_type(name, {"overrides": {**overrides, "AI": ai}}, label)
+
     # ----- Types ----- #
     def edit_type(self, name: str, values: dict, label: str) -> None:
         """Set keys of the data of a type; saved with the level."""
@@ -211,13 +317,26 @@ class EntityActions:
             overrides[component] = {key: v for key, v in merged.items() if v is not None}
         self.edit_type(name, {"overrides": overrides}, label)
 
+    def set_type_size(self, name: str, width: float, height: float) -> None:
+        """Change the size of a type; the feet of its entities of this level stay where they are."""
+        label = "Changer la taille du type"
+        old = {i: self.hitbox(i) for i in range(PLAYER, len(self.entities()))
+               if str(self.entity(i).get("name")).casefold() == name.casefold()}
+        self.history.begin(label)
+        try:
+            self.set_type_values(name, {"Hitbox": {"width": width, "height": height}}, label)
+            moves = {i: (x, y + (before - self.hitbox(i)[3]) / 2)
+                     for i, (x, y, _, before) in old.items() if self.hitbox(i)[3] != before}
+            if moves:
+                self.move_entities(moves)
+        finally:
+            self.history.end()
+
     def set_type_weight(self, name: str, mass: float) -> None:
         """Change the weight of a type, which keeps its speed."""
-        base = self.blueprint(name)
         parts = {"Mass": {"value": mass}}
-        if "walk" in capabilities(base):
-            speed = speed_of(effective(base, {}, "Walk")["run_speed"], effective(base, {}, "Mass")["value"])
-            parts["Walk"] = {"run_speed": _run_speed(speed, mass)}
+        if "walk" in capabilities(self.blueprint(name)):
+            parts["Walk"] = {"run_speed": _run_speed(self.type_speed(name), mass)}
         self.set_type_values(name, parts, "Changer le poids du type")
 
     def set_type_speed(self, name: str, speed: float) -> None:

@@ -26,6 +26,7 @@ from game_libs.ui import contains, cut_left, cut_top, drag_source, drop_target, 
 
 # import editor
 from .entity_rules import display_name
+from .entity_tools import POINT
 from .storage import StorageError
 
 if TYPE_CHECKING:
@@ -116,6 +117,7 @@ def draw_entity_marks(app: EditorApp, gfx: Gfx) -> None:
             x, y = tool.moving[index]
             _draw_ghost(gfx, model.sprite(index), x, y, w, h)
         gfx.draw_rect((x - w / 2, y - h / 2, w, h), theme.ACCENT, thickness=line)
+    _draw_points(app, gfx)
     if tool.area is not None:
         (x0, x1), (y0, y1) = (sorted(axis) for axis in zip(*tool.area))
         gfx.draw_rect((x0, y0, x1 - x0, y1 - y0), (*theme.ACCENT, 40))
@@ -123,17 +125,47 @@ def draw_entity_marks(app: EditorApp, gfx: Gfx) -> None:
     if not contains(view.rect, mouse):
         return
     point, dragged = view.world_at(mouse), app.ui.drag
+    if tool.pointing is not None and len(tool.chosen) == 1:
+        w, h = model.hitbox(tool.chosen[0])[2:]
+        x, y = tool.place(point, (w, h))
+        gfx.draw_rect((x - w / 2, y - h / 2, w, h), theme.WARNING, thickness=line)
+        return
     if isinstance(dragged, tuple) and dragged[0] == "type":
         tool.free = app.ui.frame.mods.alt
         w, h = tool.type_size(dragged[1])
         x, y = tool.place(point, (w, h))
         _draw_ghost(gfx, model.blueprint(dragged[1]).get("sprite"), x, y, w, h)
         gfx.draw_rect((x - w / 2, y - h / 2, w, h), theme.ACCENT, thickness=line)
-    elif not app.ui.wants_mouse and not app.tools.busy:
+    elif not app.ui.wants_mouse and not app.tools.busy and tool.point_at(point) is None:
         index = tool.at(point)
         if index is not None and index not in tool.chosen:
             x, y, w, h = model.hitbox(index)
             gfx.draw_rect((x - w / 2, y - h / 2, w, h), theme.TEXT, thickness=line)
+
+
+def _draw_points(app: EditorApp, gfx: Gfx) -> None:
+    """Points of the behaviour of the entity selected, joined to it."""
+    tool, zoom = app.tools.entities, app.viewport.zoom
+    for point in tool.points():
+        start = app.model.hitbox(tool.chosen[0])[:2]
+        gfx.draw_line(start, point.place, (*theme.WARNING, 120), 1 / zoom)
+        gfx.draw_circle(point.place, POINT / zoom, (*theme.WARNING, 90))
+        gfx.draw_circle(point.place, POINT / zoom, theme.WARNING, 2 / zoom)
+
+
+def draw_point_labels(app: EditorApp) -> None:
+    """Names of the points, at the size of the interface whatever the zoom."""
+    if app.tools.tool != "entity":
+        return
+    view, font = app.viewport, theme.text_font()
+    for point in app.tools.entities.points():
+        left = view.rect.x + (point.place[0] - view.x) * view.zoom + POINT + 4
+        top = view.rect.y + (point.place[1] - view.y) * view.zoom - 12
+        place = Rect(round(left), round(top), round(font.measure(point.label)[0]) + 12, 24)
+        if view.rect.x <= place.x and place.right <= view.rect.right and (
+                view.rect.y <= place.y and place.bottom <= view.rect.bottom):
+            app.ui.gfx.draw_rect(tuple(place), (*theme.PANEL_DARK, 200))
+            app.ui.label(place, point.label, color=theme.WARNING, align="center")
 
 
 def _draw_ghost(gfx: Gfx, sprite: str | None, x: float, y: float, w: float, h: float) -> None:

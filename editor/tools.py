@@ -141,7 +141,9 @@ class ToolBox:
         """Give up the gesture, or the selection when there is none."""
         if self._gesture is None:
             self.selection = None
-            if self.tool == "entity":
+            if self.tool == "entity" and self.entities.pointing is not None:
+                self.entities.pointing = None
+            elif self.tool == "entity":
                 self.entities.chosen = []
             return
         self.entities.cancel_gesture()
