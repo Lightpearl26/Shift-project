@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Callable, Sequence
 import traceback
 
 # import external modules
+from pyaudiogame import PyAudioGameError
 import pyvkgame as pv
 
 # import game_libs
@@ -40,11 +41,13 @@ from game_libs.ui import LEFT, MIDDLE, RIGHT, InputFrame, Ui, contains, cut_bott
 from game_libs.ui import cut_top, pad, theme
 
 # import editor
-from .dialogs import Confirm, Dialog, NameDialog, NewLevel, OpenLevel
+from .dialogs import Choose, Confirm, Dialog, NameDialog, NewLevel, OpenLevel
 from .model import Change, Document, EditorModel
-from .panels import TOOL_BUTTONS, draw_marks, panel_area, scenery_panel
-from .storage import ExternalChange, Storage, StorageError
+from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
+from .panels import panel_area, problems_bar
+from .storage import IMAGES, IMPORTS, ExternalChange, Storage, StorageError
 from .tools import ToolBox
+from .validation import Problem, check
 from .viewport import Overlays, Viewport
 
 if TYPE_CHECKING:
@@ -57,6 +60,7 @@ WINDOW_SIZE: tuple[int, int] = (1600, 900)
 MIN_SIZE: tuple[int, int] = (1280, 720)
 TOP_BAR, LEFT_PANEL, RIGHT_PANEL, BOTTOM_BAR = 44, 300, 320, 28
 MESSAGE_TIME: float = 6.0       # seconds
+CHECK_DELAY: float = 0.3        # seconds without a change before looking for problems
 MAX_ERRORS: int = 3             # in a row at the same place before giving up
 
 
@@ -80,6 +84,14 @@ class EditorApp:
         self.viewport: Viewport = Viewport()
         self.overlays: Overlays = Overlays()
         self.mode: str = "edit"
+        self.tab: str = "scenery"               # of the left panel
+        self.problems: list[Problem] = []
+        self.show_problems: bool = False
+        self.check_in: float | None = None      # seconds before looking for problems
+        self.shared: list[str] = []             # other levels using the map
+        self.tilesets: list[str] = []
+        self.sounds: dict[str, list[str]] = {category: [] for category in SOUNDS}
+        self.listening: tuple[str, str] | None = None   # (category, name) being played
         self.level: Level | None = None
         self.dialog: Dialog | None = None
         self.message, self.message_error, self._message_time = "", False, 0.0
@@ -111,6 +123,7 @@ class EditorApp:
 
     def shutdown_editor(self) -> None:
         """Forget what the editor lent to the game libraries."""
+        self.stop_listening()
         AssetsRegistry.clear_memory()
 
     def should_close(self) -> bool:
@@ -179,6 +192,8 @@ class EditorApp:
         ui = self.ui
         width, height = ui.gfx.size
         ui.gfx.draw_rect((0, 0, width, height), theme.PANEL_DARK)
+        if self.model.level is not None:
+            self._check_level(dt)
         self._draw_panels()
         if self.level is not None:
             self._update_view()
@@ -188,7 +203,10 @@ class EditorApp:
         if not ui.wants_keyboard and self.dialog is None:
             self._shortcuts()
         self._draw_map()
+        self._draw_over_map()
         self._draw_message(dt)
+        if ui.frame.dropped and self.model.level is not None and self.dialog is None:
+            self.drop_files(ui.frame.dropped)
         if self.dialog is not None:
             self.dialog.draw(self)
 
@@ -206,7 +224,25 @@ class EditorApp:
         for rect in (left, right, bottom):
             self.ui.panel(rect)
         if self.model.level is not None:
-            scenery_panel(self, panel_area(left))
+            left_panel(self, panel_area(left))
+            level_panel(self, panel_area(right))
+        self._bottom = bottom
+
+    def _draw_over_map(self) -> None:
+        """What lies on the map; its panels were announced before the tools read the mouse."""
+        if self.model.level is not None:
+            background_banner(self, self.viewport.rect)
+            problems_bar(self, self._bottom, self.viewport.rect)
+
+    def _check_level(self, dt: float) -> None:
+        """Look for problems once the user has stopped for a moment."""
+        if self.check_in is None:
+            return
+        self.check_in -= dt
+        if self.check_in <= 0:
+            self.check_in = None
+            self.problems = check(self.model)
+            self.shared = self.model.shared_with()
 
     def _top_bar(self, rect: Rect) -> None:
         ui, opened = self.ui, self.model.level is not None
@@ -339,6 +375,10 @@ class EditorApp:
     # ----- Mirror of the model ----- #
     def _on_change(self, change: Change) -> None:
         self._update_title()
+        self.check_in = 0.0 if change.kind == "open" else CHECK_DELAY
+        if change.kind == "open":
+            self.stop_listening()
+            self.refresh_files()
         if change.kind == "tiles" and self.level is not None:
             grid = self.model.documents[("tilemap", change.tilemap)].data["tiles"]
             for tilemap in self._tilemaps():
@@ -516,6 +556,129 @@ class EditorApp:
         label = self.model.redo()
         if label:
             self.notify(f"Rétabli : {label.lower()}")
+
+    # ----- Backgrounds ----- #
+    def edit_map(self, name: str) -> None:
+        """Paint another map: the one of the level or of one of its backgrounds."""
+        if name == self.model.active_map:
+            return
+        self.tools.finish()
+        self.tools.selection = None
+        self.model.active_map = name
+        self._fit = True
+
+    def _add_background(self, entry: dict) -> None:
+        try:
+            self.model.add_background(entry)
+        except StorageError as e:
+            self.notify(str(e), error=True)
+
+    def add_background_image(self, path: Path) -> None:
+        """Copy an image into the project and show it behind the map."""
+        try:
+            DisplayManager.renderer.load_texture(str(path))     # as the game will
+        except (pv.PyVkGameError, OSError):
+            self.notify(f"« {path.name} » n'est pas une image que le jeu sait lire.", error=True)
+            return
+        try:
+            copied = self.model.storage.import_file(path, "parallax")
+        except StorageError as e:
+            self.notify(str(e), error=True)
+            return
+        self._add_background({"type": "img", "path": copied})
+
+    def ask_background_image(self) -> None:
+        """Let the user choose an image of the computer."""
+        path = self.ask_file("Choisir une image de fond", IMAGES)
+        if path is not None:
+            self.add_background_image(path)
+
+    def ask_project_image(self) -> None:
+        """Let the user choose an image already in the project."""
+        paths = {Path(path).name: path for path in self.model.storage.files("parallax")}
+        if not paths:
+            self.notify("Le projet ne contient pas encore d'image de fond.")
+            return
+        self._show(Choose("Image de fond", list(paths),
+                          lambda name: self.model.add_background({"type": "img", "path": paths[name]})))
+
+    def ask_background_map(self) -> None:
+        """Let the user choose another map."""
+        names = [name for name in self.model.storage.names("tilemap") if self._can_be_background(name)]
+        if not names:
+            self.notify("Aucune autre carte ne peut servir de fond.")
+            return
+        self._show(Choose("Carte de fond", names,
+                          lambda name: self.model.add_background({"type": "tilemap", "name": name})))
+
+    def _can_be_background(self, name: str) -> bool:
+        try:
+            return not self.model.reaches(name, self.model.map.name)
+        except StorageError:
+            return False
+
+    def drop_files(self, paths: Sequence[str]) -> None:
+        """Files dropped on the window: images for the list of backgrounds."""
+        if self.tab != "backgrounds" or not contains(self._layout()[1], self.ui.frame.mouse):
+            self.notify("Pour ajouter un fond, déposez l'image sur la liste des fonds.")
+            return
+        for path in paths:
+            self.add_background_image(Path(path))
+
+    # ----- Settings ----- #
+    def refresh_files(self) -> None:
+        """Read again the names of the files offered in the lists."""
+        storage = self.model.storage
+        self.tilesets = storage.names("tileset")
+        self.sounds = {category: [Path(path).stem for path in storage.files(category)]
+                       for category in SOUNDS}
+
+    def ask_tileset(self, name: str) -> None:
+        """Change the tileset of the map, after having said what it does."""
+        try:
+            lost = self.model.tiles_lost(name)
+        except StorageError as e:
+            self.notify(str(e), error=True)
+            return
+        text = f"Les tuiles déjà posées prendront l'aspect de « {name} »."
+        if lost:
+            text += f" Tuiles qui n'y existent pas et seront effacées : {lost}."
+        self._show(Confirm("Changer le jeu de tuiles", text,
+                           (("Changer", lambda: self.model.set_tileset(name)), ("Annuler", None))))
+
+    def ask_sound(self, category: str) -> str | None:
+        """Let the user choose a sound of the computer; returns its name once copied."""
+        path = self.ask_file("Choisir un son", IMPORTS[category][1])
+        if path is None:
+            return None
+        try:
+            AudioManager.session.open_stream(str(path))         # as the game will
+        except (PyAudioGameError, OSError):
+            self.notify(f"« {path.name} » n'est pas un son que le jeu sait lire.", error=True)
+            return None
+        try:
+            copied = Path(self.model.storage.import_file(path, category))
+        except StorageError as e:
+            self.notify(str(e), error=True)
+            return None
+        AudioManager.register(category, copied.stem, str(self.model.storage.root / copied))
+        self.refresh_files()
+        return copied.stem
+
+    def listen(self, category: str, name: str) -> None:
+        """Play a sound until stop_listening()."""
+        self.stop_listening()
+        play = AudioManager.play_bgm if category == "bgm" else AudioManager.play_bgs
+        if play(name) is None:
+            self.notify(f"« {name} » ne peut pas être lu.", error=True)
+        else:
+            self.listening = category, name
+
+    def stop_listening(self) -> None:
+        """Stop the sound being listened to."""
+        if self.listening is not None:
+            AudioManager.stop(*self.listening)
+            self.listening = None
 
     def ask_file(self, title: str, extensions: Sequence[str]) -> Path | None:
         """Let the user choose a file of the disk with the window of Windows."""

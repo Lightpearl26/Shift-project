@@ -319,6 +319,23 @@ class EditorModel:
         self._apply("Changer la taille", docs, lambda: put(new, moved), lambda: put(old, kept),
                     lambda: Change("map", doc.name))
 
+    def tiles_cut(self, left: int, top: int, right: int, bottom: int) -> int:
+        """How many tiles of the active map resize() would remove."""
+        width, height = self.painted.data["size"]
+        kept_x = range(max(0, -left), min(width, width + right))
+        kept_y = range(max(0, -top), min(height, height + bottom))
+        return sum(tile != -1 for y, row in enumerate(self.painted.data["tiles"])
+                   for x, tile in enumerate(row) if x not in kept_x or y not in kept_y)
+
+    def fixed_entities(self) -> list[str]:
+        """Types of the entities going to points that would not move with the map."""
+        found = {}
+        for entity in self.level.data.get("entities") or ():
+            args = ((entity.get("overrides") or {}).get("AI") or {}).get("args") or {}
+            if fixed_positions(self.script_of(entity) or "", args):
+                found[str(entity.get("name"))] = None
+        return list(found)
+
     def _shifted(self, dx: int, dy: int) -> dict:
         """Parts of the level holding positions, moved by (dx, dy) pixels."""
         level = self.level.data
@@ -403,8 +420,6 @@ class EditorModel:
 
     def remove_background(self, index: int) -> None:
         """Remove a background."""
-        if self.map.data["parallax"][index].get("name") == self.active_map:
-            self.active_map = self.map.name
         self._set_backgrounds("Retirer un fond", lambda layers: layers.pop(index))
 
     def move_background(self, index: int, to: int) -> None:
@@ -418,6 +433,8 @@ class EditorModel:
 
         def put(values: list) -> None:
             layers[:] = values
+            if self.active_map not in (doc.name, *(layer.get("name") for layer in layers)):
+                self.active_map = doc.name      # the map being painted is no longer shown
 
         if new != old:
             self._apply(label, [doc], lambda: put(new), lambda: put(old),

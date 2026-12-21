@@ -304,6 +304,19 @@ def test_resize_repairs_a_map_that_does_not_match_its_size(model, root) -> None:
     assert tiles[0] == [4] * 5 + [-1] * 16
 
 
+def test_tiles_cut(model) -> None:
+    model.new_level("Neuf", 5, 4, "Outside")
+    model.paint({(0, 0): 1, (4, 3): 1, (2, 2): 1})
+    assert model.tiles_cut(0, 0, 3, 3) == 0 and model.tiles_cut(-1, 0, 0, -1) == 2
+    assert model.tiles_cut(-5, 0, 5, 0) == 3
+
+
+def test_fixed_entities(model, root) -> None:
+    model.open_level("Tests")
+    model.level.data["entities"][2]["overrides"]["AI"]["args"].pop("target1_x")
+    assert "TestAI" in model.fixed_entities() and "pushable_block" not in model.fixed_entities()
+
+
 # ----- Settings ----- #
 def test_set_tileset_clears_missing_tiles(model) -> None:
     model.open_level("Tuto-1")

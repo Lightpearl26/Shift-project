@@ -9,21 +9,25 @@ File infos:
     - Version: 1.0
 ___________________________________________________________________________________________________
 Description:
-    Panels around the map: tools and palette of tiles, and the marks of the tools on the map.
+    Panels around the map: tools and palette of tiles, backgrounds, settings of the level,
+    problems, and the marks of the tools on the map.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
 # import built-in modules
 from __future__ import annotations
+from pathlib import PurePath
 from typing import TYPE_CHECKING
 
 # import game_libs
 from game_libs.assets_cache import AssetsCache
 from game_libs.geometry import Rect
-from game_libs.ui import contains, cut_left, cut_top, number_field, pad, scroll_area, theme
+from game_libs.ui import contains, cut_left, cut_right, cut_top, dropdown, list_box, number_field
+from game_libs.ui import pad, scroll_area, theme
 
 # import editor
+from .dialogs import Resize
 from .tools import MAX_BRUSH, ToolBox
 from .viewport import thumbnail
 
@@ -46,10 +50,27 @@ TOOL_BUTTONS: dict[str, tuple[str, str, str, str]] = {
     "select": ("s", "⬚", "Sélection", "Choisir des tuiles pour les déplacer, copier ou effacer."),
     "player": ("j", "entity.png", "Joueur", "Choisir où commence le joueur. Alt : hors de la grille."),
 }
+TABS: dict[str, str] = {"scenery": "Décor", "backgrounds": "Fonds"}
+SOUNDS: dict[str, str] = {"bgm": "Musique", "bgs": "Ambiance sonore"}
 MAX_PREVIEW: int = 2000     # tiles drawn one by one; beyond, a plain rectangle
 
 
 # ----- Left panel ----- #
+def left_panel(app: EditorApp, rect: Rect) -> None:
+    """Tabs, then the one chosen."""
+    row, rect = cut_top(rect, theme.ROW)
+    for tab, label in TABS.items():
+        place, row = cut_left(row, (rect.w - theme.GAP) // len(TABS))
+        row = cut_left(row, theme.GAP)[1]
+        if app.ui.button(f"tab:{tab}", place, label, selected=app.tab == tab):
+            app.tab = tab
+    rect = cut_top(rect, theme.GAP)[1]
+    if app.tab == "backgrounds":
+        backgrounds_panel(app, rect)
+    else:
+        scenery_panel(app, rect)
+
+
 def scenery_panel(app: EditorApp, rect: Rect) -> None:
     """Tools and palette."""
     ui, box = app.ui, app.tools
@@ -99,6 +120,160 @@ def tile_palette(ui: Ui, rect: Rect, tileset: TilesetData, box: ToolBox) -> None
                 box.tile = i
                 if box.tool not in ("brush", "rectangle", "fill"):
                     box.tool = "brush"
+
+
+def backgrounds_panel(app: EditorApp, rect: Rect) -> None:
+    """Backgrounds behind the map, the closest first."""
+    ui, model = app.ui, app.model
+    for id, text, action, tip in (
+            ("add_image", "Ajouter une image…", app.ask_background_image,
+             "Choisir une image de l'ordinateur : elle est copiée dans le projet."),
+            ("reuse_image", "Reprendre une image du projet", app.ask_project_image,
+             "Choisir une image déjà copiée dans le projet."),
+            ("add_map", "Ajouter une carte", app.ask_background_map,
+             "Choisir une autre carte, dessinée derrière celle-ci.")):
+        line, rect = cut_top(rect, LINE)
+        if ui.button(id, cut_top(line, theme.ROW)[0], text, tooltip=tip):
+            action()
+    layers = model.map.data["parallax"]
+    line, rect = cut_top(rect, LINE)
+    ui.label(line, "Du plus proche au plus lointain :" if layers else "Aucun fond.", color=theme.DIM)
+    action = None
+    with scroll_area(ui, "backgrounds", rect, len(layers) * (2 * LINE + theme.GAP)) as content:
+        for i, layer in enumerate(layers):
+            item, content = cut_top(content, 2 * LINE + theme.GAP)
+            title, buttons = cut_top(pad(item, 2), theme.ROW)
+            is_map = layer.get("type") == "tilemap"
+            name = str(layer.get("name")) if is_map else PurePath(str(layer.get("path"))).name
+            ui.label(title, f"{i + 1}. {'Carte' if is_map else 'Image'} : {name}")
+            buttons = cut_top(buttons, theme.ROW)[0]
+            for id, icon, enabled, tip, do in (
+                    ("background_up", "▲", i > 0, "Rapprocher",
+                     lambda i=i: model.move_background(i, i - 1)),
+                    ("background_down", "▼", i < len(layers) - 1, "Éloigner",
+                     lambda i=i: model.move_background(i, i + 1)),
+                    ("remove_background", "✕", True, "Retirer ce fond",
+                     lambda i=i: model.remove_background(i))):
+                place, buttons = cut_left(buttons, 34)
+                buttons = cut_left(buttons, 4)[1]
+                if ui.button(f"{id}:{i}", place, "", icon=icon, enabled=enabled, tooltip=tip):
+                    action = do
+            if is_map and ui.button(f"edit_background:{i}", cut_left(buttons, 90)[0], "Modifier",
+                                    enabled=("tilemap", name) in model.documents,
+                                    selected=model.active_map == name,
+                                    tooltip="Dessiner sur cette carte de fond"):
+                action = lambda name=name: app.edit_map(name)
+    if action is not None:          # once the list is drawn: it changes it
+        action()
+
+
+def background_banner(app: EditorApp, rect: Rect) -> None:
+    """Says that a background is being painted rather than the level."""
+    ui, name = app.ui, app.model.active_map
+    if name == app.model.map.name:
+        return
+    banner = cut_top(rect, 44)[0]
+    ui.panel(banner)
+    button, text = cut_right(pad(banner, 7), 170)
+    ui.label(text, f"Vous modifiez le fond « {name} »", color=theme.ACCENT)
+    if ui.button("back_to_level", button, "Revenir au niveau"):
+        app.edit_map(app.model.map.name)
+
+
+# ----- Right panel ----- #
+def level_panel(app: EditorApp, rect: Rect) -> None:
+    """Settings of the level."""
+    ui, model = app.ui, app.model
+
+    def line(height: int = LINE) -> Rect:
+        nonlocal rect
+        place, rect = cut_top(rect, height)
+        return cut_top(place, theme.ROW)[0]
+
+    ui.label(line(), "Réglages du niveau", color=theme.ACCENT)
+    painted = model.painted
+    ui.label(line(theme.ROW), f"Carte : {painted.name}")
+    if app.shared:
+        if ui.button("detach", line(), "Faire une copie de la carte",
+                     tooltip=f"Cette carte sert aussi à : {', '.join(app.shared)}."):
+            app.ask_detach()
+    width, height = painted.data["size"]
+    button, text = cut_right(line(), 90)
+    ui.label(text, f"Taille : {width} x {height} tuiles")
+    if ui.button("resize", button, "Changer…", tooltip="Ajouter ou retirer des tuiles d'un côté"):
+        app.dialog = Resize()
+
+    ui.label(line(theme.ROW), "Jeu de tuiles", color=theme.DIM)
+    tilesets = app.tilesets
+    current = tilesets.index(painted.data["tileset"]) if painted.data["tileset"] in tilesets else -1
+    chosen = dropdown(ui, "tileset", line(), tilesets, current)
+    if chosen is not None and chosen != current:
+        app.ask_tileset(tilesets[chosen])
+
+    for category, label in SOUNDS.items():
+        ui.label(line(theme.ROW), label, color=theme.DIM)
+        name = sound_picker(app, line(), category, str(model.map.data.get(category) or ""))
+        if name is not None:
+            model.set_map_field(category, name)
+
+    ui.label(line(theme.ROW), "Cadrage de départ", color=theme.DIM)
+    if ui.button("use_view", line(), "Utiliser la vue actuelle",
+                 tooltip="Le niveau commencera centré sur ce que montre la vue. Le jeu suit ensuite "
+                         "le joueur et ne sort jamais de la carte."):
+        model.set_camera(*app.viewport.center)
+        app.notify("Cadrage de départ enregistré dans le niveau.")
+
+
+def sound_picker(app: EditorApp, rect: Rect, category: str, current: str) -> str | None:
+    """List of the sounds of a category, with a listen and an import button; returns the new name."""
+    ui = app.ui
+    choice, rest = cut_left(rect, rect.w - 76)
+    listen, add = cut_left(cut_left(rest, 4)[1], 34)
+    names = ["", *app.sounds[category]]
+    if current not in names:
+        names.append(current)
+    labels = ["Aucun", *names[1:]]
+    if current and current not in app.sounds[category]:
+        labels[-1] += " (introuvable)"
+    chosen = dropdown(ui, f"sound:{category}", choice, labels, names.index(current))
+    playing = app.listening == (category, current)
+    if ui.button(f"listen:{category}", listen, "", icon="■" if playing else "▶", enabled=bool(current),
+                 tooltip="Arrêter" if playing else "Écouter"):
+        app.stop_listening() if playing else app.listen(category, current)
+    result = names[chosen] if chosen is not None and names[chosen] != current else None
+    if ui.button(f"import:{category}", cut_left(cut_left(add, 4)[1], 34)[0], "", icon="+",
+                 tooltip="Importer un son de l'ordinateur"):
+        result = app.ask_sound(category)
+    return result
+
+
+# ----- Bottom bar ----- #
+def problems_bar(app: EditorApp, rect: Rect, above: Rect) -> None:
+    """How many problems the level has, and their list over the map when it is open."""
+    ui, problems = app.ui, app.problems
+    if not problems:
+        app.show_problems = False
+        ui.label(pad(rect, 4), "Aucun problème.", color=theme.DIM)
+        return
+    blocking = sum(problem.blocking for problem in problems)
+    text = f"⚠  {len(problems)} problème{'s' if len(problems) > 1 else ''} : {problems[0].message}"
+    hovered, _, clicked = ui.interact("problems", rect)
+    if hovered:
+        ui.gfx.draw_rect(tuple(pad(rect, 1)), theme.HOVERED)
+    ui.tooltip("problems", rect, "Voir tous les problèmes")
+    ui.label(pad(rect, 4), text, color=theme.ERROR if blocking else theme.WARNING)
+    if clicked:
+        app.show_problems = not app.show_problems
+    if not app.show_problems:
+        return
+    height = min(8, len(problems)) * theme.ROW + 2
+    area = Rect(above.x, above.bottom - height, above.w, height)
+    ui.panel(area)
+    rows = [f"{'Empêche de jouer' if p.blocking else 'À vérifier'} : {p.message}" for p in problems]
+    index = list_box(ui, "problem", pad(area, 1), rows, None)
+    if index is not None and problems[index].position is not None:
+        app.edit_map(app.model.map.name)
+        app.viewport.center_on(*problems[index].position)
 
 
 # ----- Marks on the map ----- #

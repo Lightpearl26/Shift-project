@@ -187,6 +187,71 @@ class OpenLevel(Dialog):
             app.open_level(self.names[self.selected])
 
 
+class Choose(Dialog):
+    """Chooses one name of a list, then calls action(name)."""
+    buttons = ("Choisir", "Annuler")
+    size = (460, 460)
+
+    def __init__(self, title: str, names: Sequence[str], action: Callable[[str], object]) -> None:
+        super().__init__()
+        self.title, self.names, self.action, self.selected = title, list(names), action, 0
+
+    def body(self, app: EditorApp, area: Rect) -> None:
+        clicked = list_box(app.ui, "choices", cut_bottom(area, theme.GAP)[1], self.names, self.selected)
+        if clicked is not None:
+            self.selected = clicked
+
+    def validate(self, app: EditorApp) -> None:
+        self.action(self.names[self.selected])
+        app.dialog = None
+
+
+class Resize(Dialog):
+    """Adds or removes tiles on each side of the map being painted."""
+    title = "Changer la taille"
+    buttons = ("Changer la taille", "Annuler")
+    size = (560, 440)
+    SIDES = (("left", "À gauche"), ("top", "En haut"), ("right", "À droite"), ("bottom", "En bas"))
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sides: dict[str, int] = {side: 0 for side, _ in self.SIDES}
+        self.lost: int = 0                      # tiles that would be erased
+
+    def body(self, app: EditorApp, area: Rect) -> None:
+        width, height = app.model.painted.data["size"]
+        for side, label in self.SIDES:
+            field, area = _field(app, area, label)
+            across = width if side in ("left", "right") else height
+            value = number_field(app.ui, f"resize:{side}", cut_left(field, 200)[0], self.sides[side],
+                                 lo=1 - across, hi=MAX_SIZE, unit="tuiles", integer=True)
+            if value is not None:
+                self.sides[side], self.error = value, ""
+                self.lost = app.model.tiles_cut(**self.sides)
+        width += self.sides["left"] + self.sides["right"]
+        height += self.sides["top"] + self.sides["bottom"]
+        line, area = cut_top(area, LINE)
+        app.ui.label(line, f"Nouvelle taille : {width} x {height} tuiles. Un nombre négatif retire.",
+                     color=theme.DIM)
+        app.ui.paragraph(area, self.warning(app), color=theme.WARNING)
+
+    def warning(self, app: EditorApp) -> str:
+        """What the user should know before going on."""
+        texts = []
+        if self.lost:
+            texts.append(f"Tuiles du décor effacées : {self.lost}.")
+        moved = self.sides["left"] or self.sides["top"]
+        fixed = app.model.fixed_entities() if moved and app.model.painted is app.model.map else ()
+        if fixed:
+            texts.append("Le comportement de ces entités vise des points fixes, qui ne suivront pas : "
+                         f"{', '.join(fixed)}.")
+        return "\n".join(texts)
+
+    def validate(self, app: EditorApp) -> None:
+        app.model.resize(**self.sides)
+        app.dialog = None
+
+
 # ----- Helpers ----- #
 def _field(app: EditorApp, area: Rect, label: str) -> tuple[Rect, Rect]:
     """(place of a field after its label, what remains below)."""
