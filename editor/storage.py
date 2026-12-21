@@ -82,10 +82,10 @@ class Storage:
         return name.casefold() in (n.casefold() for n in self.names(kind))
 
     def free_name(self, kind: str, name: str) -> str:
-        """A name close to this one that no level nor map has."""
+        """A name close to this one that no file of this kind has (nor map, for a level)."""
         number = 1
         candidate = name
-        while self.exists(kind, candidate) or self.exists("tilemap", candidate):
+        while self.exists(kind, candidate) or (kind == "level" and self.exists("tilemap", candidate)):
             number += 1
             candidate = f"{name} {number}"
         return candidate
@@ -131,6 +131,16 @@ class Storage:
             raise StorageError(f"{what} : enregistrement impossible ({e.strerror}). "
                                "Le fichier d'origine est intact.") from e
         self._seen[_key(path)] = _hash(raw)
+
+    def delete(self, kind: str, name: str) -> None:
+        """Remove a file."""
+        path = self.path(kind, name)
+        try:
+            path.unlink()
+        except OSError as e:
+            raise StorageError(f"{KIND_NAMES[kind]} « {name} » : suppression impossible "
+                               f"({e.strerror}).") from e
+        self._seen.pop(_key(path), None)
 
     def discard(self, kind: str, name: str) -> None:
         """Remove a file just made by write(), when what goes with it could not be written."""
@@ -203,6 +213,20 @@ class Storage:
                 continue            # a damaged level is reported when it is opened
         return used
 
+    def type_uses(self, name: str) -> dict[str, int]:
+        """Level -> how many of its entities are of a type."""
+        uses = {}
+        for level in self.names("level"):
+            try:
+                data = loads(self.path("level", level).read_text(encoding="utf-8"))
+                number = sum(str(entity.get("name")).casefold() == name.casefold()
+                             for entity in data.get("entities") or ())
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue            # a damaged level is reported when it is opened
+            if number:
+                uses[level] = number
+        return uses
+
     def files(self, category: str) -> list[str]:
         """Files of a category of imports, as project-relative paths with "/"."""
         folder, extensions = IMPORTS[category]
@@ -258,9 +282,21 @@ def check_name(name: str) -> str | None:
 
 
 def dump(kind: str, data: dict) -> str:
-    """Text of a file, laid out as the existing ones (a map keeps one line per row of tiles)."""
+    """Text of a file, laid out as the existing ones (a map keeps one line per row of tiles,
+    a type one line per component)."""
     if kind in ("ai_script", "dialog"):
         return data["text"]
+    if kind == "blueprint":
+        lines = []
+        for key, value in data.items():
+            text = dumps(value, ensure_ascii=False)
+            if key == "components" and value:
+                text = "[\n" + ",\n".join(f"        {dumps(name)}" for name in value) + "\n    ]"
+            elif key == "overrides" and value:
+                text = "{\n" + ",\n".join(f"        {dumps(name)}: {dumps(values, ensure_ascii=False)}"
+                                         for name, values in value.items()) + "\n    }"
+            lines.append(f"    {dumps(key)}: {text}")
+        return "{\n" + ",\n".join(lines) + "\n}"
     if kind != "tilemap":
         return dumps(data, indent=4, ensure_ascii=False)
     lines = []

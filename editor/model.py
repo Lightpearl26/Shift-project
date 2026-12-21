@@ -18,7 +18,6 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from copy import deepcopy
-from dataclasses import dataclass, field
 from itertools import count
 from typing import Callable, Iterable
 
@@ -26,40 +25,20 @@ from typing import Callable, Iterable
 from game_libs import config
 
 # import editor
+from .documents import Change, Document
+from .entity_model import NUMBERS, PLAYER, EntityActions, check_type
+from .entity_rules import effective
 from .history import History
 from .scripts import fixed_positions, points
 from .storage import Storage, StorageError, check_name
-from .tile_ops import Cell, Changes, clip, resized
+from .tile_ops import Changes, clip, resized
 
 MAX_SIZE: int = 1000        # tiles along a side
 TILE_SIZE: int = 48         # of a tileset that does not say
 
 
-@dataclass
-class Document:
-    """A file opened in the editor."""
-    kind: str
-    name: str
-    data: dict
-    state: int = 0                      # changes with each action, comes back when undone
-    saved_state: int | None = 0         # None: not on the disk yet
-
-    @property
-    def dirty(self) -> bool:
-        """It differs from its file."""
-        return self.state != self.saved_state
-
-
-@dataclass(frozen=True)
-class Change:
-    """What an action, its undo or its redo has just modified."""
-    kind: str                           # "tiles" | "map" | "level" | "open"
-    tilemap: str | None = None
-    cells: frozenset[Cell] = field(default_factory=frozenset)
-
-
 # ----- EditorModel class ----- #
-class EditorModel:
+class EditorModel(EntityActions):
     """
     EditorModel object
 
@@ -79,6 +58,7 @@ class EditorModel:
         self.active_map: str = ""
         self.listeners: list[Callable[[Change], None]] = []
         self._states = count(1)
+        self._types: dict[str, dict] = {}       # types read and not modified
 
     # ----- Documents ----- #
     @property
@@ -146,8 +126,10 @@ class EditorModel:
         return Document("tilemap", name, data)
 
     @staticmethod
-    def check_documents(documents: list[Document]) -> tuple[Document, list[Document]]:
-        """(level, maps, the one of the level first), or an error when they do not fit together."""
+    def check_documents(documents: list[Document]) -> tuple[Document, list[Document], list[Document]]:
+        """
+        (level, maps, the one of the level first, types), or an error when they do not fit together.
+        """
         level = next(doc for doc in documents if doc.kind == "level")
         _check_level(level.name, level.data)
         maps = [doc for doc in documents if doc.kind == "tilemap"]
@@ -156,17 +138,20 @@ class EditorModel:
         maps.sort(key=lambda doc: doc.name != level.data["tilemap"])
         if maps[0].name != level.data["tilemap"]:
             raise StorageError(f"La carte du niveau « {level.name} » manque.")
-        return level, maps
+        types = [doc for doc in documents if doc.kind == "blueprint"]
+        for doc in types:
+            check_type(doc.name, doc.data)
+        return level, maps, types
 
     def open_documents(self, documents: list[Document]) -> None:
         """Open documents that do not come from the files of the project."""
-        level, maps = self.check_documents(documents)
-        self._switch(level, maps)
+        self._switch(*self.check_documents(documents))
         self._states = count(1 + max(doc.state for doc in documents))
 
-    def _switch(self, level: Document, maps: list[Document]) -> None:
+    def _switch(self, level: Document, maps: list[Document], types: Iterable[Document] = ()) -> None:
         self.level = level
-        self.documents = {(doc.kind, doc.name): doc for doc in (level, *maps)}
+        self.documents = {(doc.kind, doc.name): doc for doc in (level, *maps, *types)}
+        self._types = {}
         self.active_map = maps[0].name
         self.history = History()
         self._notify(Change("open"))
@@ -393,12 +378,10 @@ class EditorModel:
 
     def script_of(self, entity: dict) -> str | None:
         """Text of the script an entity runs, or None."""
-        name = ((entity.get("overrides") or {}).get("AI") or {}).get("script")
         try:
-            if name is None:
-                blueprint = self.storage.read("blueprint", str(entity.get("name")))
-                name = (blueprint.get("overrides", {}).get("AI") or {}).get("script")
-            return self.storage.read("ai_script", name)["text"] if name else None
+            ai = effective(self.blueprint(str(entity.get("name"))), entity.get("overrides") or {}, "AI")
+            name = ai.get("script") if ai.get("name") == "AIPageLogic" else None
+            return self.storage.read("ai_script", str(name))["text"] if name else None
         except StorageError:
             return None
 
@@ -432,18 +415,11 @@ class EditorModel:
 
     def player_size(self) -> tuple[int, int]:
         """Width and height of the player, in pixels."""
-        try:
-            base = self.storage.read("blueprint", "player").get("overrides", {}).get("Hitbox") or {}
-        except StorageError:
-            base = {}
-        hitbox = {"width": 48, "height": 48, **base, **(self.level.data["player"].get("Hitbox") or {})}
-        return hitbox["width"], hitbox["height"]
+        return self.hitbox(PLAYER)[2:]
 
     def move_player(self, x: float, y: float) -> None:
         """Place the centre of the player."""
-        player = self.level.data["player"]
-        hitbox = {**(player.get("Hitbox") or {}), "x": round(x), "y": round(y)}
-        self._set("Déplacer le joueur", self.level, {"player": {**player, "Hitbox": hitbox}}, "level")
+        self.move_entities({PLAYER: (x, y)})
 
     def set_camera(self, x: float, y: float) -> None:
         """Place the centre of the camera at the start of the level."""
@@ -529,11 +505,17 @@ def _readable(level: dict) -> bool:
         return isinstance(value, dict) and all(
             isinstance(value.get(axis, 0), (int, float)) for axis in ("x", "y", "width", "height"))
 
+    def numbers(value: dict, component: str) -> bool:
+        values = value.get(component) or {}
+        return isinstance(values, dict) and all(isinstance(values.get(key, 0), (int, float))
+                                                for key in NUMBERS[component])
+
     def overrides(value: object) -> bool:
         if not isinstance(value, dict):
             return False
         ai = value.get("AI") or {}
-        return (point(value.get("Hitbox") or {}) and isinstance(ai, dict)
+        return (point(value.get("Hitbox") or {}) and numbers(value, "Mass") and numbers(value, "Walk")
+                and isinstance(ai, dict)
                 and isinstance(ai.get("args") or {}, dict))
 
     entities = level.get("entities") or []
