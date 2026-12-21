@@ -21,14 +21,13 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from itertools import count
 from typing import Callable, Iterable
-import re
 
 # import game_libs
 from game_libs import config
-from game_libs.ecs_core.ai.components import parse_args_block
 
 # import editor
 from .history import History
+from .scripts import fixed_positions, points
 from .storage import Storage, StorageError, check_name
 from .tile_ops import Cell, Changes, clip, resized
 
@@ -387,7 +386,7 @@ class EditorModel:
             overrides = entity.setdefault("overrides", {})
             _shift(overrides.setdefault("Hitbox", {}), "x", "y", dx, dy)
             args = (overrides.get("AI") or {}).get("args") or {}
-            for x, y in position_args(self.script_of(entity) or ""):
+            for x, y, _ in points(self.script_of(entity) or ""):
                 if x in args and y in args:
                     _shift(args, x, y, dx, dy)
         return parts
@@ -552,28 +551,3 @@ def _shift(point: dict, x: str, y: str, dx: int, dy: int) -> None:
         value = point.get(key, 0)
         if isinstance(value, (int, float)):
             point[key] = value + delta
-
-
-def position_args(script: str) -> list[tuple[str, str]]:
-    """Settings of a script that are positions: numbers declared as "<name>_x" and "<name>_y"."""
-    lines = script.splitlines()
-    start = next((i for i, text in enumerate(lines) if text.startswith("args:")), None)
-    if start is None:
-        return []
-    block = []
-    for text in lines[start + 1:]:
-        if text.strip() and not text.startswith("    "):
-            break
-        block.append(text)
-    numbers = [name for name, meta in parse_args_block(block).items()
-               if meta["type"] in ("int", "float")]
-    return [(name, f"{name[:-2]}_y") for name in numbers
-            if name.endswith("_x") and f"{name[:-2]}_y" in numbers]
-
-
-def fixed_positions(script: str, args: dict) -> bool:
-    """The script goes to a point that moving the entities of a level would not move."""
-    number = r"-?\d+(?:\.\d+)?"
-    if re.search(rf"^\s*move_to\s+{number}\s+{number}\b", script, re.M):
-        return True
-    return any(name not in args for pair in position_args(script) for name in pair)

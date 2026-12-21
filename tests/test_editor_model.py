@@ -19,13 +19,12 @@ import pytest
 
 # import game_libs and editor
 from editor import storage as storage_module
-from editor.model import Change, EditorModel, fixed_positions, position_args
+from editor.model import Change, EditorModel
 from editor.storage import ExternalChange, Storage, StorageError
 from game_libs import config
 
 from .helpers_editor import copy_project, snapshot
 
-PATROL = Path("assets/ai_scripts/patrol.ai").read_text(encoding="utf-8")
 IMAGE = {"type": "img", "path": "assets/parallax/a.png"}
 
 
@@ -406,16 +405,3 @@ def test_missing_background_does_not_prevent_opening(model, root) -> None:
     model.open_level("Tuto-1")
     model.remove_background(0)
     assert model.map.data["parallax"] == []
-
-
-# ----- Scripts ----- #
-def test_position_args() -> None:
-    assert position_args(PATROL) == [("target1_x", "target1_y"), ("target2_x", "target2_y")]
-    assert position_args("args:\n    a_x: str = b\n    a_y: int = 1\n    b_x: int = 1\n") == []
-
-
-def test_fixed_positions() -> None:
-    assert fixed_positions("page:\n    condition: True\n    commands:\n        move_to 10 -20.5\n", {})
-    assert not fixed_positions("        move_to player\n        # move_to 1 2\n", {})
-    assert fixed_positions(PATROL, {})
-    assert not fixed_positions(PATROL, {f"target{i}_{a}": 0 for i in (1, 2) for a in "xy"})
