@@ -21,6 +21,8 @@ from pyvkgame import keys
 # import game_libs
 from game_libs import config, logger
 from game_libs.ecs_core.engine import Engine
+from game_libs.assets_registry import AssetsRegistry
+from game_libs.ecs_core.ai.vocabulary import COMMANDS
 from game_libs.level_session import LevelSession
 from game_libs.managers.display import DisplayManager
 
@@ -88,6 +90,24 @@ def test_play_matches_game(app) -> None:
     _open(app, "Tests")
     assert _run(_play(app), 200) == expected
     assert expected[0] != expected[-1]
+
+
+def test_same_run_in_the_game_and_in_play(app) -> None:
+    """A behaviour changed in blocks does the same before and after being saved."""
+    _open(app, "Tests")
+    app.model.create_text("ai_script", "essai", "page:\n    condition: True\n    commands:\n        wait 0.2\n")
+    app.model.set_behaviour(2, "essai")
+    app.open_script("essai")
+    app.blocks.add(next(i for i, phrase in enumerate(COMMANDS) if phrase.name == "move_left"))
+    path = _run(_play(app), 200)
+    app.play.stop()
+    app.drive.frame()
+    app.save()
+    AssetsRegistry.clear_memory()
+    AssetsRegistry.clear_cache()
+    alone = LevelSession("Tests")
+    alone.load()
+    assert _run(alone, 200) == path and path[0][3] != path[-1][3]
 
 
 def test_escape_restores_view(app, window) -> None:

@@ -54,6 +54,12 @@ game: what it shows is what the game draws. Its interface is in French.
   weight, speed and behaviour. The places of a behaviour are shown on the map: drag them, or use the
   ⌖ button and click the map. ↺ gives back the value of the type. Clicking a type in the list
   changes every entity of that type, in every level; create your own from an existing one.
+- **Behaviours**: choose a template (guard, patrol, chase…) and set its values, or use **Modifier les
+  actions…** to see what it does as blocks. Drag actions from the left, click a block to change its
+  values on the right. A situation (« Quand… ») repeats its actions while it is the first one that
+  is true. ⚙ turns a value into a setting that each entity can have its own value for.
+- **Dialogues**: the texts entities say, with the box of the game below. A dialog with a choice can
+  only be read for now.
 - **Right panel**: what is selected or, with nothing selected, the level: size of the map, tileset,
   music, starting view.
 - **Bottom bar**: problems of the level. Click it for the list, click a problem to see it.
@@ -68,7 +74,9 @@ game: what it shows is what the game draws. Its interface is in French.
 | Ctrl + click, or drag a rectangle | select several entities |
 | Ctrl+D | duplicate the selected entities |
 | Ctrl+Z, Ctrl+Y | undo, redo |
-| Ctrl+C, Ctrl+X, Ctrl+V, Delete | copy, cut, paste, erase the selection |
+| Ctrl+C, Ctrl+X, Ctrl+V, Delete | copy, cut, paste, erase the selection, blocks included |
+| Ctrl+D (blocks) | duplicate the block |
+| Ctrl+Enter, Tab | end a text of several lines |
 | Ctrl+N, Ctrl+O, Ctrl+S | new, open, save |
 | F5, Shift+F5 | play from the start, play from the mouse |
 

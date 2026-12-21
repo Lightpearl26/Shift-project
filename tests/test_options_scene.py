@@ -31,8 +31,9 @@ GB = pv.GamepadButton
 @pytest.fixture
 def options(window, renderer, monkeypatch):
     DisplayManager.init(window, renderer)
-    if not SceneManager.get_scene("Options"):
+    if AudioManager.session is None:
         AudioManager.init(pa.AudioSession.offline())
+    if not SceneManager.get_scene("Options"):
         AssetsRegistry.load_all_assets()
         SceneManager.init()
     OptionsManager._options = OptionsManager.defaults()

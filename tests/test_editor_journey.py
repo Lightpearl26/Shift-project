@@ -21,6 +21,10 @@ from pyvkgame import keys
 
 # import game_libs
 from game_libs import config
+from game_libs.ecs_core.ai.vocabulary import COMMANDS
+
+# import editor
+from editor.entity_settings import behaviours
 
 pytestmark = pytest.mark.gpu
 
@@ -196,3 +200,126 @@ def test_opening_and_saving_changes_nothing(app) -> None:
     app.undo()
     app.save()
     assert {p: p.read_bytes() for p in Path("assets").rglob("*.json")} == before
+
+
+def test_journey_behaviour(app) -> None:
+    """A guard: a template with its points, one more action, a dialog, then the game."""
+    drive = app.drive
+    app.model.new_level("Essai", 40, 23, "Cave")
+    app.model.paint({(x, 12): 0 for x in range(40)})
+    drive.frame()
+    drive.click_on("tab:entities")
+    drive.frame()
+    drive.click_on("type:TestAI")
+    drive.frame()
+    drive.press(*drive.rects["type:TestAI"].center)
+    drive.move(*drive.screen(900, 500))
+    drive.move(*drive.screen(900, 526))
+    drive.release()
+    drive.frame()
+
+    def panel_end() -> None:
+        drive.move(*app._layout()[2].center)
+        drive.scroll(-50)
+        drive.frame()
+
+    # the template and its two points
+    panel_end()
+    names = [name for name, _ in behaviours(app)]
+    _choose(drive, "entity:0:script", names.index("templates/garde"))
+    assert app.problems and app.problems[0].blocking or app.check_in is not None
+    for name, x in (("point_a_x", 1104), ("point_b_x", 744)):
+        panel_end()
+        drive.click_on(f"entity:0:point:{name}")
+        drive.click(*drive.screen(x + 4, 520))
+        drive.frame()
+
+    # its actions, in a copy
+    panel_end()
+    drive.click_on("entity:0:edit")
+    drive.frame()
+    drive.ctrl("a")
+    drive.type("Garde du pont")
+    drive.click_on("dialog:0")
+    drive.frame(2)
+    assert app.blocks.name == "Garde du pont" and app.blocks.shown
+    say = next(i for i, phrase in enumerate(COMMANDS) if phrase.name == "dialog")
+    place = drive.rects["situation:0"]
+    drive.press(*drive.rects[f"add:{say}"].center)
+    drive.move(place.x + 60, place.bottom)
+    drive.move(place.x + 60, place.bottom + 2)
+    drive.release()
+    drive.frame()
+    assert [block.cmd for block in app.blocks.script.situations[0].blocks] == ["dialog", "move_to"]
+
+    # what it says, written on the spot
+    drive.click_on("block:0.0:name")
+    drive.frame()
+    drive.click_on(f"block:0.0:name:list:{len(app.dialogs)}")
+    drive.frame(2)
+    drive.type("halte")
+    drive.click_on("dialog:0")
+    drive.frame(2)
+    drive.click_on("block:0.0:name:open")
+    drive.frame()
+    drive.click_on("speech:halte:halte:0")
+    drive.type("Halte !")
+    drive.key(keys.ENTER)
+    drive.type("On ne passe pas.")
+    drive.ctrl("s")
+    drive.frame()
+    assert not app.model.dirty and "On ne passe pas." in Path("assets/dialogs/halte.dlg").read_text(encoding="utf-8")
+
+    app.open_level("Tuto-1")
+    drive.frame()
+    app.open_level("Essai")
+    app.check_in = 0.0
+    drive.frame(2)
+    assert app.model.behaviour(0)[0] == "Garde du pont" and app.problems == []
+
+    # it walks between its points, then speaks and runs after the player who comes close
+    drive.key(keys.F5)
+    while app.play.session is None:
+        drive.frame()
+    session, xs, said = app.play.session, [], []
+    guard = session.engine.get_component(session.level.entities[0].eid, "Hitbox")
+    player = session.engine.get_component(session.level.player.eid, "Hitbox")
+
+    def run(seconds: float) -> None:
+        for _ in range(round(seconds * config.TPS_MAX)):
+            session.update(1.0 / config.TPS_MAX + 1e-9)
+            xs.append(guard.pos[0])
+            if session._dialog and session._dialog.active and session._dialog._lines:
+                said.append(tuple(session._dialog._lines))
+
+    run(10)
+    assert max(xs) >= 1104 - 48 and min(xs) <= 744 + 48 and not said
+    side = -150 if guard.pos[0] > 900 else 150
+    player.pos = type(player.pos)(guard.pos[0] + side, 12 * 48 - app.model.player_size()[1] / 2)
+    before = abs(guard.pos[0] - player.pos[0])
+    run(5)
+    assert set(said) == {("Halte !", "On ne passe pas.")} and session.level.ai_errors == {}
+    assert abs(guard.pos[0] - player.pos[0]) < before - 50
+    drive.key(keys.ESCAPE)
+
+
+def test_every_script_and_dialog_comes_back_intact(app) -> None:
+    files = [p for p in Path("assets").rglob("*") if p.suffix in (".ai", ".dlg")]
+    before = {p: p.read_bytes() for p in files}
+    app.open_level("Tests")
+    app.dialog = None
+    for name in app.scripts:
+        app.open_script(name)
+        app.drive.frame()
+        if app.blocks.script is not None:
+            app.blocks.add_situation()
+            app.undo()
+    for file, name in app.speech.rows:
+        app.open_speech(file, name)
+        app.drive.frame()
+        if app.speech.speech is not None and app.speech.speech.blocks is None:
+            app.speech.add_paragraph()
+            app.undo()
+    app.drive.frame()
+    app.save()
+    assert {p: p.read_bytes() for p in files} == before
