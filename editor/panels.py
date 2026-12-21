@@ -28,6 +28,7 @@ from game_libs.ui import number_field, pad, scroll_area, theme
 
 # import editor
 from .dialogs import Resize
+from .entity_panels import draw_entity_marks, type_list
 from .tools import MAX_BRUSH, ToolBox
 from .validation import quoted
 from .viewport import thumbnail
@@ -51,7 +52,7 @@ TOOL_BUTTONS: dict[str, tuple[str, str, str, str]] = {
     "select": ("s", "⬚", "Sélection", "Choisir des tuiles pour les déplacer, copier ou effacer."),
     "player": ("j", "entity.png", "Joueur", "Choisir où commence le joueur. Alt : hors de la grille."),
 }
-TABS: dict[str, str] = {"scenery": "Décor", "backgrounds": "Fonds"}
+TABS: dict[str, str] = {"scenery": "Décor", "backgrounds": "Fonds", "entities": "Entités"}
 SOUNDS: dict[str, str] = {"bgm": "Musique", "bgs": "Ambiance sonore"}
 MAX_PREVIEW: int = 2000     # tiles drawn one by one; beyond, a plain rectangle
 
@@ -64,10 +65,12 @@ def left_panel(app: EditorApp, rect: Rect) -> None:
         place, row = cut_left(row, (rect.w - theme.GAP) // len(TABS))
         row = cut_left(row, theme.GAP)[1]
         if app.ui.button(f"tab:{tab}", place, label, selected=app.tab == tab):
-            app.tab = tab
+            app.open_tab(tab)
     rect = cut_top(rect, theme.GAP)[1]
     if app.tab == "backgrounds":
         backgrounds_panel(app, rect)
+    elif app.tab == "entities":
+        type_list(app, rect)
     else:
         scenery_panel(app, rect)
 
@@ -287,6 +290,9 @@ def problems_bar(app: EditorApp, rect: Rect, above: Rect) -> Rect:
 def draw_marks(app: EditorApp, gfx: Gfx) -> None:
     """What the tools are about to do, in level coordinates."""
     box, view = app.tools, app.viewport
+    if box.tool == "entity":
+        draw_entity_marks(app, gfx)
+        return
     ts, line = view.tile_size, 2 / view.zoom
     tiles = (app.shown_background() or app.level.tilemap).tileset.tiles
     if len(box.preview) > MAX_PREVIEW:

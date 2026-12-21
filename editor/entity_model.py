@@ -71,8 +71,18 @@ class EntityActions:
 
     def hitbox(self, index: int) -> tuple[float, float, float, float]:
         """Centre x, y, then width and height of an entity."""
-        box = self.value(index, "Hitbox")
-        return box.get("x", 0), box.get("y", 0), box["width"] or SIZE, box["height"] or SIZE
+        entity = self.entity(index)
+        box = (entity.get("overrides") or {}).get("Hitbox") or {}
+        return box.get("x", 0), box.get("y", 0), *self.size_of(entity)
+
+    def size_of(self, entity: dict) -> tuple[float, float]:
+        """Width and height of an entity, in the level or not."""
+        try:
+            blueprint = self.blueprint(str(entity.get("name")))
+        except StorageError:
+            blueprint = {}
+        box = effective(blueprint, entity.get("overrides") or {}, "Hitbox")
+        return box["width"] or SIZE, box["height"] or SIZE
 
     def sprite(self, index: int) -> str | None:
         """Name of the image of an entity."""

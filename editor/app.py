@@ -43,6 +43,8 @@ from game_libs.ui import LEFT, MIDDLE, RIGHT, InputFrame, Ui, contains, cut_bott
 from game_libs.ui import cut_top, pad, theme
 
 # import editor
+from .entity_panels import drop_type
+from .entity_rules import display_name
 from .dialogs import Choose, Confirm, Dialog, NameDialog, NewLevel, OpenLevel
 from .model import Change, Document, EditorModel
 from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
@@ -91,6 +93,9 @@ class EditorApp:
         self.play: PlayMode = PlayMode(self)
         self.mode: str = "edit"                 # or "play"
         self.tab: str = "scenery"               # of the left panel
+        self.chosen_type: str | None = None     # type of entity whose settings are shown
+        self.types: list[str] = []              # types of entities, the player first
+        self._scenery_tool: str = "brush"       # tool to take again when leaving the entities
         self.problems: list[Problem] = []
         self.show_problems: bool = False
         self.check_in: float | None = None      # seconds before looking for problems
@@ -106,6 +111,7 @@ class EditorApp:
         self.capture: bool = False              # keep the pixels of the next frame
         self.captured = None
         self._engine: Engine = Engine()
+        self._drawable: dict[str, bool] = {}    # entities tried by reload_level()
         self._closing: bool = False
         self._fit: bool = False                 # show the whole map once the view has its size
         self._point: tuple[float, float] | None = None      # to show in the middle, likewise
@@ -319,12 +325,12 @@ class EditorApp:
         tools = self.tools
         for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", tools.cut), ("delete", tools.delete),
                               ("escape", tools.cancel),
-                              ("ctrl+v", self._paste)):
+                              ("ctrl+v", self._paste), ("ctrl+d", self._duplicate)):
             if frame.shortcut(combo):
                 action()
         for tool, (char, *_) in TOOL_BUTTONS.items():
             if frame.shortcut(char):
-                tools.finish()
+                self.open_tab("scenery")
                 tools.tool = tool
 
     def _start_point(self) -> tuple[float, float] | None:
@@ -332,12 +338,19 @@ class EditorApp:
         view, mouse = self.viewport, self.ui.frame.mouse
         if self.shown_background() is not None or not contains(view.rect, mouse):
             return None
-        tilemap = self.level.tilemap
-        x, y = view.world_at(mouse)
-        width, height = (n * tilemap.tileset.tile_size for n in (tilemap.width, tilemap.height))
-        return (x, y) if 0 <= x < width and 0 <= y < height else None
+        point = view.world_at(mouse)
+        return point if self.on_level(point) else None
+
+    def _duplicate(self) -> None:
+        if self.tools.tool == "entity":
+            self.tools.entities.duplicate()
 
     def _paste(self) -> None:
+        if self.tools.tool == "entity":
+            view, mouse = self.viewport, self.ui.frame.mouse
+            self.tools.entities.free = False
+            self.tools.entities.paste(view.world_at(mouse) if contains(view.rect, mouse) else view.center)
+            return
         left_out = self.tools.paste(self._cell_for_paste())
         if left_out:
             self.notify(f"Tuiles non collées, car absentes du jeu de tuiles de cette carte : {left_out}.")
@@ -392,16 +405,20 @@ class EditorApp:
         """Give the mouse to the tool."""
         view, frame, tools = self.viewport, self.ui.frame, self.tools
         cell, world = view.cell_at(frame.mouse), view.world_at(frame.mouse)
-        tools.free = frame.mods.alt
+        tools.free = tools.entities.free = frame.mods.alt
+        tools.entities.toggle, tools.entities.pixel = frame.mods.ctrl or frame.mods.shift, 1 / view.zoom
+        drop_type(self)
         if tools.busy:
             tools.drag(cell, world)
         elif self._over_map and not self.panning:
             if LEFT in frame.pressed:
                 tools.press(cell, world)
-            elif RIGHT in frame.pressed:
+            elif RIGHT in frame.pressed and tools.tool != "entity":
                 tools.pick(cell)
         if tools.busy and LEFT not in frame.down:
             tools.release()
+        if tools.entities.chosen:
+            self.chosen_type = None
 
     @property
     def panning(self) -> bool:
@@ -432,7 +449,9 @@ class EditorApp:
                         tilemap.grid[y][x] = grid[y][x]
                     TilemapRenderer.update_tiles(tilemap, change.cells)
             return
-        self.reload_level(maps=change.kind != "level")
+        if change.kind != "level":
+            self._drawable.clear()              # types, scripts and images may have changed
+        self.reload_level(maps=change.kind not in ("level", "type"))
         if change.kind == "open":
             self._fit = True
 
@@ -447,14 +466,26 @@ class EditorApp:
             for (kind, name), doc in model.documents.items():
                 if kind == "tilemap":
                     AssetsRegistry.set_memory(kind, name, self._drawable_map(doc))
-        data, scratch = model.level.data, Engine()
-        entities = [e for e in data.get("entities") or [] if _loads(AssetsRegistry.new_entity, scratch, e)]
+        for (kind, name), doc in model.documents.items():
+            if kind == "blueprint":
+                AssetsRegistry.set_memory(kind, name, doc.data)
+        data = model.level.data
+        entities = [e for e in model.entities() if self._drawable_entity(e)]
         AssetsRegistry.set_memory("level", model.level.name, {**data, "entities": entities})
         try:
             self.level = AssetsRegistry.load_level(model.level.name, self._engine, nav=False)
         except Exception as e:                  # files damaged in a way nothing foresaw
             logger.error(f"[Editor] Level not drawn: {type(e).__name__}: {e}")
             self.level = None
+
+    def _drawable_entity(self, entity: dict) -> bool:
+        """The game can build this entity; those that only differ by their place are tried once."""
+        overrides = {**(entity.get("overrides") or {})}
+        overrides["Hitbox"] = {k: v for k, v in (overrides.get("Hitbox") or {}).items() if k not in "xy"}
+        key = repr((entity.get("name"), entity.get("sprite", "type"), overrides))
+        if key not in self._drawable:
+            self._drawable[key] = _loads(AssetsRegistry.new_entity, Engine(), entity)
+        return self._drawable[key]
 
     def _drawable_map(self, doc: Document) -> dict:
         """Data of a map, without what the renderer could not load."""
@@ -655,10 +686,33 @@ class EditorApp:
         self.model.active_map = name
         self._fit = True
 
+    def open_tab(self, tab: str) -> None:
+        """Show a tab of the left panel; the one of the entities has its own tool."""
+        self.tools.finish()
+        self.tab = tab
+        if tab == "entities" and self.tools.tool != "entity":
+            self._scenery_tool, self.tools.tool = self.tools.tool, "entity"
+            self.edit_map(self.model.map.name)
+        elif tab != "entities" and self.tools.tool == "entity":
+            self.tools.tool = self._scenery_tool
+            self.chosen_type = None
+            self.tools.entities.chosen = []
+
+    def select_type(self, name: str) -> None:
+        """Show the settings of a type rather than those of an entity."""
+        self.tools.entities.chosen = []
+        self.chosen_type = name
+
+    def on_level(self, point: tuple[float, float]) -> bool:
+        """This point is inside the map of the level."""
+        tilemap = self.level.tilemap
+        width, height = (n * tilemap.tileset.tile_size for n in (tilemap.width, tilemap.height))
+        return 0 <= point[0] < width and 0 <= point[1] < height
+
     def edit_background(self, name: str) -> None:
         """Paint a background map, with its tiles at hand."""
+        self.open_tab("scenery")
         self.edit_map(name)
-        self.tab = "scenery"
         self.users[name] = self.model.other_users(name)
 
     def show_point(self, point: tuple[float, float]) -> None:
@@ -729,8 +783,17 @@ class EditorApp:
         """Read again the names of the files offered in the lists."""
         storage = self.model.storage
         self.tilesets = storage.names("tileset")
+        self.types = sorted(storage.names("blueprint"),
+                            key=lambda name: (name != "player", self.type_label(name).casefold()))
         self.sounds = {category: [Path(path).stem for path in storage.files(category)]
                        for category in SOUNDS}
+
+    def type_label(self, name: str) -> str:
+        """Name of a type of entity for the user."""
+        try:
+            return display_name(name, self.model.blueprint(name))
+        except StorageError:
+            return name
 
     def ask_tileset(self, name: str) -> None:
         """Change the tileset of the map, after having said what it does."""

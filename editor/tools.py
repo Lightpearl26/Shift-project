@@ -18,11 +18,12 @@ ________________________________________________________________________________
 from __future__ import annotations
 
 # import editor
+from .entity_tools import EntityTool
 from .model import Change, EditorModel
 from .tile_ops import Cell, Changes, Grid, copy_block, flood, line, paste, rectangle
 
 Point = tuple[float, float]
-TOOLS: tuple[str, ...] = ("brush", "rectangle", "fill", "eraser", "picker", "select", "player")
+TOOLS: tuple[str, ...] = ("brush", "rectangle", "fill", "eraser", "picker", "select", "player", "entity")
 MAX_BRUSH: int = 9
 
 
@@ -36,6 +37,7 @@ class ToolBox:
         - tile (int): Tile painted.
         - size (int): Side of the brush and of the eraser, in tiles.
         - free (bool): Place the player anywhere rather than on the grid.
+        - entities (EntityTool): What the tool "entity" does.
         - selection (tuple[Cell, Cell] | None): Top-left and bottom-right tiles selected.
         - preview (Changes): Tiles that a release would paint.
         - player (Point | None): Where a release would put the player.
@@ -55,6 +57,7 @@ class ToolBox:
         self._last: Cell = (0, 0)
         self._block: Grid = []                  # tiles being moved
         self._copied: Grid = []
+        self.entities: EntityTool = EntityTool(model)
         model.listeners.append(self._on_change)
 
     @property
@@ -63,6 +66,7 @@ class ToolBox:
         return self._gesture is not None
 
     def _on_change(self, change: Change) -> None:
+        self.entities.on_change(change)
         if change.kind in ("open", "map"):      # cells no longer mean the same thing
             self._gesture, self.selection, self.preview, self.player = None, None, {}, None
 
@@ -70,6 +74,10 @@ class ToolBox:
     def press(self, cell: Cell, world: Point) -> None:
         """The button goes down on a tile, at a point of the level."""
         self.finish()
+        if self.tool == "entity":
+            self._gesture = "entity"
+            self.entities.press(world)
+            return
         count = self.model.tile_count()
         if count is not None and self.tile >= count:    # chosen for a map with other tiles
             self.tile = 0
@@ -99,6 +107,8 @@ class ToolBox:
             self.selection = self._on_map(_ordered(self._start, cell))
         elif gesture == "move":
             self.preview = self._moved(cell)
+        elif gesture == "entity":
+            self.entities.drag(world)
         elif gesture == "player":
             self.player = world if self.free else self._standing(cell)
         self._last = cell
@@ -110,6 +120,8 @@ class ToolBox:
         player, self.player = self.player, None
         if gesture in ("brush", "eraser"):
             self.model.history.end()
+        elif gesture == "entity":
+            self.entities.release()
         elif gesture == "rectangle":
             self.model.paint(preview, "Dessiner un rectangle")
         elif gesture == "move" and self._last != self._start:
@@ -129,7 +141,10 @@ class ToolBox:
         """Give up the gesture, or the selection when there is none."""
         if self._gesture is None:
             self.selection = None
+            if self.tool == "entity":
+                self.entities.chosen = []
             return
+        self.entities.cancel_gesture()
         if self._gesture in ("brush", "eraser"):
             self.model.history.cancel()
         self._gesture, self.preview, self.player = None, {}, None
@@ -174,18 +189,22 @@ class ToolBox:
         return ((x0, y0), (x1, y1)) if x0 <= x1 and y0 <= y1 else None
 
     def copy(self) -> None:
-        """Remember the tiles selected."""
-        if self.selection:
+        """Remember what is selected: entities, or tiles."""
+        if self.tool == "entity":
+            self.entities.copy()
+        elif self.selection:
             self._copied = copy_block(self.model.painted.data["tiles"], *self.selection)
 
     def cut(self) -> None:
-        """Remember the tiles selected and erase them."""
+        """Remember what is selected and erase it."""
         self.copy()
         self.delete()
 
     def delete(self) -> None:
-        """Erase the tiles selected."""
-        if self.selection:
+        """Erase what is selected."""
+        if self.tool == "entity":
+            self.entities.delete()
+        elif self.selection:
             self.model.paint(dict.fromkeys(rectangle(*self.selection), -1), "Effacer la sélection")
 
     def paste(self, cell: Cell) -> int:

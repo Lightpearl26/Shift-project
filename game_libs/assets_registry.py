@@ -323,7 +323,6 @@ class AssetsRegistry:
                 **entity_blueprint.overrides.get(comp_name, {}),
                 **entity_data.get("overrides", {}).get(comp_name, {})
             }
-            logger.info(f"Adding component {comp_name} to entity {eid} with overrides {overrides}")
             engine.add_component(eid, C.from_str(comp_name), overrides)
 
         logger.info(f"Entity [{entity_blueprint.name}] created with eid {eid}")
