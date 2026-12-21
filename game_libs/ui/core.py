@@ -49,10 +49,11 @@ class Ui:
         self.frame: InputFrame = InputFrame()
         self.active: str | None = None          # widget pressed by the left button
         self.focus: str | None = None           # widget receiving the keyboard
+        self.focus_next: bool = False           # the next field drawn takes the keyboard
         self.state: dict[str, object] = {}      # what widgets remember (scroll offset, caret...)
         self.drag: object | None = None         # payload being dragged
         self._drag_label: str = ""
-        self._press_at: tuple[float, float] = (0.0, 0.0)
+        self.press_at: tuple[float, float] = (0.0, 0.0)
         self._layer = self._top = self._previous_top = 0
         self._clips: list[Rect] = []
         self._panels: list[Rect] = []
@@ -72,7 +73,7 @@ class Ui:
         self._tooltip = None
         self._focus_seen, self._had_focus = False, self.focus is not None
         if LEFT in frame.pressed:
-            self._press_at = frame.mouse
+            self.press_at = frame.mouse
             self.focus = None           # a field under the mouse takes it back
         if self.drag is not None and frame.shortcut("escape"):
             self.drag = self.active = None
@@ -92,6 +93,8 @@ class Ui:
             self._draw_tooltip()
         if LEFT not in self.frame.down:
             self.active = self.drag = None
+        if not self.frame.shortcut("tab"):
+            self.focus_next = False
 
     @property
     def wants_mouse(self) -> bool:
@@ -129,6 +132,14 @@ class Ui:
         held = self.active == id
         clicked = held and hovered and LEFT in self.frame.released and self.drag is None
         return hovered, held, clicked
+
+    def keep_focus(self) -> None:
+        """The focused widget is still shown."""
+        self._focus_seen = True
+
+    def start_drag(self, payload: object, label: str) -> None:
+        """Carry payload until the button is released."""
+        self.drag, self._drag_label = payload, label
 
     # ----- Layers ----- #
     @contextmanager

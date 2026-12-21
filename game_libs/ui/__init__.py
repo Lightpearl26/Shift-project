@@ -14,7 +14,11 @@ ________________________________________________________________________________
 
 from .input import InputFrame, KeyPress, Mods, LEFT, MIDDLE, RIGHT
 from .layout import cut_bottom, cut_left, cut_right, cut_top, pad
-from .core import Ui
+from .core import Ui, contains
+from .widgets import (checkbox, drag_source, drop_target, dropdown, list_box, number_field,
+                      scroll_area, text_field)
 
 __all__ = ["InputFrame", "KeyPress", "Mods", "LEFT", "MIDDLE", "RIGHT", "Ui",
-           "cut_bottom", "cut_left", "cut_right", "cut_top", "pad"]
+           "cut_bottom", "cut_left", "cut_right", "cut_top", "pad", "contains",
+           "checkbox", "drag_source", "drop_target", "dropdown", "list_box", "number_field",
+           "scroll_area", "text_field"]
