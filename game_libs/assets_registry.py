@@ -15,7 +15,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING, Callable
 from os import listdir
-from os.path import join, splitext
+from os.path import isdir, join, splitext
 from copy import deepcopy
 from dataclasses import replace
 from json import loads
@@ -60,6 +60,9 @@ from .ecs_core.ai.components import parse_ai_script
 # import dialog parser
 from .dialog.parser import parse_dialogs
 
+# import cinematic parser
+from .cinematic.script import Cinematic, parse as parse_cinematic
+
 if TYPE_CHECKING:
     from .ecs_core.engine import Engine
     from .dialog.component import Dialog
@@ -76,6 +79,7 @@ ASSET_FILES: dict[str, tuple[str, str]] = {
     "ai_script": (config.AI_SCRIPTS_FOLDER, ".ai"),
     "dialog": (config.DIALOGS_FOLDER, ".dlg"),
     "spritesheet": (config.SPRITES_FOLDER, ".json"),
+    "cinematic": (config.CINEMATICS_FOLDER, ".json"),
 }
 
 
@@ -90,6 +94,7 @@ class AssetsRegistry:
     _ai_scripts: dict[str, dict] = {}
     _dialogs: dict[str, Dialog] = {}
     _spritesheets: dict[str, SpriteSheet] = {}
+    _cinematics: dict[str, Cinematic] = {}
 
     # (kind, name) -> dict, or text for scripts and dialogs: read instead of the file
     _memory: dict[tuple[str, str], dict | str] = {}
@@ -120,7 +125,8 @@ class AssetsRegistry:
         if kind == "dialog":                    # one file may hold several dialogs
             cls._dialogs.clear()
         caches = {"tileset": cls._tilesets, "blueprint": cls._blueprints,
-                  "ai_script": cls._ai_scripts, "spritesheet": cls._spritesheets}
+                  "ai_script": cls._ai_scripts, "spritesheet": cls._spritesheets,
+                  "cinematic": cls._cinematics}
         if kind in caches:
             caches[kind].pop(name, None)
 
@@ -146,6 +152,7 @@ class AssetsRegistry:
         cls._ai_scripts.clear()
         cls._dialogs.clear()
         cls._spritesheets.clear()
+        cls._cinematics.clear()
 
         logger.debug("AssetsRegistry cache cleared")
 
@@ -338,11 +345,13 @@ class AssetsRegistry:
     def list_assets(cls, asset_type: str) -> list[str]:
         """
         Return a list of available assets by type (from filesystem).
-        asset_type: "tileset" | "tilemap" | "blueprint" | "level | ai_script | dialog"
+        asset_type: "tileset" | "tilemap" | "blueprint" | "level | ai_script | dialog | cinematic"
         """
         if asset_type not in ASSET_FILES:
             raise ValueError(f"Unknown asset type: {asset_type}")
         folder, ext = ASSET_FILES[asset_type]
+        if not isdir(folder):               # made with the first asset of this type
+            return []
 
         return [
             splitext(f)[0]
@@ -357,7 +366,8 @@ class AssetsRegistry:
         """
         return {
             asset_type: cls.list_assets(asset_type)
-            for asset_type in ["tileset", "tilemap", "blueprint", "level", "ai_script", "dialog", "spritesheet"]
+            for asset_type in ["tileset", "tilemap", "blueprint", "level", "ai_script", "dialog", "spritesheet",
+                               "cinematic"]
         }
 
     @classmethod
@@ -389,6 +399,18 @@ class AssetsRegistry:
             raise ValueError(f"Dialog [{dialog_name}] not found in [{dialog_name}.dlg]")
 
         return cls._dialogs[dialog_name]
+
+    @classmethod
+    def load_cinematic(cls, cinematic_name: str) -> Cinematic:
+        """
+        Load and return the scene named by cinematic_name
+        If already loaded once return it from cache
+        """
+        if cinematic_name not in cls._cinematics:
+            cls._cinematics[cinematic_name] = parse_cinematic(cinematic_name,
+                                                              cls._read("cinematic", cinematic_name))
+            logger.info(f"Cinematic [{cinematic_name}] loaded and cached")
+        return cls._cinematics[cinematic_name]
 
     @classmethod
     def load_spritesheet(cls, spritesheet_name: str) -> SpriteSheet:
