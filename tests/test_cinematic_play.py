@@ -351,3 +351,47 @@ def test_the_scene_is_drawn(dm, hands) -> None:
     hands.down = {"ACTION"}
     run(session, 0.7)
     assert image(session)[:100, -150:].any()
+
+
+# ----- Asked by a script ----- #
+def begin(*lines: str) -> dict:
+    return {"start": "page:\n    condition: True\n    commands:\n"
+                     + "".join(f"        {line}\n" for line in lines)}
+
+
+def memory(session, id: str = "e1") -> dict:
+    return session.engine.get_component(session.level.find(id).eid, C.AI)._ai_state
+
+
+def test_a_script_starts_a_scene_and_goes_on(hands) -> None:
+    session = open_prison(entity(*COMPANION, "e1", "start"), scripts=begin(
+        "wait 0.2", "cinematic evasion", "set_variable after True", "wait 100"))
+    run(session, 0.5)
+    assert session.cinematic is not None and "after" not in memory(session)
+    finish(session, hands)
+    run(session, 0.2)
+    assert memory(session)["after"] is True and CinematicManager.finished("evasion") == 1
+
+
+def test_a_replayed_scene_does_not_loop(hands) -> None:
+    short = scene(actor("e1", {"t": 0, "pos": [900, FLOOR_Y]}), length=0.5, replay=True)
+    session = open_prison(entity(*COMPANION, "e1", "start"), scenes={"short": short}, scripts=begin(
+        "cinematic short", "set_variable after True", "wait 100"))
+    run(session, 5)
+    assert CinematicManager.finished("short") == 1 and memory(session)["after"] is True
+
+
+def test_already_played_goes_on_at_once(hands) -> None:
+    session = open_prison(entity(*COMPANION, "e1", "start"), scenes={"short": scene(length=0.5)}, scripts=begin(
+        "cinematic short", "set_variable times 1", "cinematic short", "set_variable times 2", "wait 100"))
+    run(session, 2)
+    assert memory(session)["times"] == 2 and session.cinematic is None
+
+
+def test_two_scripts_ask_for_the_same_scene(hands) -> None:
+    ask = begin("cinematic short", "set_variable after True", "wait 100")
+    session = open_prison(entity(900, FLOOR_Y, "e1", "start"), entity(*COMPANION, "e2", "start"), scripts=ask,
+                          scenes={"short": scene(length=0.5, replay=True)})
+    run(session, 3)
+    assert memory(session)["after"] and memory(session, "e2")["after"]
+    assert CinematicManager.finished("short") == 1

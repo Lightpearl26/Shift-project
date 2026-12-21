@@ -31,7 +31,7 @@ from .block_edits import Path, at
 from .blocks import Arg, Block, Condition, Script, Situation, conditions, literal
 from .dialogs import Choose, NameDialog
 from .entity_settings import FAR, Lines, scrolled
-from .panels import dialog_picker, sound_picker
+from .panels import cinematic_picker, dialog_picker, sound_picker
 from .scripts import NUMBERS, cast, pairs
 from .sentences import block_text, plain
 from .storage import StorageError, check_word
@@ -122,7 +122,7 @@ def _param_rows(app: EditorApp, lines: Lines, key: str, phrase: Phrase, item: Bl
         id, value = f"{key}:{name}", item.params.get(name)
         follows = isinstance(value, str) and value.startswith("$")
         head = lines.line(gap=0)
-        if param.kind in ("number", "whole", "point", "dialog", "sound", "value"):
+        if param.kind in ("number", "whole", "point", "dialog", "cinematic", "sound", "value"):
             gear, head = cut_right(head, theme.ROW)
             if ui.button(f"{id}:setting", gear, "", icon="⚙", selected=follows,
                          tooltip="Remettre ici une valeur fixe" if follows else
@@ -158,6 +158,9 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
     if kind == "dialog":
         return dialog_picker(app, lines.line(), id, "" if value is None else str(value),
                              lambda name: store({"name": name}))
+    if kind == "cinematic":
+        return cinematic_picker(app, lines.line(), id, "" if value is None else str(value),
+                                lambda name: store({"name": name}))
     if kind == "sound":
         return sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
     if kind == "variable":
@@ -433,6 +436,8 @@ def _default(app: EditorApp, id: str, place: Rect, arg: Arg, store: Callable[[ob
         return checkbox(ui, id, place, "oui", value is True)
     if arg.type == "dialog":
         return dialog_picker(app, place, id, value or "", store)
+    if arg.type == "cinematic":
+        return cinematic_picker(app, place, id, value or "", store)
     if arg.type == "sound":
         return sound_picker(app, place, "se", value or "", id)
     return text_field(ui, id, place, value or "", placeholder="Aucune")

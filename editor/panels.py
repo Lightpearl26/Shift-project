@@ -274,6 +274,12 @@ def dialog_picker(app: EditorApp, rect: Rect, id: str, current: str,
     return chosen
 
 
+def cinematic_picker(app: EditorApp, rect: Rect, id: str, current: str,
+                     then: Callable[[str], object]) -> str | None:
+    """List of the scenes, as dialog_picker()."""
+    return name_picker(app.ui, id, rect, app.cinematics, current)
+
+
 def sound_picker(app: EditorApp, rect: Rect, category: str, current: str,
                  id: str | None = None) -> str | None:
     """

@@ -15,7 +15,7 @@ KINDS: frozenset[str] = frozenset((
     "number",       # with decimals
     "whole",
     "point",        # x, and y in the parameter named "y"
-    "sound", "dialog",
+    "sound", "dialog", "cinematic",
     "variable",     # name of something remembered by the entity
     "operator", "choice",
     "text",         # one word
@@ -84,6 +84,8 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("wait", "Attendre {duration}", "Temps", {"duration": Param("Durée", "number", 1.0, "s", hi=3600)}),
     Phrase("idle", "Ne rien faire", "Temps"),
     Phrase("dialog", "Dire {name} et attendre la fin", "Paroles et sons", {"name": Param("Dialogue", "dialog")}),
+    Phrase("cinematic", "Lancer la cinématique {name} et attendre la fin", "Paroles et sons",
+           {"name": Param("Cinématique", "cinematic")}),
     Phrase("play_sound", "Jouer le son {name}", "Paroles et sons", {"name": Param("Son", "sound")}),
     Phrase("set_variable", "Retenir {name} = {value}", "Mémoire",
            {"name": _VARIABLE, "value": Param("Valeur", "value", True)}),

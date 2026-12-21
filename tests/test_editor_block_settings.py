@@ -62,6 +62,13 @@ def test_chosen_values(opened, line, field, row, after) -> None:           # noq
     assert lines(app) == [after]
 
 
+def test_the_block_offers_the_scenes(opened) -> None:      # noqa: F811
+    app = opened("cinematic")
+    app.cinematics = ["evasion", "retour"]
+    _pick(app, f"{choose(app, 0, 0)}:name", 1)
+    assert lines(app) == ["cinematic retour"]
+
+
 def test_sound(opened) -> None:                             # noqa: F811
     app = opened("play_sound")
     app.sounds["se"] = ["JUMP", "autre"]

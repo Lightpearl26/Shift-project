@@ -15,6 +15,7 @@ from ...geometry import Vector2
 
 from .registry import AI_CMD_REGISTRY, AI_COND_REGISTRY, ai_command, ai_condition
 from .components import AICondition, AICommand
+from ...managers.cinematic import CinematicManager
 from ...managers.dialog import DialogManager
 from ...managers.audio import AudioManager
 
@@ -95,6 +96,20 @@ def ai_dialog(eid: int, engine: Engine, level: Level, dt: float, name: str, forc
     if DialogManager.finished(name) == cmd_state["dialog"]:
         return 0
     del cmd_state["dialog"]
+    return 1
+
+
+@ai_command("cinematic")
+def ai_cinematic(eid: int, engine: Engine, level: Level, dt: float, name: str) -> int:
+    """Play a scene and wait for its end. One already played is over at once."""
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    name = str(name)
+    if "cinematic" not in cmd_state:
+        cmd_state["cinematic"] = CinematicManager.finished(name)
+        CinematicManager.request(name, eid)
+    if CinematicManager.finished(name) == cmd_state["cinematic"]:
+        return 0
+    del cmd_state["cinematic"]
     return 1
 
 

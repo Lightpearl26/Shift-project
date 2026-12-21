@@ -56,6 +56,7 @@ class Needs:
     """What a script asks for."""
     capabilities: frozenset[str]        # "walk", "jump"
     dialogs: frozenset[str]
+    cinematics: frozenset[str]
     sounds: frozenset[str]
     unknown: frozenset[str]             # commands and conditions the game does not have
     destinations: tuple[tuple[float, float], ...]
@@ -130,6 +131,7 @@ def needs(script: str, args: dict) -> Needs:
     return Needs(
         frozenset([name for name, group in (("walk", WALKING), ("jump", JUMPING)) if used & group]),
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "dialog" and "name" in c.kargs),
+        frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "cinematic" and "name" in c.kargs),
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "play_sound" and "name" in c.kargs),
         frozenset(used - AI_CMD_REGISTRY.keys()) | frozenset(set(conditions) - AI_COND_REGISTRY.keys()),
         tuple(point for c in commands if c.cmd == "move_to" for point in _destination(c.kargs)))

@@ -108,6 +108,7 @@ class EditorApp:
         self.scripts: list[str] = []            # behaviours of the project
         self.templates: dict[str, str] = {}     # behaviours delivered with the editor -> their title
         self.dialogs: list[str] = []            # those a behaviour can say
+        self.cinematics: list[str] = []         # and play
         self.blocks: BlockEditor = BlockEditor(self)
         self.speech: SpeechEditor = SpeechEditor(self)
         self.sprites: list[str] = []            # images of entities
@@ -1062,6 +1063,7 @@ class EditorApp:
                        for category in self.sounds}
         self.templates = {name: self.model.script_label(name) for name in storage.templates()}
         self.dialogs = [name for name in storage.names("dialog") if check_word(name) is None]
+        self.cinematics = [name for name in storage.names("cinematic") if check_word(name) is None]
         self.speech.refresh()
 
     def type_label(self, name: str) -> str:

@@ -19,7 +19,7 @@ import pytest
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.cinematic.script import CinematicError, parse
-from game_libs.cinematic.stage import STEP, Stage
+from game_libs.cinematic.stage import STEP, Stage, scenes_of
 from game_libs.header import ComponentTypes as C
 from game_libs.managers.audio import AudioManager
 from game_libs.navigation import service
@@ -164,6 +164,14 @@ def test_graphs_of_the_scenes_are_ready(monkeypatch) -> None:
     assert opened is not closed and not built
     stage.show(0)
     assert session.level.nav.graph_for(body) is closed and not built
+
+
+def test_scenes_of_a_level_are_found_in_its_scripts() -> None:
+    inside = ("args:\n    what: str = b\npage:\n    condition: True\n    commands:\n        if line_of_sight():\n"
+              "            cinematic a\n        else:\n            cinematic $what\n")
+    session = open_prison(entity(600, FLOOR_Y, "e1", "s"), scripts={"s": inside}, start="evasion",
+                          scenes={"a": evasion(), "b": evasion()})
+    assert scenes_of(session.level) == ["evasion", "a", "b"]
 
 
 @pytest.mark.parametrize("track", [actor("e9", {"t": 0, "pos": [1, 1]}),
