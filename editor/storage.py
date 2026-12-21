@@ -1,0 +1,224 @@
+# -*- coding: utf-8 -*-
+
+"""
+editor.storage
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 1.0
+___________________________________________________________________________________________________
+Description:
+    Reads and writes the files of the project: a failed write never damages the original, and a
+    file modified outside the editor is never overwritten silently.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from __future__ import annotations
+from hashlib import sha256
+from json import JSONDecodeError, dumps, loads
+from pathlib import Path
+import os
+import tempfile
+
+# import game_libs
+from game_libs.assets_registry import ASSET_FILES
+from game_libs.managers.audio import EXTENSIONS as SOUNDS
+
+IMAGES: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".bmp", ".tga")
+# category -> folder and accepted extensions
+IMPORTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "parallax": ("assets/parallax", IMAGES),
+    "bgm": ("assets/audio/bgm", SOUNDS),
+    "bgs": ("assets/audio/bgs", SOUNDS),
+    "se": ("assets/audio/se", SOUNDS),
+}
+KIND_NAMES: dict[str, str] = {
+    "level": "Le niveau", "tilemap": "La carte", "tileset": "Le jeu de tuiles",
+    "blueprint": "Le type d'entité", "spritesheet": "L'apparence", "ai_script": "Le comportement",
+    "dialog": "Le dialogue",
+}
+MAX_NAME: int = 100
+FORBIDDEN: str = '<>:"/\\|?*'
+RESERVED: frozenset[str] = frozenset(
+    ("CON", "PRN", "AUX", "NUL", *(f"{port}{i}" for port in ("COM", "LPT") for i in range(1, 10))))
+
+
+class StorageError(Exception):
+    """A file could not be read or written; the message can be shown as it is."""
+
+
+class ExternalChange(StorageError):
+    """The file on the disk is not the one that was read."""
+
+
+# ----- Storage class ----- #
+class Storage:
+    """
+    Files of a project, by kind ("level", "tilemap", "tileset"...) and name. Scripts and
+    dialogs are read and written as {"text": ...}.
+    """
+
+    def __init__(self, root: Path = Path(".")) -> None:
+        self.root: Path = Path(root)
+        self._seen: dict[Path, str] = {}        # hash of each file as last read or written
+
+    def path(self, kind: str, name: str) -> Path:
+        """Path of a file."""
+        folder, ext = ASSET_FILES[kind]
+        return self.root / folder / f"{name}{ext}"
+
+    def names(self, kind: str) -> list[str]:
+        """Names of the files of a kind."""
+        folder, ext = ASSET_FILES[kind]
+        return sorted((p.stem for p in (self.root / folder).glob(f"*{ext}")), key=str.casefold)
+
+    def exists(self, kind: str, name: str) -> bool:
+        """A file has this name (Windows ignores the case)."""
+        return name.casefold() in (n.casefold() for n in self.names(kind))
+
+    def read(self, kind: str, name: str) -> dict:
+        """Content of a file."""
+        path = self.path(kind, name)
+        what = f"{KIND_NAMES[kind]} « {name} »"
+        try:
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            raise StorageError(f"{what} : fichier introuvable.") from None
+        except OSError as e:
+            raise StorageError(f"{what} : lecture impossible ({e.strerror}).") from e
+        try:
+            text = raw.decode("utf-8").replace("\r\n", "\n")
+            data = loads(text) if path.suffix == ".json" else {"text": text}
+        except UnicodeDecodeError:
+            raise StorageError(f"{what} : fichier abîmé, ce n'est pas du texte.") from None
+        except JSONDecodeError as e:
+            raise StorageError(f"{what} : fichier abîmé à la ligne {e.lineno}.") from None
+        if not isinstance(data, dict):
+            raise StorageError(f"{what} : fichier abîmé, contenu inattendu.")
+        self._seen[_key(path)] = _hash(raw)
+        return data
+
+    def write(self, kind: str, name: str, data: dict, *, force: bool = False) -> None:
+        """
+        Write a file, whole or not at all. ExternalChange when it is not as it was last read or
+        written here, unless force.
+        """
+        reason = check_name(name)
+        if reason:
+            raise StorageError(reason)
+        path = self.path(kind, name)
+        what = f"{KIND_NAMES[kind]} « {name} »"
+        try:
+            if not force and path.exists() and _hash(path.read_bytes()) != self._seen.get(_key(path)):
+                raise ExternalChange(f"{what} : le fichier a été modifié en dehors de l'éditeur.")
+            raw = dump(kind, data).replace("\n", os.linesep).encode("utf-8")
+            _replace(path, raw)
+        except OSError as e:
+            raise StorageError(f"{what} : enregistrement impossible ({e.strerror}). "
+                               "Le fichier d'origine est intact.") from e
+        self._seen[_key(path)] = _hash(raw)
+
+    def levels_using(self, tilemap: str) -> list[str]:
+        """Names of the levels played on a map."""
+        used = []
+        for name in self.names("level"):
+            try:
+                data = loads(self.path("level", name).read_text(encoding="utf-8"))
+                if str(data["tilemap"]).casefold() == tilemap.casefold():
+                    used.append(name)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue            # a damaged level is reported when it is opened
+        return used
+
+    def import_file(self, source: Path, category: str) -> str:
+        """
+        Copy a file of the disk into the project ("parallax", "bgm", "bgs" or "se"). Returns its
+        path in the project, with "/". The same file is copied once; another one with the same
+        name gets a new name.
+        """
+        folder, extensions = IMPORTS[category]
+        source = Path(source)
+        if source.suffix.lower() not in extensions:
+            raise StorageError(f"« {source.name} » n'est pas dans un format accepté "
+                               f"({', '.join(extensions)}).")
+        try:
+            raw = source.read_bytes()
+            target_folder = self.root / folder
+            # the game knows a sound by its name without extension
+            taken = {p.stem.casefold() if category != "parallax" else p.name.casefold(): p
+                     for p in (target_folder.iterdir() if target_folder.is_dir() else ())}
+            number = 1
+            while True:
+                stem = source.stem if number == 1 else f"{source.stem}-{number}"
+                name = f"{stem}{source.suffix}"
+                other = taken.get((name if category == "parallax" else stem).casefold())
+                if other is None:
+                    _replace(target_folder / name, raw)
+                    return f"{folder}/{name}"
+                if other.read_bytes() == raw:
+                    return f"{folder}/{other.name}"
+                number += 1
+        except OSError as e:
+            raise StorageError(f"« {source.name} » n'a pas pu être importé : {e.strerror}.") from e
+
+
+# ----- Helpers ----- #
+def check_name(name: str) -> str | None:
+    """Why this name cannot be the name of a file on Windows, or None."""
+    if not name.strip():
+        return "Donnez un nom."
+    if len(name) > MAX_NAME:
+        return f"Le nom est trop long ({MAX_NAME} caractères au plus)."
+    if any(c in FORBIDDEN or not c.isprintable() for c in name):
+        return f"Le nom ne peut pas contenir {' '.join(FORBIDDEN)}"
+    if name != name.strip() or name.endswith("."):
+        return "Le nom ne peut ni commencer ni finir par une espace, ni finir par un point."
+    if name.split(".")[0].strip().upper() in RESERVED:
+        return f"« {name} » est réservé par Windows."
+    return None
+
+
+def dump(kind: str, data: dict) -> str:
+    """Text of a file, laid out as the existing ones (a map keeps one line per row of tiles)."""
+    if kind in ("ai_script", "dialog"):
+        return data["text"]
+    if kind != "tilemap":
+        return dumps(data, indent=4, ensure_ascii=False)
+    lines = []
+    for key, value in data.items():
+        if key == "tiles" and value:
+            rows = (f"\t\t[{', '.join(f'{tile:>2}' for tile in row)}]" for row in value)
+            text = "[\n" + ",\n".join(rows) + "\n\t]"
+        elif key == "parallax" and value:
+            text = "[\n" + ",\n".join(f"\t\t{dumps(p, ensure_ascii=False)}" for p in value) + "\n\t]"
+        else:
+            text = dumps(value, ensure_ascii=False)
+        lines.append(f"\t{dumps(key, ensure_ascii=False)}: {text}")
+    return "{\n" + ",\n".join(lines) + "\n}"
+
+
+def _replace(path: Path, raw: bytes) -> None:
+    """Write a file beside the original, then put it in its place in one step."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(prefix=".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(handle, "wb") as file:
+            file.write(raw)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+
+
+def _hash(raw: bytes) -> str:
+    return sha256(raw).hexdigest()
+
+
+def _key(path: Path) -> Path:
+    """The same file whatever the case of its name."""
+    return path.with_name(path.name.casefold())
