@@ -1,7 +1,7 @@
 # Cinématiques et dialogues à choix
 
-Statut : à valider par Franck. Les décisions marquées **[Franck]** ont été prises par Franck ; celles marquées
-**[choix]** sont des choix de conception, à valider avec le document. Suite de
+Statut : validé par Franck le 2026-12-21. Les décisions marquées **[Franck]** ont été prises par Franck ; celles marquées
+**[choix]** sont des choix de conception, validés avec le document. Suite de
 `2026-12-21-editeur-niveaux-design.md` (étape 4).
 
 ## Intention
