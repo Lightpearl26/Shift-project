@@ -60,13 +60,15 @@ class DisplayManager:
     _reflex: bool = False
 
     @classmethod
-    def init(cls, window: pv.Window | None = None, renderer: pv.Renderer | None = None) -> None:
+    def init(cls, window: pv.Window | None = None, renderer: pv.Renderer | None = None,
+             show_cursor: bool = config.SHOW_CURSOR) -> None:
         """
         Create the window and the renderer (or adopt existing ones, as tests do).
 
         Args:
             - window (pv.Window | None): Window to use.
             - renderer (pv.Renderer | None): Renderer to use (only one may exist per process).
+            - show_cursor (bool): Keep the mouse cursor visible over the window.
         """
         cls.window = window or pv.Window(config.WINDOW_CAPTION, *config.WINDOW_SIZE,
                                          decorated=False)
@@ -74,8 +76,7 @@ class DisplayManager:
             cls.window, vsync=cls._vsync, app_name="Shift", logical_size=config.WINDOW_SIZE,
             streamline=True)
         cls.renderer.clear_color = cls.renderer.letterbox_color = (0, 0, 0)
-        if not config.SHOW_CURSOR:
-            cls.window.cursor_mode = pv.CursorMode.HIDDEN
+        cls.show_cursor(show_cursor)
         cls.gfx = Gfx(cls.renderer, config.WINDOW_SIZE)
         cls.renderer.post_effects = [cls.gfx.load_color_grade()]
         EventManager.bind(cls.window)
@@ -151,6 +152,17 @@ class DisplayManager:
         """Switch between borderless fullscreen and a window."""
         cls.window.mode = (pv.WindowMode.WINDOWED if cls.is_fullscreen()
                            else pv.WindowMode.BORDERLESS)
+
+    @classmethod
+    def show_cursor(cls, visible: bool) -> None:
+        """Show or hide the mouse cursor over the window."""
+        cls.window.cursor_mode = pv.CursorMode.NORMAL if visible else pv.CursorMode.HIDDEN
+
+    @classmethod
+    def set_canvas(cls, size: tuple[int, int] | None) -> None:
+        """Draw in a canvas of this size fitted to the window, or None: the window itself."""
+        cls.renderer.logical_size = size
+        cls.gfx.size = cls.renderer.logical_size
 
     @classmethod
     def set_vsync(cls, enabled: bool) -> None:

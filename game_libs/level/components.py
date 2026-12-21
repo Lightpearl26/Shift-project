@@ -1,8 +1,12 @@
 from __future__ import annotations
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from ..geometry import Rect, Vector2
 
 from .. import config
+
+if TYPE_CHECKING:
+    from .tilemap import TilemapData
 
 
 @dataclass
@@ -102,3 +106,17 @@ class Camera:
     height = property(lambda obj, p="height": Camera._get_prop(obj, p),
                       lambda obj, value, p="height": Camera._set_prop(obj, p, value),
                       doc="Camera Rect height property")
+
+
+def clamp_camera(pos: Vector2, size: tuple[int, int], tilemap: TilemapData) -> Vector2:
+    """
+    Camera centre kept inside the map, or centred on it along an axis where the map is smaller
+    than the view.
+    """
+    ts = tilemap.tileset.tile_size
+
+    def clamp(value: float, view: float, length: float) -> float:
+        return max(view / 2, min(value, length - view / 2)) if length > view else length / 2
+
+    return Vector2(clamp(pos.x, size[0], tilemap.width * ts),
+                   clamp(pos.y, size[1], tilemap.height * ts))

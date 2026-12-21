@@ -18,7 +18,7 @@ ________________________________________________________________________________
 
 # import external modules
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterable
 import numpy as np
 import pyvkgame as pv
 
@@ -57,49 +57,71 @@ CORNER_NEIGHBORS: dict[str, tuple[int, int, int]] = {
 }
 # bitmask -> 0 none, 1 vertical, 2 horizontal, 3 both, 4 filled
 CORNER_BITMASK: tuple[int, ...] = (0, 1, 2, 3, 0, 1, 2, 4)
+CORNERS: tuple[str, ...] = ("TL", "TR", "BL", "BR")
+# same order as TilemapData.get_tile_neighbors
+NEIGHBOR_OFFSETS: tuple[tuple[int, int], ...] = ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0),
+                                                 (-1, 1), (0, 1), (1, 1))
+OUTSIDE: int = -2       # cell beyond the map: connects to every tile
 NEAREST = pv.sprite_sampler(pv.Filter.NEAREST)
 
 
 # ----- TileBatch class ----- #
 class TileBatch:
     """
-    Every tile quarter of a tilemap: sprite records, their uv for each animation frame
-    and the tile each one belongs to.
+    Every tile quarter of a tilemap, four per cell in row order: sprite records, their uv for
+    each animation frame and the tile each one belongs to (-1: nothing to draw).
     """
-    __slots__ = ("sprites", "uvs", "tids", "rows", "animated")
+    __slots__ = ("source", "size", "grid", "table", "textures", "sprites", "uvs", "tids",
+                 "animated")
 
     def __init__(self, tm: TilemapData) -> None:
-        ts = tm.tileset.tile_size
-        half = ts // 2
-        frames = max(len(t.graphics) for t in tm.tileset.tiles)
-        pos, uvs, tids, textures = [], [], [], []
-        for y, row in enumerate(tm.grid):
-            for x, tid in enumerate(row):
-                if tid == -1:
-                    continue
-                tile = tm.tileset.tiles[tid]
-                neighbors = tm.get_tile_neighbors(x, y)
-                for i, corner in enumerate(("TL", "TR", "BL", "BR")):
-                    ox, oy = half * (i % 2), half * (i // 2)
-                    bits = sum(neighbors[b] << j for j, b in enumerate(CORNER_NEIGHBORS[corner]))
-                    cx, cy = AUTOTILEBITMASKS[tile.autotilebitmask][corner][CORNER_BITMASK[bits]]
-                    sx, sy = cx * ts + ox, cy * ts + oy
-                    regions = [tile.graphics[f % len(tile.graphics)] for f in range(frames)]
-                    uvs.append([_uv(r, sx, sy, half) for r in regions])
-                    pos.append((x * ts + ox, y * ts + oy))
-                    tids.append(tid)
-                    textures.append(tile.graphics[0].texture.index)
-        self.uvs = np.array(uvs, np.float32).reshape(len(pos), frames, 4)
-        self.tids = np.array(tids, np.intp)
-        self.rows = np.arange(len(pos))
-        self.animated = frames > 1
-        self.sprites = pv.sprite_array(len(pos))
-        self.sprites["size"] = half
-        self.sprites["sampler"] = NEAREST
-        if pos:
-            self.sprites["pos"] = pos
-            self.sprites["texture"] = textures
-            self.sprites["uv"] = self.uvs[:, 0]
+        self.source: TilemapData = tm
+        self.size: tuple[int, int] = (tm.width, tm.height)
+        self.table, self.textures = _corner_uvs(tm)
+        count, half = tm.width * tm.height, tm.tileset.tile_size // 2
+        # tile ids with a border of OUTSIDE cells
+        self.grid = np.full((tm.height + 2, tm.width + 2), OUTSIDE, np.intp)
+        self.grid[1:-1, 1:-1] = np.asarray(tm.grid, np.intp).reshape(tm.height, tm.width)
+        self.sprites = pv.sprite_array(count * 4)
+        self.sprites["size"], self.sprites["sampler"] = half, NEAREST
+        ys, xs = np.divmod(np.arange(count), tm.width)
+        corners = np.arange(4)
+        self.sprites["pos"][:, 0] = (xs[:, None] * half * 2 + corners % 2 * half).ravel()
+        self.sprites["pos"][:, 1] = (ys[:, None] * half * 2 + corners // 2 * half).ravel()
+        self.uvs = np.zeros((count * 4, self.table.shape[3], 4), np.float32)
+        self.tids = np.full(count * 4, -1, np.intp)
+        self.animated = self.table.shape[3] > 1
+        self._fill(np.arange(count))
+
+    def update(self, tm: TilemapData, cells: Iterable[tuple[int, int]]) -> None:
+        """Read again these cells of the grid; their neighbours reconnect to them."""
+        width, height = self.size
+        touched = set()
+        for x, y in cells:
+            self.grid[y + 1, x + 1] = tm.grid[y][x]
+            touched.update(ny * width + nx
+                           for ny in range(max(0, y - 1), min(height, y + 2))
+                           for nx in range(max(0, x - 1), min(width, x + 2)))
+        if touched:
+            self._fill(np.fromiter(touched, np.intp, len(touched)))
+
+    def _fill(self, cells: np.ndarray) -> None:
+        """Compute the quarters of these cells (indices in row order)."""
+        ys, xs = np.divmod(cells, self.size[0])
+        tids = self.grid[ys + 1, xs + 1]
+        neighbors = []
+        for dx, dy in NEIGHBOR_OFFSETS:
+            other = self.grid[ys + 1 + dy, xs + 1 + dx]
+            neighbors.append((other == tids) | (other == OUTSIDE))
+        known = np.where((tids >= 0) & (tids < len(self.textures)), tids, -1)
+        for i, corner in enumerate(CORNERS):
+            bits = sum(neighbors[b].astype(np.intp) << j
+                       for j, b in enumerate(CORNER_NEIGHBORS[corner]))
+            rows = cells * 4 + i
+            self.tids[rows] = known
+            self.uvs[rows] = self.table[known, i, bits]
+            self.sprites["uv"][rows] = self.uvs[rows, 0]
+            self.sprites["texture"][rows] = self.textures[known]
 
     def draw(self, gfx: Gfx, tm: TilemapData, origin: tuple[float, float],
              view: tuple[float, float, float, float]) -> None:
@@ -109,18 +131,37 @@ class TileBatch:
         pos = self.sprites["pos"]
         half = tm.tileset.tile_size // 2
         x0, y0, x1, y1 = view
-        mask = ((pos[:, 0] > x0 - half) & (pos[:, 0] < x1)
-                & (pos[:, 1] > y0 - half) & (pos[:, 1] < y1))
-        sel = self.sprites[mask]
-        if not len(sel):
+        rows = np.flatnonzero((self.tids >= 0) & (pos[:, 0] > x0 - half) & (pos[:, 0] < x1)
+                              & (pos[:, 1] > y0 - half) & (pos[:, 1] < y1))
+        if not len(rows):
             return
+        sel = self.sprites[rows]
         if self.animated:
             frames = np.fromiter((t.animation_frame for t in tm.tileset.tiles), np.intp)
-            idx = self.rows[mask]
-            sel["uv"] = self.uvs[idx, frames[self.tids[idx]]]
+            sel["uv"] = self.uvs[rows, frames[self.tids[rows]]]
         if origin != (0, 0):
             sel["pos"] += origin
         gfx.renderer.draw_sprites(sel)
+
+
+def _corner_uvs(tm: TilemapData) -> tuple[np.ndarray, np.ndarray]:
+    """
+    uv of every (tile, corner, neighbour bits, animation frame) of a tileset, and the texture
+    index of each tile.
+    """
+    tiles, ts = tm.tileset.tiles, tm.tileset.tile_size
+    half = ts // 2
+    frames = max((len(t.graphics) for t in tiles), default=1)
+    table = np.zeros((max(1, len(tiles)), 4, 8, frames, 4), np.float32)
+    for tid, tile in enumerate(tiles):
+        for i, corner in enumerate(CORNERS):
+            for bits in range(8):
+                cx, cy = AUTOTILEBITMASKS[tile.autotilebitmask][corner][CORNER_BITMASK[bits]]
+                sx, sy = cx * ts + half * (i % 2), cy * ts + half * (i // 2)
+                for f in range(frames):
+                    region = tile.graphics[f % len(tile.graphics)]
+                    table[tid, i, bits, f] = _uv(region, sx, sy, half)
+    return table, np.array([t.graphics[0].texture.index for t in tiles] or [0])
 
 
 def _uv(region: pv.Region, sx: int, sy: int, size: int) -> tuple[float, float, float, float]:
@@ -144,17 +185,28 @@ class TilemapRenderer:
 
     @classmethod
     def _batch(cls, tm: TilemapData) -> TileBatch:
-        if tm.name not in cls._batches:
-            cls._batches[tm.name] = TileBatch(tm)
-        return cls._batches[tm.name]
+        batch = cls._batches.get(tm.name)
+        if batch is None or batch.source is not tm or batch.size != (tm.width, tm.height):
+            batch = cls._batches[tm.name] = TileBatch(tm)
+        return batch
 
     @classmethod
-    def render(cls, tilemap: TilemapData, gfx: Gfx, camera: Camera) -> None:
+    def update_tiles(cls, tilemap: TilemapData, cells: Iterable[tuple[int, int]]) -> None:
+        """Show the new tiles of these cells (tilemap.grid was modified in place)."""
+        batch = cls._batches.get(tilemap.name)
+        if batch is not None and batch.source is tilemap:
+            batch.update(tilemap, cells)
+
+    @classmethod
+    def render(cls, tilemap: TilemapData, gfx: Gfx, camera: Camera,
+               parallax_camera: Camera | None = None) -> None:
         """
         Render the parallax layers then the tilemap, inside gfx.world() with the world camera
-        placed at camera.rect.topleft.
+        placed at camera.rect.topleft. parallax_camera: place the parallax layers as this
+        other camera would see them (the editor shows what the game camera shows).
         """
-        cam = camera.rect
+        shown = camera.rect
+        cam = (parallax_camera or camera).rect
         ts = tilemap.tileset.tile_size
         map_w, map_h = tilemap.width * ts, tilemap.height * ts
         for parallax in reversed(tilemap.parallax):
@@ -172,7 +224,7 @@ class TilemapRenderer:
             else:
                 ox = cam.x + _parallax_offset(cam.left, cam.width, map_w, p_w)
                 oy = cam.y + _parallax_offset(cam.top, cam.height, map_h, p_h)
-                view = (cam.x - ox, cam.y - oy, cam.right - ox, cam.bottom - oy)
+                view = (shown.x - ox, shown.y - oy, shown.right - ox, shown.bottom - oy)
                 area = None
             if isinstance(parallax, FixedParallaxData):
                 if area:
@@ -181,7 +233,7 @@ class TilemapRenderer:
                     gfx.draw_image(parallax.img, ox, oy)
             else:
                 cls._batch(parallax.tm).draw(gfx, parallax.tm, (ox, oy), view)
-        cls._batch(tilemap).draw(gfx, tilemap, (0, 0), (cam.left, cam.top, cam.right, cam.bottom))
+        cls._batch(tilemap).draw(gfx, tilemap, (0, 0), (shown.left, shown.top, shown.right, shown.bottom))
 
 
 def _parallax_offset(cam_pos: int, cam_size: int, map_size: int, p_size: int) -> float:

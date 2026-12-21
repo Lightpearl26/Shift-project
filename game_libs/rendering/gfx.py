@@ -80,6 +80,7 @@ class Gfx:
     def begin(self) -> None:
         """Start drawing a frame: clear the UI layer and fit its camera to the canvas."""
         self.renderer.camera = None
+        self.size = self.renderer.logical_size      # follows the window without a fixed canvas
         if self._ui_layer is None:
             return
         if self._ui_layer.size != self.renderer.swapchain_size:
@@ -130,8 +131,27 @@ class Gfx:
     def layer(self, target: pv.Texture) -> Iterator[None]:
         """Draw into a render target, then back into the canvas."""
         self.renderer.set_target(target)
-        yield
-        self.renderer.set_target(None)
+        try:
+            yield
+        finally:
+            self.renderer.set_target(None)
+
+    @contextmanager
+    def view(self, target: pv.Texture, x: float, y: float, zoom: float = 1.0) -> Iterator[None]:
+        """
+        Draw the world into a render target, cleared to black first: the world point (x, y) is
+        at its top-left whatever the zoom.
+        """
+        w, h = target.size
+        previous = self.renderer.camera
+        with self.layer(target):
+            self.renderer.clear((0.0, 0.0, 0.0, 1.0))
+            # pyvkgame zooms around the centre of the target
+            self.renderer.camera = pv.Camera(x + (w / zoom - w) / 2, y + (h / zoom - h) / 2, zoom)
+            try:
+                yield
+            finally:
+                self.renderer.camera = previous
 
     # ----- Drawing ----- #
     def fill(self, color: Color) -> None:

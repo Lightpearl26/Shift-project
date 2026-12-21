@@ -28,6 +28,7 @@ from .physics import Body
 
 # import header
 from ..header import ComponentTypes as C
+from ..level.components import clamp_camera
 
 if TYPE_CHECKING:
     from ..level.level import Level
@@ -264,9 +265,6 @@ def camera_system(engine: Engine, level: Level, dt: float) -> None:
 
     cam = level.camera
     follow.deadzone.center = cam.pos
-    cam_w, cam_h = cam.size
-    map_w = level.tilemap.width * level.tilemap.tileset.tile_size
-    map_h = level.tilemap.height * level.tilemap.tileset.tile_size
 
     new_cam = cam.pos
 
@@ -282,19 +280,7 @@ def camera_system(engine: Engine, level: Level, dt: float) -> None:
 
     # Smooth follow
     t = min(dt * follow.damping, 1.0)
-    cam_pos = cam.pos.lerp(new_cam, t)
-
-    if map_w > cam_w:
-        cam_pos.x = max(cam_w / 2, min(cam_pos.x, map_w - cam_w / 2))
-    else:
-        cam_pos.x = map_w / 2
-
-    if map_h > cam_h:
-        cam_pos.y = max(cam_h / 2, min(cam_pos.y, map_h - cam_h / 2))
-    else:
-        cam_pos.y = map_h / 2
-
-    cam.pos = cam_pos
+    cam.pos = clamp_camera(cam.pos.lerp(new_cam, t), cam.size, level.tilemap)
 
 
 # ----- AnimationSystem ----- #
