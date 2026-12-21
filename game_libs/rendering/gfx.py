@@ -61,6 +61,7 @@ class Gfx:
         self._ui_camera: pv.Camera = pv.Camera()
         self._ui_layer: pv.Texture | None = None
         self._in_ui: bool = False
+        self._target: pv.Texture | None = None      # render target of the innermost layer()
         self._polygons: dict[tuple, tuple[pv.Texture, tuple[int, int]]] = {}
 
     @property
@@ -129,12 +130,14 @@ class Gfx:
 
     @contextmanager
     def layer(self, target: pv.Texture) -> Iterator[None]:
-        """Draw into a render target, then back into the canvas."""
+        """Draw into a render target, then back into the previous one (or the canvas)."""
+        previous, self._target = self._target, target
         self.renderer.set_target(target)
         try:
             yield
         finally:
-            self.renderer.set_target(None)
+            self._target = previous
+            self.renderer.set_target(previous)
 
     @contextmanager
     def view(self, target: pv.Texture, x: float, y: float, zoom: float = 1.0) -> Iterator[None]:
