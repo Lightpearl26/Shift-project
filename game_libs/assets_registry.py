@@ -250,7 +250,9 @@ class AssetsRegistry:
             cls._blueprints[blueprint_name] = EntityBlueprint(
                 blueprint_name,
                 data.get("components", []),
-                data.get("overrides", {})
+                data.get("overrides", {}),
+                data.get("sprite"),
+                data.get("label", "")
             )
             logger.info(f"Blueprint [{blueprint_name}] loaded and cached")
 
@@ -296,10 +298,12 @@ class AssetsRegistry:
         engine = level.engine
         from .navigation import nav_dt
         from .navigation.service import NavService
+        from .ecs_core.ai.components import Idle
         from .ecs_core.physics import Body
         level.nav = NavService(level.tilemap, nav_dt())
         for entity in level.entities:
-            if all(engine.has_component(entity.eid, c) for c in (C.AI, C.MASS, C.JUMP)):
+            if (all(engine.has_component(entity.eid, c) for c in (C.AI, C.MASS, C.WALK))
+                    and not isinstance(engine.get_component(entity.eid, C.AI).logic, Idle)):
                 level.nav.graph_for(Body.from_engine(engine, entity.eid))
 
     @classmethod
@@ -311,7 +315,7 @@ class AssetsRegistry:
         entity_blueprint = cls.load_blueprint(entity_data.get("name"))
         logger.info(f"Creating entity from blueprint: {entity_blueprint.name}")
         eid = engine.new_entity()
-        sprite_name = entity_data.get("sprite", None)
+        sprite_name = entity_data.get("sprite", entity_blueprint.sprite)
         sprite = cls.load_spritesheet(sprite_name) if sprite_name else None
 
         for comp_name in entity_blueprint.components:

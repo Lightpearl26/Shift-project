@@ -44,7 +44,7 @@ def _level(engine: Engine, rows: list[str] = EMPTY, player_pos=(900, 100),
         player=SimpleNamespace(eid=player),
         tilemap=_tilemap(rows),
         systems=list(config.SYSTEM_PRIORITY),
-        nav=None,
+        nav=None, ai_errors={},
     )
     if nav_folder is not None:
         from game_libs.navigation.service import NavService

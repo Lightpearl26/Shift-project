@@ -13,7 +13,7 @@ ________________________________________________________________________________
 
 # import external modules
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Optional
 
 # import submodules of the package
@@ -41,6 +41,7 @@ class Level:
     systems: list[str]
     entities: list[EntityData]
     nav: Optional[NavService] = None     # pathfinding graphs of the level's AI entities
+    ai_errors: dict[int, str] = field(default_factory=dict)     # eid -> why its AI was stopped
 
     def solid_rects(self) -> list[Rect]:
         """

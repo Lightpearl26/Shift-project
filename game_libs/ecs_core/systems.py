@@ -15,6 +15,7 @@ ________________________________________________________________________________
 # import external modules
 from __future__ import annotations
 from typing import TYPE_CHECKING
+import traceback
 from ..geometry import Rect, Vector2
 
 # import config
@@ -24,6 +25,7 @@ from .. import logger
 # import Intflags from components
 from .components import EntityProperty
 from . import physics
+from .ai_input import release_ai_keys
 from .physics import Body
 
 # import header
@@ -68,7 +70,7 @@ def tile_animation_system(engine: Engine, level: Level, dt: float) -> None:
 # ----- AiSystem ----- #
 def ai_system(engine: Engine, level: Level, dt: float) -> None:
     """
-    System calling AI logics for entities
+    System calling AI logics for entities. One that fails is stopped, the others go on.
     """
     nav = getattr(level, "nav", None)
     if nav is not None:
@@ -76,7 +78,16 @@ def ai_system(engine: Engine, level: Level, dt: float) -> None:
     for eid in engine.get_entities_with(C.AI):
         ai_comp = engine.get_component(eid, C.AI)
         logic: Logic = ai_comp.logic
-        logic(eid, engine, level, dt, ai_comp.runtime)
+        if eid in level.ai_errors:
+            continue
+        try:
+            logic(eid, engine, level, dt, ai_comp.runtime)
+        except Exception as e:      # whatever a script makes a command do
+            level.ai_errors[eid] = f"{type(e).__name__}: {e}"
+            logger.error(f"AI of entity {eid} stopped: " + traceback.format_exc())
+            controlled = engine.get_component(eid, C.CONTROLLED)
+            if controlled is not None and controlled.source == "ai":
+                release_ai_keys(engine, eid)
 
 
 # ----- PlayerControlSystem ----- #

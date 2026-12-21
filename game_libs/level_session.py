@@ -154,4 +154,9 @@ class LevelSession:
             self._dialog = DialogRuntime(AssetsRegistry.load_dialog,
                                          font_size=config.WINDOW_HEIGHT // 24, padding=5)
         self._dialog_name = name
-        self._dialog.start_autorun(name)
+        try:
+            self._dialog.start_autorun(name)
+        except (OSError, ValueError) as e:      # no such dialog: whoever waits for it goes on
+            logger.error(f"Dialog [{name}] not shown: {e}")
+            DialogManager.mark_done(name)
+            self._dialog_name = None

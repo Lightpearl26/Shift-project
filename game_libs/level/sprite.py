@@ -49,8 +49,8 @@ class SpriteSheet:
     frame_height: int
     animation_nb_frames: int
     frame_duration: float = 0.15
-    frame_timer: float = 0.0
-    current_frame: dict[int, int] = field(default_factory=dict)
+    current_frame: dict[int, int] = field(default_factory=dict)     # eid -> column
+    frame_timer: dict[int, float] = field(default_factory=dict)     # eid -> time in this frame
 
     @classmethod
     def from_dict(cls, data: dict) -> SpriteSheet:
@@ -70,18 +70,22 @@ class SpriteSheet:
         """
         Update the sprite animation based on the elapsed time.
         """
-        self.frame_timer += dt
-        if self.frame_timer >= self.frame_duration:
-            self.frame_timer -= self.frame_duration
+        timer = self.frame_timer.get(eid, 0.0) + dt
+        if timer >= self.frame_duration:
+            timer -= self.frame_duration
             self.current_frame[eid] = (self.current_frame.get(eid, 0) + 1) % self.animation_nb_frames
+        self.frame_timer[eid] = timer
 
     def get_frame(self, eid: int, engine: Engine) -> tuple[int, int, int, int]:
         """
-        Source rect (x, y, w, h) of the frame matching the entity state (IDLE row by default).
+        Source rect (x, y, w, h) of the frame matching the entity state (IDLE row by default,
+        and when the image has no row for this state).
         """
         state: State = engine.get_component(eid, C.STATE)
         row = 0
         if state is not None:
             row = next((r for flags, r in STATE_ROWS if state.has_any_flags(*flags)), 0)
         w, h = self.frame_width, self.frame_height
+        if self.image is not None and (row + 1) * h > self.image.size[1]:
+            row = 0
         return (self.current_frame.get(eid, 0) * w, row * h, w, h)

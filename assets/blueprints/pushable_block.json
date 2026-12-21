@@ -1,4 +1,6 @@
 {
+    "label": "Bloc à pousser",
+    "sprite": "cave_bricks",
     "components": [
         "Hitbox",
         "Velocity",

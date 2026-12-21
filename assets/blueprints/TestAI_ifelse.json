@@ -1,4 +1,5 @@
 {
+    "label": "Poursuivant",
     "components": [
         "Hitbox",
         "Velocity",

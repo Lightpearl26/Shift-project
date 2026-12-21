@@ -35,6 +35,8 @@ class EntityBlueprint:
     name: str
     components: list[str]
     overrides: dict[str, dict]
+    sprite: str | None = None       # image of the entities that do not say theirs
+    label: str = ""                 # name shown in the editor
 
 
 # ----- EntityData ----- #
