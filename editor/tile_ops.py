@@ -56,7 +56,7 @@ def flood(grid: Grid, start: Cell) -> list[Cell]:
 def copy_block(grid: Grid, a: Cell, b: Cell) -> Grid:
     """Tiles between two opposite corners, without what lies outside the grid."""
     (x0, x1), (y0, y1) = sorted((a[0], b[0])), sorted((a[1], b[1]))
-    return [row[max(0, x0):x1 + 1] for row in grid[max(0, y0):y1 + 1]]
+    return [row[max(0, x0):max(0, x1 + 1)] for row in grid[max(0, y0):max(0, y1 + 1)]]
 
 
 def paste(block: Grid, at: Cell) -> Changes:

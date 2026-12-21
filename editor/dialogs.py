@@ -16,6 +16,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from math import ceil
 from typing import TYPE_CHECKING, Callable, Sequence
 
 # import game_libs
@@ -52,13 +53,16 @@ class Dialog:
     def draw(self, app: EditorApp) -> None:
         """Draw the window and react to its buttons."""
         ui = app.ui
-        with ui.modal(self.title, self.size) as area:
+        width, height = self.size
+        font, inside = theme.text_font(), width - 4 * theme.GAP
+        lines = ceil(font.measure(self.error, inside)[1]) + theme.GAP if self.error else 0
+        with ui.modal(self.title, (width, height + lines)) as area:
             if self._fresh:                 # the first field can be typed in at once
                 ui.focus_next, self._fresh = True, False
             row, body = cut_bottom(area, theme.ROW)
             if self.error:
-                line, body = cut_bottom(body, LINE)
-                ui.label(line, self.error, color=theme.ERROR)
+                place, body = cut_bottom(body, lines)
+                ui.paragraph(place, self.error, color=theme.ERROR)
             self.body(app, body)
             chosen = None
             for i in reversed(range(len(self.buttons))):
@@ -128,7 +132,8 @@ class NameDialog(Dialog):
 
     def validate(self, app: EditorApp) -> None:
         self.action(self.name)
-        app.dialog = None
+        if app.dialog is self:          # the action may ask something else
+            app.dialog = None
 
 
 class NewLevel(Dialog):

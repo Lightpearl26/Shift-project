@@ -183,6 +183,7 @@ def test_new_level_dialog(app) -> None:
     app.drive.type("Tuto-1")
     app.drive.click_on("dialog:0")
     assert app.model.level is None and app.dialog.error       # name already taken
+    app.drive.frame()                   # the window grows to show the error
     app.drive.click_on("new:name")
     app.drive.ctrl("a")
     app.drive.type("Forêt")

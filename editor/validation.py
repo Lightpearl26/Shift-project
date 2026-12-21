@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from os.path import basename
 from pathlib import PurePath
+from typing import Iterable
 
 # import game_libs
 from game_libs import config
@@ -38,6 +39,11 @@ class Problem:
     blocking: bool                      # the game could not run the level
     message: str
     position: Point | None = None       # point of the level to show
+
+
+def quoted(names: Iterable[str]) -> str:
+    """Names in a sentence."""
+    return ", ".join(f"« {name} »" for name in names)
 
 
 def check(model: EditorModel) -> list[Problem]:
@@ -67,8 +73,8 @@ class _Checker:
             self._entity(entity, f"« {entity.get('name')} »", tiles)
         others = self.model.shared_with()
         if others:
-            names = ", ".join(f"« {name} »" for name in others)
-            self._warn(f"La carte sert aussi à {names} : la modifier y change aussi le décor.")
+            self._warn(f"La carte sert aussi à {quoted(others)} : la modifier y change aussi le "
+                       "décor.")
         return self.problems
 
     def _block(self, message: str, position: Point | None = None) -> None:
@@ -148,6 +154,9 @@ class _Checker:
             self._block(f"La carte de fond « {name} » s'affiche elle-même, en boucle.")
         elif doc is not self.model.map:
             self._map(doc)
+            others = self.model.other_users(name) if doc.dirty else ()
+            if others:
+                self._warn(f"Le fond « {name} » que vous avez modifié sert aussi à {quoted(others)}.")
 
     def _sounds(self, data: dict) -> None:
         for category, what in (("bgm", "La musique"), ("bgs", "L'ambiance sonore")):

@@ -70,6 +70,9 @@ class ToolBox:
     def press(self, cell: Cell, world: Point) -> None:
         """The button goes down on a tile, at a point of the level."""
         self.finish()
+        count = self.model.tile_count()
+        if count is not None and self.tile >= count:    # chosen for a map with other tiles
+            self.tile = 0
         self._gesture, self._start, self._last = self.tool, cell, cell
         if self.tool in ("brush", "eraser"):
             self.model.history.begin("Peindre" if self.tool == "brush" else "Effacer")
@@ -93,7 +96,7 @@ class ToolBox:
         elif gesture == "rectangle":
             self.preview = dict.fromkeys(rectangle(self._start, cell), self.tile)
         elif gesture == "select":
-            self.selection = _ordered(self._start, cell)
+            self.selection = self._on_map(_ordered(self._start, cell))
         elif gesture == "move":
             self.preview = self._moved(cell)
         elif gesture == "player":
@@ -113,7 +116,7 @@ class ToolBox:
             (x0, y0), (x1, y1) = self.selection
             dx, dy = self._last[0] - self._start[0], self._last[1] - self._start[1]
             self.model.paint(preview, "Déplacer la sélection")
-            self.selection = (x0 + dx, y0 + dy), (x1 + dx, y1 + dy)
+            self.selection = self._on_map(((x0 + dx, y0 + dy), (x1 + dx, y1 + dy)))
         elif gesture == "player" and player is not None:
             self.model.move_player(*player)
 
@@ -163,6 +166,13 @@ class ToolBox:
         return (cell[0] + 0.5) * ts, (cell[1] + 1) * ts - height / 2
 
     # ----- Selection ----- #
+    def _on_map(self, corners: tuple[Cell, Cell]) -> tuple[Cell, Cell] | None:
+        """Part of a rectangle lying on the map, None when there is none."""
+        (x0, y0), (x1, y1) = corners
+        width, height = self.model.painted.data["size"]
+        x0, y0, x1, y1 = max(0, x0), max(0, y0), min(width - 1, x1), min(height - 1, y1)
+        return ((x0, y0), (x1, y1)) if x0 <= x1 and y0 <= y1 else None
+
     def copy(self) -> None:
         """Remember the tiles selected."""
         if self.selection:
@@ -178,14 +188,21 @@ class ToolBox:
         if self.selection:
             self.model.paint(dict.fromkeys(rectangle(*self.selection), -1), "Effacer la sélection")
 
-    def paste(self, cell: Cell) -> None:
-        """Paint the tiles copied, the top-left one on a tile, and select them."""
+    def paste(self, cell: Cell) -> int:
+        """
+        Paint the tiles copied, the top-left one on a tile, and select them. Returns how many
+        were left out because the tileset of the map does not have them.
+        """
         if not self._copied or not self._copied[0]:
-            return
+            return 0
         self.finish()
-        self.model.paint(paste(self._copied, cell), "Coller")
+        changes, count = paste(self._copied, cell), self.model.tile_count()
+        known = {c: tile for c, tile in changes.items() if count is None or tile < count}
+        self.model.paint(known, "Coller")
         self.tool = "select"
-        self.selection = cell, (cell[0] + len(self._copied[0]) - 1, cell[1] + len(self._copied) - 1)
+        self.selection = self._on_map(
+            (cell, (cell[0] + len(self._copied[0]) - 1, cell[1] + len(self._copied) - 1)))
+        return len(changes) - len(known)
 
 
 # ----- Helpers ----- #

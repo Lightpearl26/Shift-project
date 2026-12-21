@@ -33,7 +33,7 @@ WORLD = (0, 0)
 @pytest.fixture
 def model(tmp_path) -> EditorModel:
     model = EditorModel(Storage(copy_project(tmp_path)))
-    model.new_level("Essai", 30, 20, "Cave")
+    model.new_level("Essai", 30, 20, "Outside")
     return model
 
 

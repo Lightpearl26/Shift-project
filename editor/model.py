@@ -116,6 +116,11 @@ class EditorModel:
 
     def open_level(self, name: str) -> None:
         """Open a level with its map and backgrounds. On StorageError nothing changes."""
+        with self.storage.reading():
+            level, maps = self._read_level(name)
+        self._switch(level, maps)
+
+    def _read_level(self, name: str) -> tuple[Document, list[Document]]:
         data = self.storage.read("level", name)
         if not isinstance(data.get("tilemap"), str):
             raise StorageError(f"Le niveau « {name} » n'indique pas sa carte.")
@@ -132,7 +137,7 @@ class EditorModel:
                 except StorageError:
                     pass            # shown as a problem of the level
         self.storage.read("tileset", maps[0].data["tileset"])       # nothing to show without it
-        self._switch(Document("level", name, data), maps)
+        return Document("level", name, data), maps
 
     def _read_map(self, name: str) -> Document:
         """Read a map, checking what the editor and the renderer rely on."""
@@ -170,35 +175,61 @@ class EditorModel:
     def save(self, *, force: bool = False) -> list[str]:
         """
         Write the documents modified, maps first; returns their names. force: overwrite files
-        modified outside the editor.
+        modified outside the editor; without it, ExternalChange names them all and nothing is
+        written.
         """
-        written = []
-        for doc in sorted(self.documents.values(), key=lambda doc: doc.kind == "level"):
-            if doc.dirty:
-                self.storage.write(doc.kind, doc.name, doc.data, force=force)
-                doc.saved_state = doc.state
-                written.append(doc.name)
-        return written
+        return self._write(list(self.documents.values()), force)
 
-    def save_as(self, name: str) -> None:
-        """Go on with a copy of the level and of its map, saved under a new name."""
+    def _write(self, documents: list[Document], force: bool) -> list[str]:
+        """Write those modified among these documents."""
+        modified = sorted((doc for doc in documents if doc.dirty), key=lambda doc: doc.kind == "level")
+        if not force:
+            self.storage.check_outside((doc.kind, doc.name) for doc in modified)
+        for doc in modified:
+            self.storage.write(doc.kind, doc.name, doc.data, force=force)
+            doc.saved_state = doc.state
+        return [doc.name for doc in modified]
+
+    def save_as(self, name: str, *, force: bool = False) -> None:
+        """
+        Go on with a copy of the level and of its map, saved under a new name. When a file
+        cannot be written, the level opened stays the same. force: as in save(), for the
+        backgrounds modified.
+        """
         self._check_free(name)
+        level, tilemap = self.level, self.map
+        self._write([doc for doc in self.documents.values() if doc is not level and doc is not tilemap], force)
+        self._write_copy(name)
         self._rename_map(name)
-        self._rename(self.level, name)
+        self._rename(level, name)
+        level.saved_state, tilemap.saved_state = level.state, tilemap.state
         self._notify(Change("open"))
-        self.save()
 
     def duplicate_level(self, name: str) -> None:
         """Write a copy of the level and of its map as they are now; the level stays open."""
         self._check_free(name)
+        self._write_copy(name)
+
+    def _write_copy(self, name: str) -> None:
+        """Write the map then the level under a free name, or nothing."""
         self.storage.write("tilemap", name, self.map.data)
-        self.storage.write("level", name, {**self.level.data, "tilemap": name})
+        try:
+            self.storage.write("level", name, {**self.level.data, "tilemap": name})
+        except StorageError:
+            self.storage.discard("tilemap", name)
+            raise
 
     def shared_with(self) -> list[str]:
-        """Other levels played on the map of this one."""
-        return self._other_users(self.level.data["tilemap"])
+        """Other levels showing the map of this one."""
+        return self.other_users(self.level.data["tilemap"])
 
-    def _other_users(self, tilemap: str) -> list[str]:
+    def other_users(self, tilemap: str) -> list[str]:
+        """Other levels showing a map, as their own or as a background."""
+        own = self.level.name.casefold()
+        return [n for n in self.storage.levels_showing(tilemap) if n.casefold() != own]
+
+    def _other_players(self, tilemap: str) -> list[str]:
+        """Other levels played on a map: what stands on it would not follow its tiles."""
         own = self.level.name.casefold()
         return [n for n in self.storage.levels_using(tilemap) if n.casefold() != own]
 
@@ -304,7 +335,7 @@ class EditorModel:
         width, height = doc.data["size"]
         new_size = [width + left + right, height + top + bottom]
         _check_size(*new_size)
-        if (left or top) and self._other_users(doc.name):
+        if (left or top) and self._other_players(doc.name):
             raise StorageError("D'autres niveaux utilisent cette carte : leurs éléments ne suivraient "
                                "pas. Faites d'abord une copie de la carte pour ce niveau.")
         old = {key: doc.data[key] for key in ("size", "tiles")}
@@ -392,6 +423,13 @@ class EditorModel:
     def tile_size(self) -> int:
         """Size of the tiles of the map being painted, in pixels."""
         return tile_size(self.storage.read("tileset", self.painted.data["tileset"]))
+
+    def tile_count(self) -> int | None:
+        """How many tiles the map being painted can use, None when its tileset is unreadable."""
+        try:
+            return len(self.storage.read("tileset", self.painted.data["tileset"])["tiles"])
+        except (StorageError, KeyError, TypeError):
+            return None
 
     def player_size(self) -> tuple[int, int]:
         """Width and height of the player, in pixels."""

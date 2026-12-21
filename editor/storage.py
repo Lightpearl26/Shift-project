@@ -17,9 +17,11 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from contextlib import contextmanager
 from hashlib import sha256
 from json import JSONDecodeError, dumps, loads
 from pathlib import Path
+from typing import Iterable, Iterator
 import os
 import tempfile
 
@@ -121,14 +123,47 @@ class Storage:
         path = self.path(kind, name)
         what = f"{KIND_NAMES[kind]} « {name} »"
         try:
-            if not force and path.exists() and _hash(path.read_bytes()) != self._seen.get(_key(path)):
-                raise ExternalChange(f"{what} : le fichier a été modifié en dehors de l'éditeur.")
+            if not force:
+                self.check_outside([(kind, name)])
             raw = dump(kind, data).replace("\n", os.linesep).encode("utf-8")
             replace_file(path, raw)
         except OSError as e:
             raise StorageError(f"{what} : enregistrement impossible ({e.strerror}). "
                                "Le fichier d'origine est intact.") from e
         self._seen[_key(path)] = _hash(raw)
+
+    def discard(self, kind: str, name: str) -> None:
+        """Remove a file just made by write(), when what goes with it could not be written."""
+        path = self.path(kind, name)
+        self._seen.pop(_key(path), None)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    @contextmanager
+    def reading(self) -> Iterator[None]:
+        """Files read inside count as known only when everything inside succeeds."""
+        seen = dict(self._seen)
+        try:
+            yield
+        except BaseException:
+            self._seen = seen
+            raise
+
+    def check_outside(self, files: Iterable[tuple[str, str]]) -> None:
+        """ExternalChange naming every one of these files modified outside the editor."""
+        changed = []
+        for kind, name in files:
+            path = self.path(kind, name)
+            try:
+                if path.exists() and _hash(path.read_bytes()) != self._seen.get(_key(path)):
+                    changed.append(f"{KIND_NAMES[kind]} « {name} »")
+            except OSError as e:
+                raise StorageError(f"{KIND_NAMES[kind]} « {name} » : lecture impossible "
+                                   f"({e.strerror}).") from e
+        if changed:
+            raise ExternalChange(f"{', '.join(changed)} : modifié en dehors de l'éditeur.")
 
     def seen(self, kind: str, name: str) -> str | None:
         """Hash of a file as it was last read or written here."""
@@ -138,6 +173,23 @@ class Storage:
         """Take over what another editor knew of a file (see seen())."""
         if seen is not None:
             self._seen[_key(self.path(kind, name))] = seen
+
+    def levels_showing(self, tilemap: str) -> list[str]:
+        """Names of the levels showing a map: played on it, or with it as a background."""
+        shown = []
+        for name in self.names("level"):
+            try:
+                own = str(loads(self.path("level", name).read_text(encoding="utf-8"))["tilemap"])
+                maps = [own]
+                if own.casefold() != tilemap.casefold():
+                    data = loads(self.path("tilemap", own).read_text(encoding="utf-8"))
+                    maps += [str(layer.get("name")) for layer in data.get("parallax") or ()
+                             if layer.get("type") == "tilemap"]
+                if tilemap.casefold() in (other.casefold() for other in maps):
+                    shown.append(name)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue            # a damaged level is reported when it is opened
+        return shown
 
     def levels_using(self, tilemap: str) -> list[str]:
         """Names of the levels played on a map."""

@@ -29,6 +29,7 @@ from game_libs.ui import number_field, pad, scroll_area, theme
 # import editor
 from .dialogs import Resize
 from .tools import MAX_BRUSH, ToolBox
+from .validation import quoted
 from .viewport import thumbnail
 
 if TYPE_CHECKING:
@@ -162,7 +163,7 @@ def backgrounds_panel(app: EditorApp, rect: Rect) -> None:
                                     enabled=("tilemap", name) in model.documents,
                                     selected=model.active_map == name,
                                     tooltip="Dessiner sur cette carte de fond"):
-                action = lambda name=name: app.edit_map(name)
+                action = lambda name=name: app.edit_background(name)
     if action is not None:          # once the list is drawn: it changes it
         action()
 
@@ -175,7 +176,10 @@ def background_banner(app: EditorApp, rect: Rect) -> Rect:
     banner, rect = cut_top(rect, 44)
     ui.panel(banner)
     button, text = cut_right(pad(banner, 7), 170)
-    ui.label(text, f"Vous modifiez le fond « {name} »", color=theme.ACCENT)
+    others = app.users.get(name)
+    ui.label(text, f"Vous modifiez le fond « {name} »"
+             + (f", qui sert aussi à {quoted(others)}" if others else ""),
+             color=theme.WARNING if others else theme.ACCENT)
     if ui.button("back_to_level", button, "Revenir au niveau"):
         app.edit_map(app.model.map.name)
     return rect
@@ -260,7 +264,7 @@ def problems_bar(app: EditorApp, rect: Rect, above: Rect) -> Rect:
         ui.label(pad(rect, 4), "Aucun problème.", color=theme.DIM)
         return above
     blocking = sum(problem.blocking for problem in problems)
-    text = f"⚠  {len(problems)} problème{'s' if len(problems) > 1 else ''} : {problems[0].message}"
+    text = f"{len(problems)} problème{'s' if len(problems) > 1 else ''} : {problems[0].message}"
     hovered, _, clicked = ui.interact("problems", rect)
     if hovered:
         ui.gfx.draw_rect(tuple(pad(rect, 1)), theme.HOVERED)

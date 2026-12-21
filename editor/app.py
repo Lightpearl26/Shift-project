@@ -17,6 +17,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from math import ceil
 from pathlib import Path
 from time import sleep
 from typing import TYPE_CHECKING, Callable, Sequence
@@ -50,7 +51,7 @@ from .play import PlayMode
 from .recovery import Recovery
 from .storage import IMAGES, IMPORTS, ExternalChange, Storage, StorageError
 from .tools import ToolBox
-from .validation import Problem, check
+from .validation import Problem, check, quoted
 from .viewport import Overlays, Viewport
 
 if TYPE_CHECKING:
@@ -94,6 +95,7 @@ class EditorApp:
         self.show_problems: bool = False
         self.check_in: float | None = None      # seconds before looking for problems
         self.shared: list[str] = []             # other levels using the map
+        self.users: dict[str, list[str]] = {}   # map opened -> other levels showing it
         self.tilesets: list[str] = []
         self.sounds: dict[str, list[str]] = {category: [] for category in SOUNDS}
         self.listening: tuple[str, str] | None = None   # (category, name) being played
@@ -256,7 +258,9 @@ class EditorApp:
         if self.check_in <= 0:
             self.check_in = None
             self.problems = check(self.model)
-            self.shared = self.model.shared_with()
+            self.users = {name: self.model.other_users(name)
+                          for kind, name in self.model.documents if kind == "tilemap"}
+            self.shared = self.users[self.model.map.name]
 
     def _top_bar(self, rect: Rect) -> None:
         ui, opened = self.ui, self.model.level is not None
@@ -315,7 +319,7 @@ class EditorApp:
         tools = self.tools
         for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", tools.cut), ("delete", tools.delete),
                               ("escape", tools.cancel),
-                              ("ctrl+v", lambda: tools.paste(self._cell_for_paste()))):
+                              ("ctrl+v", self._paste)):
             if frame.shortcut(combo):
                 action()
         for tool, (char, *_) in TOOL_BUTTONS.items():
@@ -332,6 +336,11 @@ class EditorApp:
         x, y = view.world_at(mouse)
         width, height = (n * tilemap.tileset.tile_size for n in (tilemap.width, tilemap.height))
         return (x, y) if 0 <= x < width and 0 <= y < height else None
+
+    def _paste(self) -> None:
+        left_out = self.tools.paste(self._cell_for_paste())
+        if left_out:
+            self.notify(f"Tuiles non collées, car absentes du jeu de tuiles de cette carte : {left_out}.")
 
     def _cell_for_paste(self) -> Cell:
         """Tile under the mouse, or the first one shown when it is elsewhere."""
@@ -479,12 +488,14 @@ class EditorApp:
             self.message = ""
             return
         rect = self.viewport.rect
-        width = min(rect.w - 40, int(theme.text_font().measure(self.message)[0]) + 32)
-        place = Rect(rect.x + (rect.w - width) // 2, rect.bottom - 52, width, 36)
+        font, widest = theme.text_font(), rect.w - 72
+        width, height = (ceil(n) for n in font.measure(self.message, widest))
+        place = Rect(rect.x + (rect.w - width) // 2 - 16, rect.bottom - height - 28, width + 33,
+                     height + 14)
         self.ui.gfx.draw_rect(tuple(place), theme.PANEL)
         color = theme.ERROR if self.message_error else theme.ACCENT
         self.ui.gfx.draw_rect(tuple(place), color, thickness=1)
-        self.ui.label(pad(place, 6), self.message, align="center")
+        self.ui.paragraph(Rect(place.x + 16, place.y + 7, width + 1, height), self.message)
 
     def _level_title(self) -> str:
         if self.model.level is None:
@@ -518,8 +529,30 @@ class EditorApp:
     def ask_save_as(self) -> None:
         """Ask for the name of the copy to go on with."""
         name = self.model.storage.free_name("level", self.model.level.name)
-        self._show(NameDialog("Enregistrer sous", name, self.model.save_as,
+        self._show(NameDialog("Enregistrer sous", name, self.save_as,
                               "Le niveau et sa carte sont copiés ; l'original ne change pas."))
+
+    def save_as(self, name: str, force: bool = False) -> None:
+        """Go on with a copy; asks when a background modified here was modified outside too."""
+        try:
+            self.model.save_as(name, force=force)
+        except ExternalChange as e:
+            self._ask_external(e, lambda: self._attempt(lambda: self.save_as(name, force=True)))
+
+    def _attempt(self, action: Callable[[], object]) -> None:
+        """Run an action whose failure no dialog can show."""
+        try:
+            action()
+        except StorageError as e:
+            self.notify(str(e), error=True)
+
+    def _ask_external(self, error: ExternalChange, overwrite: Callable[[], object]) -> None:
+        """Files were modified outside: reload them, overwrite them, or do nothing."""
+        self._show(Confirm(
+            "Fichier modifié ailleurs",
+            f"{error} Recharger perd vos changements ; écraser perd ceux faits ailleurs.",
+            (("Recharger", lambda: self.open_level(self.model.level.name)),
+             ("Écraser", overwrite), ("Annuler", None))))
 
     def ask_duplicate(self) -> None:
         """Ask for the name of a copy."""
@@ -548,9 +581,8 @@ class EditorApp:
             return False
         others = self.model.shared_with()
         if others:
-            names = ", ".join(f"« {other} »" for other in others)
             self._show(Confirm("Carte partagée",
-                               f"La carte de ce niveau est aussi utilisée par {names}. La modifier "
+                               f"La carte de ce niveau est aussi utilisée par {quoted(others)}. La modifier "
                                "y changera aussi le décor.",
                                (("En faire une copie", self.ask_detach), ("Continuer", None))))
         return True
@@ -563,11 +595,7 @@ class EditorApp:
         try:
             written = self.model.save(force=force)
         except ExternalChange as e:
-            self._show(Confirm(
-                "Fichier modifié ailleurs",
-                f"{e} Recharger perd vos changements ; écraser perd ceux du fichier.",
-                (("Recharger", lambda: self.open_level(self.model.level.name)),
-                 ("Écraser", lambda: self.save(force=True, then=then)), ("Annuler", None))))
+            self._ask_external(e, lambda: self.save(force=True, then=then))
             return False
         except StorageError as e:
             self.notify(str(e), error=True)
@@ -626,6 +654,12 @@ class EditorApp:
         self.tools.selection = None
         self.model.active_map = name
         self._fit = True
+
+    def edit_background(self, name: str) -> None:
+        """Paint a background map, with its tiles at hand."""
+        self.edit_map(name)
+        self.tab = "scenery"
+        self.users[name] = self.model.other_users(name)
 
     def show_point(self, point: tuple[float, float]) -> None:
         """Show a point of the level in the middle of the view, once the view has its size."""
@@ -706,6 +740,9 @@ class EditorApp:
             self.notify(str(e), error=True)
             return
         text = f"Les tuiles déjà posées prendront l'aspect de « {name} »."
+        others = self.model.other_users(self.model.active_map)
+        if others:
+            text += f" Cette carte sert aussi à {quoted(others)}."
         if lost:
             text += f" Tuiles qui n'y existent pas et seront effacées : {lost}."
         self._show(Confirm("Changer le jeu de tuiles", text,
