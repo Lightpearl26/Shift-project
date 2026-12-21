@@ -316,6 +316,10 @@ class EditorApp:
         else:
             level_panel(self, rect)
 
+    def check(self) -> list[Problem]:
+        """Problems of the level and of the behaviour opened."""
+        return check(self.model, self.blocks.name, self.speech.rows_of)
+
     def _check_level(self, dt: float) -> None:
         """Look for problems once the user has stopped for a moment."""
         if self.check_in is None:
@@ -323,7 +327,7 @@ class EditorApp:
         self.check_in -= dt
         if self.check_in <= 0:
             self.check_in = None
-            self.problems = check(self.model) + self.play_problems
+            self.problems = self.check() + self.play_problems
             self.users = {name: self.model.other_users(name)
                           for kind, name in self.model.documents if kind == "tilemap"}
             self.shared = self.users[self.model.map.name]
@@ -803,13 +807,19 @@ class EditorApp:
 
     def show_problem(self, problem: Problem) -> None:
         """Show what a problem is about, if the level has not changed since it was found."""
-        if self.check_in is not None and problem not in check(self.model) + self.play_problems:
+        if self.check_in is not None and problem not in self.check() + self.play_problems:
             self.check_in = 0.0
             return
         if problem.position is not None:
             self.show_point(problem.position)
         if problem.entity is not None:
             self.select_entity(problem.entity)
+        if problem.dialog is not None:
+            self.open_speech(*problem.dialog)
+        elif problem.script is not None and not problem.script[0].startswith(TEMPLATES):
+            self.open_script(problem.script[0])
+            if self.blocks.script is not None:
+                self.blocks.path = problem.script[1] or None
 
     def ask_new_type(self, source: str, for_entity: int | None = None) -> None:
         """
@@ -853,6 +863,7 @@ class EditorApp:
         self.tools.finish()
         self.tools.entities.pointing = None
         self.blocks.open(name)
+        self.check_in = 0.0
 
     # ----- Dialogs ----- #
     def draw_speech_list(self, rect: Rect) -> None:

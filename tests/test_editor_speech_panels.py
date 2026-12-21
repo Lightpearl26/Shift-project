@@ -294,3 +294,21 @@ def test_new_dialog_from_a_block(app) -> None:
     app.drive.frame()
     _click(app, "block:0.0:name:open")
     assert app.tab == "dialogs" and app.speech.file == "accueil" and app.blocks.name is None
+
+
+def test_problem_opens_the_dialog_or_the_block(app) -> None:
+    app.open_level("Tests")
+    app.dialog = None
+    app.model.create_text("dialog", "vide", '<dialog "vide">\n</dialog>\n')
+    app.model.create_text("ai_script", "essai", "page:\n    condition: True\n    commands:\n"
+                          "        dialog vide\n        play_sound\n")
+    app.refresh_files()
+    app.model.set_behaviour(2, "essai")
+    app.check_in = 0.0
+    app.drive.frame(2)
+    app.show_problem(next(p for p in app.problems if p.dialog))
+    app.drive.frame(2)
+    assert app.tab == "dialogs" and app.speech.file == "vide"
+    app.show_problem(next(p for p in app.problems if p.script))
+    app.drive.frame(2)
+    assert app.blocks.shown and app.blocks.path == (0, 1) and app.tools.entities.chosen == [2]

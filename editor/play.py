@@ -74,7 +74,7 @@ class PlayMode:
             return False
         app.tools.finish()
         app.stop_listening()
-        app.problems = check(app.model)
+        app.problems = app.check()
         if app.problems and app.problems[0].blocking:
             app.show_problems = True
             app.notify(f"Impossible de jouer : {app.problems[0].message}", error=True)

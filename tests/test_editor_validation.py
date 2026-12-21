@@ -288,3 +288,99 @@ def test_problems_know_their_entity(model) -> None:
     model.move_entities({1: (-200, 50)})
     found = {p.entity: p.message for p in check(model) if "hors de la carte" in p.message}
     assert found == {-1: "Le joueur est hors de la carte.", 1: "« Bloc à pousser » est hors de la carte."}
+
+
+# ----- Behaviours and dialogs ----- #
+HEAD = "page:\n    condition: True\n    commands:\n"
+
+
+def _run(model, *lines: str, more: str = "", name: str = "Garde", who: tuple[int, ...] = (2,)) -> None:
+    """Entities doing these actions."""
+    model.create_text("ai_script", name, HEAD + "".join(f"        {line}\n" for line in lines) + more)
+    for index in who:
+        model.set_behaviour(index, name)
+
+
+def _dialog(model, name: str, *lines: str) -> None:
+    model.create_text("dialog", name, "".join(f"{line}\n" for line in (f'<dialog "{name}">', *lines, "</dialog>")))
+
+
+SAY = ("<paragraph>", "Bonjour.", "</paragraph>")
+
+
+def test_situation_never_reached(model) -> None:
+    _run(model, "idle", more="\n" + HEAD.replace("True", "line_of_sight()") + "        jump\n", who=(2, 3))
+    problem = _find(model, "toujours")
+    assert not problem.blocking and problem.script == ("Garde", (1,)) and problem.entity == 2
+    assert problem.message == "Dans « Garde », une situation placée après « toujours » ne servira jamais."
+
+
+@pytest.mark.parametrize("line, text", [("dialog", "Dire … et attendre la fin"), ("play_sound", "Jouer le son …"),
+                                        ("move_to", "Aller à …")])
+def test_action_without_a_value(model, line, text) -> None:
+    _run(model, "if line_of_sight():", f"    {line}")
+    problem = _find(model, "attend une valeur")
+    assert problem.blocking and problem.script == ("Garde", (0, 0, "then", 0))
+    assert problem.message == f"Dans « Garde », « {text} » attend une valeur."
+
+
+def test_unreadable_behaviour(model) -> None:
+    _run(model, "if foo", "    idle")
+    problem = _find(model, "illisible")
+    assert "Le comportement « Garde » est illisible à la ligne 4 : " in problem.message
+    assert problem.blocking and problem.script == ("Garde", ())
+
+
+def test_behaviour_only_the_game_reads(model) -> None:
+    _run(model, "wait 1 2 3")
+    assert not [p for p in check(model) if "Garde" in p.message]
+
+
+def test_behaviour_opened_but_not_used(model) -> None:
+    _run(model, "dialog", who=())
+    assert not [p for p in check(model) if "Garde" in p.message]
+    problem, = [p for p in check(model, opened="Garde") if "Garde" in p.message]
+    assert not problem.blocking and problem.entity is None and problem.script == ("Garde", (0, 0))
+    assert not [p for p in check(model, opened="absent") if "absent" in p.message]
+
+
+@pytest.mark.parametrize("lines, blocking, message", [
+    ((*SAY, "<choice>", '<option "Oui">', '<goto "rien" />', "</option>", "</choice>"), False,
+     "Le dialogue « A » contient un choix : il s'arrêtera là, en attendant les cinématiques."),
+    ((*SAY, '<goto "B" />'), True, "Le dialogue « A » renvoie vers « B », introuvable."),
+    ((*SAY, '<goto "A" />'), False, "Le dialogue « A » recommence sans fin."),
+    (("<paragraph>", *"12345", "</paragraph>"), False, "Un texte du dialogue « A » dépasse de la boîte."),
+    ((), False, "Le dialogue « A » est vide."), (("<paragraph>", "</paragraph>"), False, "Le dialogue « A » est vide."),
+])
+def test_dialogs(model, lines, blocking, message) -> None:
+    _dialog(model, "A", *lines)
+    _run(model, "dialog A", who=(2, 3))
+    found = [p for p in check(model) if "« A »" in p.message]
+    assert [(p.message, p.blocking, p.dialog, p.entity) for p in found] == [(message, blocking, ("A", "A"), 2)]
+
+
+def test_dialogs_that_follow(model) -> None:
+    _dialog(model, "A", *SAY, '<goto "B" />')
+    _dialog(model, "B", "<paragraph>", *"12345", "</paragraph>", '<goto "A" />')
+    _run(model, "dialog A")
+    assert [p.message for p in check(model) if p.dialog] == ["Un texte du dialogue « B » dépasse de la boîte.",
+                                                             "Le dialogue « A » recommence sans fin."]
+
+
+def test_unreadable_dialog(model) -> None:
+    model.create_text("dialog", "A", "bonjour\n")
+    _run(model, "dialog A")
+    problem = _find(model, "« A »")
+    assert problem.blocking and "Le dialogue « A » est illisible à la ligne 1 : " in problem.message
+
+
+def test_rows_of_the_box(model) -> None:
+    _dialog(model, "A", *SAY)
+    _run(model, "dialog A")
+    assert not [p for p in check(model) if p.dialog]
+    assert [p for p in check(model, rows=lambda text: 5) if "dépasse" in p.message]
+
+
+def test_dialogs_not_said_are_ignored(model) -> None:
+    _dialog(model, "A")
+    assert not [p for p in check(model) if p.dialog]

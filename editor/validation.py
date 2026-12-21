@@ -20,16 +20,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from os.path import basename
 from pathlib import PurePath
-from typing import Iterable
+from typing import Callable, Iterable
 
 # import game_libs
 from game_libs import config
+from game_libs.dialog.parser import ChoiceBlock, DialogError, ParagraphBlock, parse_dialog_blocks
+from game_libs.dialog.runtime import MAX_LINES
 
 # import editor
+from .block_edits import Path, path_of
+from .blocks import Script, Unreadable, read, walk
 from .entity_rules import CAPABILITIES, capabilities, display_name, effective
 from .model import PLAYER, Document, EditorModel, tile_size
 from .script_model import CHANGES
 from .scripts import Needs, ScriptError, needs, points, settings
+from .sentences import block_text, incomplete
 from .storage import StorageError
 
 Point = tuple[float, float]
@@ -42,6 +47,8 @@ class Problem:
     message: str
     position: Point | None = None       # point of the level to show
     entity: int | None = None           # rank of the entity concerned, or PLAYER
+    script: tuple[str, Path] | None = None          # behaviour, and its block or situation
+    dialog: tuple[str, str] | None = None           # file, dialog
 
 
 def quoted(names: Iterable[str]) -> str:
@@ -49,9 +56,13 @@ def quoted(names: Iterable[str]) -> str:
     return ", ".join(f"« {name} »" for name in names)
 
 
-def check(model: EditorModel) -> list[Problem]:
-    """Problems of the level opened, the blocking ones first."""
-    problems = _Checker(model).run()
+def check(model: EditorModel, opened: str | None = None,
+          rows: Callable[[str], int] | None = None) -> list[Problem]:
+    """
+    Problems of the level opened, the blocking ones first. opened: a behaviour to check even if
+    no entity has it. rows: how many lines of the box of the game a text takes.
+    """
+    problems = _Checker(model, rows or (lambda text: text.count("\n") + 1)).run(opened)
     return sorted(dict.fromkeys(problems), key=lambda p: not p.blocking)
 
 
@@ -59,14 +70,16 @@ def check(model: EditorModel) -> list[Problem]:
 class _Checker:
     """One check of a level; files are read once."""
 
-    def __init__(self, model: EditorModel) -> None:
-        self.model, self.storage = model, model.storage
+    def __init__(self, model: EditorModel, rows: Callable[[str], int]) -> None:
+        self.model, self.storage, self.rows = model, model.storage, rows
+        self._said: set[str] = set()            # dialogs already checked
+        self._broken: dict[str, bool] = {}      # behaviours already checked -> the game cannot read them
         self.problems: list[Problem] = []
         self._files: dict[tuple[str, str], dict | str] = {}
         self._scripts: dict[tuple[str, str], Needs | None] = {}
         self._lists: dict[str, list[str]] = {}
 
-    def run(self) -> list[Problem]:
+    def run(self, opened: str | None) -> list[Problem]:
         """Every problem, in the order they are found."""
         tilemap = self.model.map
         tiles = self._map(tilemap)
@@ -74,6 +87,8 @@ class _Checker:
         self._sounds(tilemap.data)
         for index in (PLAYER, *range(len(self.model.entities()))):
             self._entity(index, tiles)
+        if opened is not None and opened not in self._broken:
+            self._opened(opened)
         others = self.model.shared_with()
         if others:
             self._warn(f"La carte sert aussi à {quoted(others)} : la modifier y change aussi le "
@@ -205,6 +220,7 @@ class _Checker:
         script = self._read("ai_script", str(name), found)
         if script is None:
             return
+        broken = self._script(str(name), script["text"], found)
         args = ai.get("args") or {}
         places = {end: label for x, y, label in points(script["text"]) for end in (x, y)}
         for setting in settings(script["text"]):
@@ -214,6 +230,8 @@ class _Checker:
                 return
         said = self.model.script_label(str(name))
         needed = self._needs(str(name), script["text"], args)
+        if needed is None and broken:
+            return
         if needed is None:
             found.block(f"Le comportement « {said} » de {shown} est illisible.")
             return
@@ -224,6 +242,8 @@ class _Checker:
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
         for dialog in sorted(needed.dialogs - set(self._names("dialog"))):
             found.block(f"Le dialogue « {dialog} » est introuvable.")
+        for dialog in sorted(needed.dialogs & set(self._names("dialog"))):
+            self._dialog(dialog, found)
         for sound in sorted(needed.sounds - set(self._names("se"))):
             found.warn(f"Le son « {sound} » est introuvable.")
         for point in needed.destinations if tiles is not None else ():
@@ -231,6 +251,109 @@ class _Checker:
             if where:
                 _Found(self, point, found.entity).warn(f"Une destination de {shown} est {where}.")
 
+    # ----- Scripts ----- #
+    def _opened(self, name: str) -> None:
+        """Check a behaviour that no entity has: nothing of it stops the level."""
+        try:
+            text = self.model.text("ai_script", name)
+        except StorageError:
+            return
+        found = _Found(self, None, None)
+        found.block = found.warn
+        self._script(name, text, found)
+
+    def _script(self, name: str, text: str, found: _Found) -> bool:
+        """Check what a behaviour says, once whoever has it; True when the game cannot read it."""
+        if name not in self._broken:
+            self._broken[name] = self._read_script(name, text, found)
+        return self._broken[name]
+
+    def _read_script(self, name: str, text: str, found: _Found) -> bool:
+        said = f"« {self.model.script_label(name)} »"
+        try:
+            script = read(text)
+        except Unreadable as e:
+            try:
+                needs(text, {})
+            except ScriptError:
+                found.block(f"Le comportement {said} est illisible à la {e}", script=(name, ()))
+                return True
+            return False
+        self._blocks(name, said, script, found)
+        return False
+
+    def _blocks(self, name: str, said: str, script: Script, found: _Found) -> None:
+        kinds = [situation.condition.type for situation in script.situations]
+        if "True" in kinds[:-1]:
+            found.warn(f"Dans {said}, une situation placée après « toujours » ne servira jamais.",
+                       script=(name, (kinds.index("True") + 1,)))
+        for situation in script.situations:
+            for block in walk(situation.blocks):
+                if incomplete(block):
+                    found.block(f"Dans {said}, « {block_text(block, script.args)} » attend une valeur.",
+                                script=(name, path_of(script, block)))
+
+    # ----- Dialogs ----- #
+    def _dialog(self, name: str, found: _Found) -> None:
+        """Check a dialog and those that follow, as the game goes through them."""
+        file, current, seen = name, name, []
+        while current not in self._said or current in seen:
+            if current in seen:
+                found.warn(f"Le dialogue « {current} » recommence sans fin.", dialog=(file, current))
+                return
+            seen.append(current)
+            self._said.add(current)
+            for place in (file, current):       # one of the same file, or the one of another file
+                dialogs = self._dialogs(place, found) if place in self._names("dialog") else {}
+                if dialogs is None:
+                    return
+                if current in dialogs:
+                    file = place
+                    break
+            else:
+                if len(seen) == 1:
+                    found.block(f"Le fichier « {name} » ne contient pas de dialogue « {name} ».", dialog=(file, name))
+                else:
+                    found.block(f"Le dialogue « {seen[-2]} » renvoie vers « {current} », introuvable.",
+                                dialog=(file, seen[-2]))
+                return
+            following = self._speech(file, current, dialogs[current], found)
+            if following is None:
+                return
+            current = following
+
+    def _speech(self, file: str, name: str, blocks: list, found: _Found) -> str | None:
+        """Check what a dialog says; returns the one that follows."""
+        texts, following, choice = [], None, False
+        for block in blocks:
+            if isinstance(block, ParagraphBlock):
+                texts.append("\n".join(block.lines))
+                continue
+            choice, following = isinstance(block, ChoiceBlock), getattr(block, "target", None)
+            break
+        if any(self.rows(text) > MAX_LINES for text in texts):
+            found.warn(f"Un texte du dialogue « {name} » dépasse de la boîte.", dialog=(file, name))
+        if choice:
+            found.warn(f"Le dialogue « {name} » contient un choix : il s'arrêtera là, en attendant les "
+                       "cinématiques.", dialog=(file, name))
+        elif following is None and not any(text.strip() for text in texts):
+            found.warn(f"Le dialogue « {name} » est vide.", dialog=(file, name))
+        return following
+
+    def _dialogs(self, file: str, found: _Found) -> dict[str, list] | None:
+        """Dialogs of a file, None after having said what is wrong with it."""
+        content = self._read("dialog", file, found)
+        if content is None:
+            return None
+        try:
+            return parse_dialog_blocks(content["text"])
+        except DialogError as e:
+            line = (content["text"].splitlines() or [""])[e.line - 1].strip()
+            found.block(f"Le dialogue « {file} » est illisible à la ligne {e.line} : « {line} » n'est pas à sa "
+                        "place.", dialog=(file, file))
+            return None
+
+    # ----- Reading ----- #
     def _needs(self, name: str, text: str, args: dict) -> Needs | None:
         """What a script asks for, None when it cannot be read; many entities may share one."""
         key = (name, repr(args))
@@ -273,13 +396,13 @@ class _Checker:
 class _Found:
     """Where the problems of one entity are said to be."""
 
-    def __init__(self, checker: _Checker, position: Point, entity: int) -> None:
+    def __init__(self, checker: _Checker, position: Point | None, entity: int | None) -> None:
         self.checker, self.position, self.entity = checker, position, entity
 
-    def block(self, message: str) -> None:
-        """The game could not run."""
-        self.checker.problems.append(Problem(True, message, self.position, self.entity))
+    def block(self, message: str, **about) -> None:
+        """The game could not run. about: script or dialog, as in Problem."""
+        self.checker.problems.append(Problem(True, message, self.position, self.entity, **about))
 
-    def warn(self, message: str) -> None:
+    def warn(self, message: str, **about) -> None:
         """Worth a look."""
-        self.checker.problems.append(Problem(False, message, self.position, self.entity))
+        self.checker.problems.append(Problem(False, message, self.position, self.entity, **about))
