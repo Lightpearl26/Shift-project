@@ -142,6 +142,11 @@ class AIScriptParseError(Exception):
     pass
 
 
+def _code(line: str) -> str:
+    """A line without its comment: a # after a space, or at the start."""
+    return re.sub(r"(^|\s)#.*", "", line).rstrip()
+
+
 def parse_args_block(lines: list[str]) -> dict[str, dict[str, Any]]:
     """Parse the args block into a dict of argument metadata."""
     args = {}
@@ -197,6 +202,7 @@ def _split_top_level(params: str) -> list[str]:
 
 def parse_condition(line: str) -> dict[str, Any]:
     """Parse a condition line into a dict for runtime resolution."""
+    line = _code(line)
     m = re.match(r"([\w_]+)\((.*)\)", line.strip())
     if m:
         name, params = m.groups()
@@ -228,7 +234,7 @@ def parse_condition(line: str) -> dict[str, Any]:
                     kargs['distance'] = _try_cast_number(val)
                     return {'type': name, 'params': kargs}
             if len(arg_names) >= 3 and len(param_list) == 1:
-                inline = re.match(r"([\w$\.]+)\s*([<>!=]=?|==)\s*([\w$\.]+)", param_list[0])
+                inline = re.match(r"([\w$\.]+)\s*([<>!=]=?|==)\s*(-?[\w$\.]+)", param_list[0])
                 if inline:
                     left, op, right = inline.groups()
                     kargs[arg_names[0]] = left
@@ -260,7 +266,7 @@ def parse_condition(line: str) -> dict[str, Any]:
 
 def parse_command(line: str) -> dict[str, Any]:
     """Parse a single command line into a dict for runtime resolution."""
-    parts = line.strip().split()
+    parts = _code(line).split()
     if not parts:
         return None
     cmd = parts[0]
@@ -286,8 +292,8 @@ def parse_commands_block(lines: list[str], start: int = 0, indent: int = 8) -> t
     commands = []
     i = start
     while i < len(lines):
-        line = lines[i]
-        if not line.strip() or line.strip().startswith('#'):
+        line = _code(lines[i])
+        if not line:
             i += 1
             continue
         current_indent = len(line) - len(line.lstrip())
@@ -299,7 +305,8 @@ def parse_commands_block(lines: list[str], start: int = 0, indent: int = 8) -> t
             i += 1
             then_cmds, i = parse_commands_block(lines, i, indent + 4)
             else_cmds = []
-            if i < len(lines) and lines[i].strip().startswith('else:'):
+            # an else in another column belongs to an outer if
+            if i < len(lines) and re.match(rf"\s{{{current_indent}}}else:", lines[i]):
                 i += 1
                 else_cmds, i = parse_commands_block(lines, i, indent + 4)
             commands.append({
@@ -339,13 +346,13 @@ def parse_ai_script(script: str) -> dict[str, Any]:
         if lstr.startswith('page:'):
             page = {}
             i += 1
-            while i < len(lines) and lines[i].strip() == '':
+            while i < len(lines) and not _code(lines[i]):
                 i += 1
             if i < len(lines) and lines[i].strip().startswith('condition:'):
                 cond_line = lines[i].strip()[len('condition:'):].strip()
                 page['condition'] = parse_condition(cond_line)
                 i += 1
-            while i < len(lines) and lines[i].strip() == '':
+            while i < len(lines) and not _code(lines[i]):
                 i += 1
             if i < len(lines) and lines[i].strip().startswith('commands:'):
                 i += 1

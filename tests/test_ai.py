@@ -16,7 +16,7 @@ import pytest
 # import game_libs
 from game_libs.ecs_core.engine import Engine
 from game_libs.ecs_core.ai import runtime
-from game_libs.ecs_core.ai.components import parse_condition, AICondition
+from game_libs.ecs_core.ai.components import parse_ai_script, parse_command, parse_condition, AICondition
 from game_libs.header import ComponentTypes as C
 from tests.helpers_ecs import DT, TILE, FLOOR, _level, _ai, _tick
 
@@ -316,3 +316,60 @@ def test_move_to_with_a_bad_target_fails_cleanly(tmp_path, sounds) -> None:
     """)
     assert _run_until(engine, level, eid, "done", 1)
     assert engine.get_component(eid, C.AI)._ai_state["move_failed"] is True
+
+
+# ----- Reading scripts ----- #
+HEAD = "page:\n    condition: True\n    commands:\n"
+JUMP, IDLE = {"cmd": "jump", "kargs": {}}, {"cmd": "idle", "kargs": {}}
+
+
+def _commands(*lines: str) -> list[dict]:
+    return parse_ai_script(HEAD + "".join(f"        {line}\n" for line in lines))["pages"][0]["commands"]
+
+
+def test_else_belongs_to_the_if_of_its_column() -> None:
+    outer, = _commands("if line_of_sight():", "    if True:", "        jump", "else:", "    idle")
+    then, = outer["kargs"]["then"]
+    assert then["kargs"]["then"] == [JUMP] and then["kargs"]["otherwise"] == []
+    assert outer["kargs"]["otherwise"] == [IDLE]
+
+
+def test_else_of_the_inner_if() -> None:
+    outer, = _commands("if line_of_sight():", "    if True:", "        jump", "    else:", "        idle")
+    then, = outer["kargs"]["then"]
+    assert then["kargs"]["otherwise"] == [IDLE] and outer["kargs"]["otherwise"] == []
+
+
+def test_comment_at_the_end_of_a_line() -> None:
+    assert parse_command("wait 1.0  # note") == {"cmd": "wait", "kargs": {"duration": 1.0}}
+    block, last = _commands("if distance_to_player(<200):  # close", "    jump  # hop", "idle # x")
+    assert block["kargs"]["condition"]["params"] == {"operator": "<", "distance": 200}
+    assert block["kargs"]["then"] == [JUMP] and last == IDLE
+    text = "page:  # a\n    condition: True  # b\n    commands:  # c\n        idle\n"
+    assert parse_ai_script(text)["pages"] == [{"condition": {"type": "True", "params": {}}, "commands": [IDLE]}]
+
+
+def test_comments_between_the_parts_of_a_page() -> None:
+    text = "page:\n    # one\n\n    condition: True\n    # two\n    commands:\n        idle\n"
+    assert parse_ai_script(text)["pages"] == [{"condition": {"type": "True", "params": {}}, "commands": [IDLE]}]
+
+
+@pytest.mark.parametrize("text, value", [("x==-5", -5), ("x == -1.5", -1.5), ("x, ==, -5", -5), ("x==2", 2)])
+def test_negative_value_in_a_condition(text, value) -> None:
+    assert parse_condition(f"variable({text})")["params"] == {"name": "x", "operator": "==", "value": value}
+
+
+def test_scripts_of_the_project_mean_the_same() -> None:
+    def read(name: str) -> dict:
+        with open(f"assets/ai_scripts/{name}.ai", encoding="utf-8") as file:
+            return parse_ai_script(file.read())
+
+    patrol, trigger = read("patrol"), read("dialog_trigger")
+    assert [c["cmd"] for c in patrol["pages"][0]["commands"]] == ["move_to", "wait", "move_to", "wait"]
+    assert patrol["args"]["wait_time"] == {"type": "float", "default": "1.0",
+                                           "doc": "Durée d'attente entre les déplacements"}
+    outer, = trigger["pages"][0]["commands"]
+    inner, = outer["kargs"]["then"]
+    assert inner["kargs"]["then"] == [IDLE]
+    assert [c["cmd"] for c in inner["kargs"]["otherwise"]] == ["set_variable", "dialog"]
+    assert [c["cmd"] for c in outer["kargs"]["otherwise"]] == ["wait", "set_variable"]
