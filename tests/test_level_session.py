@@ -20,6 +20,7 @@ from game_libs.assets_registry import AssetsRegistry
 from game_libs.ecs_core.engine import Engine
 from game_libs.level_session import LevelSession
 from game_libs.managers.audio import AudioManager
+from game_libs.managers.dialog import DialogManager
 from game_libs.managers.event import EventManager, KeyState
 from game_libs.scenes.game_test import GameTestScene, apply_player_controls
 
@@ -111,3 +112,70 @@ def test_no_music_no_call(played, silent) -> None:
     session.enter()
     session.leave()
     assert played == []
+
+
+# ----- Pause ----- #
+@pytest.fixture
+def talking():
+    """A level whose only entity says a dialog, then remembers that it is over."""
+    _with_music("theme", "wind")
+    AssetsRegistry.set_memory("dialog", "chat", '<dialog "chat">\n    <paragraph>\n        Bonjour à vous.\n'
+                                                '    </paragraph>\n</dialog>\n')
+    AssetsRegistry.set_memory("ai_script", "talk", "page:\n    condition: True\n    commands:\n"
+                                                   "        dialog chat\n        set_variable said True\n"
+                                                   "        wait 60\n")
+    level = AssetsRegistry._read("level", "Tests")
+    AssetsRegistry.set_memory("level", "Tests", {**level, "entities": [
+        {"name": "TestAI", "overrides": {"Hitbox": {"x": 300, "y": 100},
+                                         "AI": {"name": "AIPageLogic", "script": "talk", "args": {}}}}]})
+    session = LevelSession("Tests")
+    session.load()
+    session.enter()
+    yield session
+    DialogManager.clear()
+
+
+def _run(session, seconds: float) -> None:
+    for _ in range(round(seconds / DT)):
+        session.update(DT + 1e-9)
+
+
+def _said(session) -> bool:
+    entity = session.level.entities[0]
+    return "said" in session.engine.get_component(entity.eid, "AI")._ai_state
+
+
+def test_a_dialog_goes_on_after_a_pause(played, talking) -> None:
+    _run(talking, 0.3)
+    before = (talking._dialog._lines, talking._dialog._char_index)
+    assert before[1] > 0
+    talking.leave()
+    talking.enter()
+    assert (talking._dialog._lines, talking._dialog._char_index) == before
+    assert not _said(talking)
+    _run(talking, 2.5)
+    assert _said(talking)
+
+
+def test_loading_forgets_the_dialogs(played, talking) -> None:
+    _run(talking, 0.3)
+    DialogManager.enqueue("other")
+    talking.load()
+    assert talking._dialog is None and DialogManager.request_next() is None
+
+
+def test_music_changed_in_game_comes_back_after_a_pause(played, talking) -> None:
+    played.clear()
+    talking.set_music("bgm", "fight")
+    talking.set_music("bgs", "")
+    assert played == [("play_bgm", "fight"), ("stop", "bgs", "wind")]
+    played.clear()
+    talking.leave()
+    talking.enter()
+    assert played == [("stop_bgm",), ("play_bgm", "fight")]
+
+
+def test_loading_gives_back_the_music_of_the_map(talking) -> None:
+    talking.set_music("bgm", "fight")
+    talking.load()
+    assert (talking.bgm, talking.bgs) == ("theme", "wind")

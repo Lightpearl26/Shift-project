@@ -70,36 +70,52 @@ class LevelSession:
         self._fixed_dt: float = 1.0 / config.TPS_MAX if config.TPS_MAX > 0 else 0.0
         self._dialog: DialogRuntime | None = None
         self._dialog_name: str | None = None
+        self.bgm: str = ""          # what plays: that of the map until set_music()
+        self.bgs: str = ""
 
     # ----- Life cycle ----- #
     def load(self) -> None:
-        """Load (or reload) the level and forget the interpolation of the previous one."""
+        """Load (or reload) the level and forget everything of the previous game."""
         self.level = AssetsRegistry.load_level(self.level_name, self.engine)
         self._accumulator = self._alpha = 0.0
+        self._dialog = self._dialog_name = None
+        DialogManager.clear()
+        self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
         TilemapRenderer.clear_cache()
         LevelRenderer._last_camera_pos = None
         EntityRenderer._last_pos.clear()
         LevelRenderer.update(self.level)
 
     def enter(self) -> None:
-        """Start showing the level: display mode, music, no dialog left over."""
-        self._dialog = self._dialog_name = None
-        DialogManager.clear()
+        """Start showing the level, or show it again where leave() stopped it."""
         DisplayManager.enter_gameplay()
-        tilemap = self.level.tilemap
-        if tilemap.bgm:
-            AudioManager.play_bgm(tilemap.bgm, fadein_ms=MUSIC_FADE_MS)
-        if tilemap.bgs:
-            AudioManager.play_bgs(tilemap.bgs, fadein_ms=MUSIC_FADE_MS)
+        if self.bgm:
+            AudioManager.play_bgm(self.bgm, fadein_ms=MUSIC_FADE_MS)
+        if self.bgs:
+            AudioManager.play_bgs(self.bgs, fadein_ms=MUSIC_FADE_MS)
 
     def leave(self) -> None:
-        """Stop showing the level."""
-        tilemap = self.level.tilemap
-        if tilemap.bgm:
-            AudioManager.stop_bgm(fadeout_ms=MUSIC_FADE_MS)
-        if tilemap.bgs:
-            AudioManager.stop("bgs", tilemap.bgs, fadeout_ms=MUSIC_FADE_MS)
+        """Stop showing the level; the game stays as it is."""
+        self._stop_music("bgm")
+        self._stop_music("bgs")
         DisplayManager.leave_gameplay()
+
+    def set_music(self, category: str, name: str) -> None:
+        """Change the music ("bgm") or the ambience ("bgs"); an empty name stops it."""
+        if name == getattr(self, category):
+            return
+        if category == "bgs" or not name:
+            self._stop_music(category)      # play_bgm() replaces the music by itself
+        setattr(self, category, name)
+        if name:
+            play = AudioManager.play_bgm if category == "bgm" else AudioManager.play_bgs
+            play(name, fadein_ms=MUSIC_FADE_MS)
+
+    def _stop_music(self, category: str) -> None:
+        if category == "bgm" and self.bgm:
+            AudioManager.stop_bgm(fadeout_ms=MUSIC_FADE_MS)
+        elif category == "bgs" and self.bgs:
+            AudioManager.stop("bgs", self.bgs, fadeout_ms=MUSIC_FADE_MS)
 
     # ----- Frame ----- #
     def update(self, dt: float) -> None:
