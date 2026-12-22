@@ -10,6 +10,10 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import built-in modules
+from json import loads
+from pathlib import Path
+
 # import external modules
 import pytest
 
@@ -33,6 +37,32 @@ def pytest_collection_modifyitems(config, items) -> None:
     for item in items:
         if "gpu" in item.keywords:
             item.add_marker(skip)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def old_levels():
+    """The levels and maps the game no longer has are read from the data of the tests."""
+    from game_libs.assets_registry import ASSET_FILES, AssetsRegistry
+    project = Path(__file__).parent.parent
+    folders = {"level": project / "tests/data/assets/levels", "tilemap": project / "tests/data/assets/tilemaps"}
+    exists, read = AssetsRegistry.exists, AssetsRegistry._read
+
+    def kept(kind: str, name: str) -> Path | None:
+        """The file of the tests, when only they have it; a test in a folder of its own sees nothing else."""
+        if kind not in folders or Path.cwd() != project or exists(kind, name):
+            return None
+        path = folders[kind] / f"{name}{ASSET_FILES[kind][1]}"
+        return path if path.is_file() else None
+
+    def read_kept(cls, kind: str, name: str):
+        path = kept(kind, name)
+        return read(kind, name) if path is None else loads(path.read_text(encoding="utf-8"))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(AssetsRegistry, "_read", classmethod(read_kept))
+        patch.setattr(AssetsRegistry, "exists", classmethod(
+            lambda cls, kind, name: exists(kind, name) or kept(kind, name) is not None))
+        yield
 
 
 @pytest.fixture(autouse=True)

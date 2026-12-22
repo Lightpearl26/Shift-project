@@ -11,8 +11,8 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-rem The first one runs the level given to this file, or Tests.
+rem The first one runs the level given to this file, or Mecaniques.
 set "NIVEAU=%~1"
-if "%NIVEAU%"=="" set "NIVEAU=Tests"
+if "%NIVEAU%"=="" set "NIVEAU=Mecaniques"
 start "" ".venv\Scripts\python.exe" game.py --heberger "%NIVEAU%" --local
 start "" ".venv\Scripts\python.exe" game.py --rejoindre 127.0.0.1

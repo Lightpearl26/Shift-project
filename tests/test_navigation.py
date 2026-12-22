@@ -191,7 +191,7 @@ def _tilemap_from_assets(name: str):
     from os.path import join
     from game_libs import config
     from game_libs.level.tilemap import TileData, TilesetData, TilemapData
-    with open(join(config.TILEMAP_FOLDER, f"{name}.json"), encoding="utf-8") as file:
+    with open(join("tests", "data", "assets", "tilemaps", f"{name}.json"), encoding="utf-8") as file:
         data = json.load(file)
     with open(join(config.TILESET_DATA_FOLDER, f"{data['tileset']}.json"), encoding="utf-8") as file:
         tileset = json.load(file)
