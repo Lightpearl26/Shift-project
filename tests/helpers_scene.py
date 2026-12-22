@@ -12,6 +12,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from types import SimpleNamespace
+from typing import Callable
 
 # import external modules
 from pyvkgame import keys
@@ -27,6 +28,7 @@ DT = 1.0 / config.TPS_MAX
 WIDTH, HEIGHT = 60, 26                              # larger than the screen
 FLOOR_Y = 24 * 48 - 24                              # centre of what stands on the floor
 HERO, COMPANION = (144, FLOOR_Y), (1200, FLOOR_Y)
+CAVE_HERO = (600, FLOOR_Y)
 BARS = [[8, y, -1] for y in range(1, 24)]           # cells removed when the bars open
 FOLLOW = "page:\n    condition: True\n    commands:\n        move_to player\n"
 SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voilà enfin !\n    </paragraph>\n'
@@ -126,6 +128,20 @@ def write_prison(*entities: dict, **options) -> None:
         AssetsRegistry.set_memory(kind, name, content)
 
 
+def write_cave(*entities: dict, scenes: dict | None = None, start: str = "") -> None:
+    """Put a second level in memory: the prison without its bars, with another music."""
+    rows = tiles()
+    for x, y, _ in BARS:
+        rows[y][x] = -1
+    AssetsRegistry.set_memory("tilemap", "Grotte", {"size": [WIDTH, HEIGHT], "bgm": "cave", "bgs": "", "tileset": "Cave",
+                                                    "tiles": rows, "parallax": []})
+    for name, data in (scenes or {}).items():
+        AssetsRegistry.set_memory("cinematic", name, data)
+    AssetsRegistry.set_memory("level", "Grotte", {
+        "tilemap": "Grotte", "player": {"Hitbox": {"x": CAVE_HERO[0], "y": CAVE_HERO[1]}}, "camera": {"x": 960, "y": 700},
+        "entities": list(entities), **({"cinematic": start} if start else {})})
+
+
 def forget_prison() -> None:
     """Remove everything from memory."""
     AssetsRegistry.clear_memory()
@@ -155,6 +171,15 @@ def pos(session: LevelSession, id: str) -> tuple[float, float]:
 def memory(session: LevelSession, id: str) -> dict:
     """What the script of an entity remembers."""
     return session.engine.get_component(session.level.find(id).eid, C.AI)._ai_state
+
+
+def until(session: LevelSession, test: Callable[[], bool], limit: float = 10.0) -> None:
+    """Let the game go on, one tick at a time, until something is true."""
+    for _ in range(round(limit / DT)):
+        if test():
+            return
+        run(session, DT)
+    raise AssertionError("it never happens")
 
 
 class Hands:

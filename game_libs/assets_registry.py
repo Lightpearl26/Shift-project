@@ -15,7 +15,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING, Callable
 from os import listdir
-from os.path import isdir, join, splitext
+from os.path import isdir, isfile, join, splitext
 from copy import deepcopy
 from dataclasses import replace
 from json import loads
@@ -139,6 +139,12 @@ class AssetsRegistry:
         with open(join(folder, f"{name}{ext}"), "r", encoding="utf-8") as file:
             content = file.read()
         return loads(content) if ext == ".json" else content
+
+    @classmethod
+    def exists(cls, kind: str, name: str) -> bool:
+        """There is something to read under this name."""
+        folder, ext = ASSET_FILES[kind]
+        return (kind, name) in cls._memory or isfile(join(folder, f"{name}{ext}"))
 
     @classmethod
     def clear_cache(cls) -> None:
@@ -268,10 +274,11 @@ class AssetsRegistry:
         return cls._blueprints[blueprint_name]
 
     @classmethod
-    def load_level(cls, level_name: str, engine: Engine, nav: bool = True) -> Level:
+    def load_level(cls, level_name: str, engine: Engine, nav: bool = True, scene: str | None = None) -> Level:
         """
         Build the Level named level_name in engine (reset first). nav: prepare the pathfinding
-        graphs of its AI entities, which only a running game needs.
+        graphs of its AI entities, which only a running game needs. scene: the only one that will
+        be played there, instead of the one it starts with.
         """
         data: dict = cls._read("level", level_name)
         engine.reset()
@@ -284,7 +291,7 @@ class AssetsRegistry:
             None,
             data.get("systems", config.SYSTEM_PRIORITY),
             [],
-            cinematic=data.get("cinematic") or ""
+            cinematic=(data.get("cinematic") if scene is None else scene) or ""
         )
         level.player = cls.new_entity(
             engine,

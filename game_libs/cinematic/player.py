@@ -182,7 +182,7 @@ class CinematicPlayer:
         if after is not None and after[0] == "passage":
             self._enter(after[1])
         else:
-            self._finish(after[1] if after is not None else None)
+            self._finish(after)
 
     def _show(self, t: float) -> None:
         """Go to an instant, with the sounds on the way."""
@@ -219,9 +219,9 @@ class CinematicPlayer:
             if answered is None:
                 self._pass(self.passage.length)
                 after = self.passage.next
-                if after is None or after[0] == "cinematic" or after[1] in crossed:
-                    follower = after[1] if after is not None and after[0] == "cinematic" else None
-                    self._finish(None if follower in self._chain else follower)
+                if after is None or after[0] != "passage" or after[1] in crossed:
+                    again = after is not None and (after[0] == "passage" or after[0] == "cinematic" and after[1] in self._chain)
+                    self._finish(None if again else after)
                     return
                 answered = after[1]
             crossed.add(answered)
@@ -244,9 +244,10 @@ class CinematicPlayer:
         self.t, self.black, self.bars = t, frame.black, frame.bars
 
     # ----- End ----- #
-    def _finish(self, follower: str | None = None) -> None:
-        """Give the hand back, or go on with another scene."""
-        if follower is not None and self._session.follow(self, follower, self._by):
+    def _finish(self, after: tuple[str, str] | None = None) -> None:
+        """Give the hand back, or go on with another scene or level: ("cinematic" or "level", its name)."""
+        kind, follower = after or ("", "")
+        if kind == "cinematic" and self._session.follow(self, follower, self._by):
             self.active, self.done = False, True
             held = self._session.level.camera_held
             self._stage.release(self._by, over=False)
@@ -255,6 +256,8 @@ class CinematicPlayer:
             CinematicManager.begin(follower)
         else:
             self._end(self.black, self.bars)
+            if kind == "level":
+                self._session.go_to(follower, self.black)
 
     def _end(self, black: float, bars: float) -> None:
         """Give the hand back; the camera and the screen then come back by themselves."""

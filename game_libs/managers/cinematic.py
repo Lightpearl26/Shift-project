@@ -54,6 +54,27 @@ class CinematicManager:
         return cls._finished[name]
 
     @classmethod
+    def finish(cls) -> None:
+        """The scene taken last is over, whatever it is."""
+        if cls._active is not None:
+            cls.mark_done(cls._active)
+
+    @classmethod
+    def suspend(cls) -> object:
+        """Forget everything, until resume() is given what this returns."""
+        state = list(cls._queue), cls._active, cls._finished.copy()
+        cls.clear()
+        return state
+
+    @classmethod
+    def resume(cls, state: object) -> None:
+        """Be again as suspend() has found it."""
+        cls.clear()
+        queue, cls._active, finished = state
+        cls._queue.extend(queue)
+        cls._finished.update(finished)
+
+    @classmethod
     def clear(cls) -> None:
         """Forget everything."""
         cls._queue.clear()

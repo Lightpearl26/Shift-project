@@ -17,15 +17,19 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
 from . import config, logger
 from .assets_registry import AssetsRegistry
+from .cinematic.overlay import draw_overlay
 from .dialog.runtime import DialogRuntime
 from .ecs_core.ai.action import look
 from .ecs_core.engine import Engine
+from .ecs_core import systems
 from .header import ComponentTypes as C
+from .level_travel import LeftLevel, Travel
 from .managers.audio import AudioManager
 from .managers.cinematic import CinematicManager
 from .managers.dialog import DialogManager
@@ -62,6 +66,8 @@ class LevelSession:
 
     Attributes:
         - cinematic (CinematicPlayer | None): The scene being played.
+        - level (Level | None): The one on the screen; that of the game is main.
+        - travel (Travel | None): On the way from a level to another.
     """
 
     def __init__(self, level_name: str, scenes: bool = True) -> None:
@@ -74,6 +80,9 @@ class LevelSession:
         self.cinematic: CinematicPlayer | None = None
         self._played: set[str] = set()          # scenes that are not to be played again
         self._waited: set[str] = set()          # keys that count again once released
+        self.travel: Travel | None = None       # the black between two levels
+        self._left: LeftLevel | None = None     # the level of the game, during a scene somewhere else
+        self._late: bool = False                # the next time given counts the loading of a level
         self.level_name: str = level_name
         self.engine: Engine = Engine()
         self.level: Level | None = None
@@ -88,18 +97,28 @@ class LevelSession:
     # ----- Life cycle ----- #
     def load(self) -> None:
         """Load (or reload) the level and forget everything of the previous game."""
-        self.level = AssetsRegistry.load_level(self.level_name, self.engine)
-        self._accumulator = self._alpha = 0.0
+        self._begin(AssetsRegistry.load_level(self.level_name, self.engine))
+        self.travel = None
+        self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
+
+    def _begin(self, level: Level) -> None:
+        """Start a game in a level just loaded."""
         self._dialog = self._dialog_name = None
         DialogManager.clear()
         CinematicManager.clear()
-        self.cinematic, self._played, self._waited = None, set(), set()
-        if self.level.cinematic:
-            CinematicManager.request(self.level.cinematic)
-        self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
+        self._left, self._played, self._waited = None, set(), set()
+        if level.cinematic:
+            CinematicManager.request(level.cinematic)
+        self._show(level)
+
+    def _show(self, level: Level) -> None:
+        """Another level takes the place of the one on the screen."""
+        self.engine, self.level, self.cinematic = level.engine, level, None
+        self._accumulator = self._alpha = 0.0
         TilemapRenderer.clear_cache()
         LevelRenderer.forget()
-        LevelRenderer.update(self.level)
+        LevelRenderer.update(level)
+        DisplayManager.reset_history()
 
     def enter(self) -> None:
         """Start showing the level, or show it again where leave() stopped it."""
@@ -126,6 +145,10 @@ class LevelSession:
             play = AudioManager.play_bgm if category == "bgm" else AudioManager.play_bgs
             play(name, fadein_ms=MUSIC_FADE_MS)
 
+    def _play_music_of(self, level: Level) -> None:
+        self.set_music("bgm", level.tilemap.bgm or "")
+        self.set_music("bgs", level.tilemap.bgs or "")
+
     def _stop_music(self, category: str) -> None:
         if category == "bgm" and self.bgm:
             AudioManager.stop_bgm(fadeout_ms=MUSIC_FADE_MS)
@@ -137,6 +160,10 @@ class LevelSession:
         """Advance the simulation by dt seconds, in fixed steps."""
         if self.level is None:
             return
+        if self._late:                          # a level has just been loaded: this time has not been played
+            dt, self._late = 0.0, False
+        if self.travel is not None and not self._fade(self.travel, dt):
+            return
         self._accumulator += dt
         AudioManager.set_listener(*self.engine.get_component(self.level.player.eid, "Hitbox").pos)
 
@@ -147,7 +174,7 @@ class LevelSession:
             return
 
         substeps = 0
-        while self._accumulator >= self._fixed_dt and substeps < MAX_SUBSTEPS:
+        while self._accumulator >= self._fixed_dt and substeps < MAX_SUBSTEPS and not self._leaving:
             EventManager.update(self._fixed_dt)
             self._step(EventManager.get_keys(), self._fixed_dt)
             self._accumulator -= self._fixed_dt
@@ -166,7 +193,9 @@ class LevelSession:
             while self.cinematic is not scene:  # another one follows it at once, or several when skipping
                 scene = self.cinematic
                 scene.tick(keys, 0.0)
-            if scene.done:
+            if self._left is not None and not scene.active and not self._leaving:
+                self._leave(self._go_back, scene.black)
+            if scene.done and not self._leaving:        # what it leaves is there until the black
                 self.cinematic = None
             if busy:
                 if not scene.active:            # the last press was for the scene
@@ -175,7 +204,7 @@ class LevelSession:
         self._waited = {key for key in self._waited if keys.get(key) or not keys}
         keys = {key: KeyState.RELEASED if key in self._waited else state for key, state in keys.items()}
         action = self.level.action
-        action.near = None if busy else look(self.level)
+        action.near = None if busy or self._leaving else look(self.level)
         if action.near is not None and keys.get("ACTION") == KeyState.PRESSED:
             action.asked = action.near
             if keys.get("JUMP") == KeyState.PRESSED:        # the same button: it answers, and does not jump
@@ -187,12 +216,16 @@ class LevelSession:
 
     def _start_cinematic(self) -> None:
         """Play the next scene asked for, once the previous one is over."""
-        while self.cinematic is None and (asked := CinematicManager.request_next()):
+        while self.cinematic is None and not self._leaving and (asked := CinematicManager.request_next()):
             name, by = asked
-            self.cinematic = self._open_cinematic(name, by)
-            if self.cinematic is None:
-                CinematicManager.mark_done(name)
-            elif self._dialog and self._dialog.active:
+            if self._elsewhere(name):           # a level starting so is not seen first
+                self._leave(partial(self._go_to_scene, name, by), 1.0 if by is None else 0.0)
+            else:
+                self.cinematic = self._open_cinematic(name, by)
+                if self.cinematic is None:
+                    CinematicManager.mark_done(name)
+                    continue
+            if self._dialog and self._dialog.active:
                 self._dialog.stop()
                 DialogManager.mark_done(self._dialog_name)
                 self._dialog_name = None
@@ -213,10 +246,121 @@ class LevelSession:
 
     def follow(self, last: CinematicPlayer, name: str, by: int | None) -> bool:
         """A scene goes on with another one. False when that one cannot be played."""
+        if self._elsewhere(name):
+            self._leave(partial(self._go_to_scene, name, by), last.black)
+            return True
         scene = self._open_cinematic(name, by, last)
         if scene is not None:
             self.cinematic = scene
         return scene is not None
+
+    # ----- From level to level ----- #
+    @property
+    def main(self) -> Level:
+        """The level of the game, even while a scene happens somewhere else."""
+        return self._left.level if self._left is not None else self.level
+
+    @property
+    def _leaving(self) -> bool:
+        """The game waits for another level."""
+        return self.travel is not None and self.travel.waiting
+
+    def _leave(self, go: Callable[[], None], black: float) -> None:
+        """Let the black fall, from this one, then call go() to show another level."""
+        if self.travel is not None:
+            black = max(black, self.travel.black)
+        self.travel = Travel(go, black)
+
+    def _fade(self, travel: Travel, dt: float) -> bool:
+        """Advance the black; False while the game has to wait."""
+        waited = travel.waiting
+        travel.tick(dt)
+        if travel.done:
+            self.travel = None
+        if waited and not travel.waiting:
+            self._late = True
+        return not waited
+
+    def go_to(self, level_name: str, black: float = 0.0) -> bool:
+        """Leave for another level, from its start. False when there is none of this name."""
+        if not AssetsRegistry.exists("level", level_name):
+            logger.error(f"Level [{level_name}] not found: the game stays in [{self.level.name}]")
+            return False
+        self._leave(partial(self._change_level, level_name), black)
+        return True
+
+    def _change_level(self, name: str) -> None:
+        level = self._read_level(name)
+        if level is not None:
+            self.level_name = name
+            self._begin(level)
+            self._play_music_of(level)
+        elif self._left is not None:
+            self._go_back()
+
+    @staticmethod
+    def _read_level(name: str, scene: str | None = None) -> Level | None:
+        """A level in an engine of its own, or None when it cannot be loaded."""
+        try:
+            return AssetsRegistry.load_level(name, Engine(), scene=scene)
+        except Exception as e:                  # whatever a damaged file causes: the game goes on
+            logger.error(f"Level [{name}] not loaded: {type(e).__name__}: {e}")
+            return None
+
+    def _elsewhere(self, name: str) -> bool:
+        """A scene is to be played, and happens in another level."""
+        if not self.scenes or name in self._played:
+            return False
+        try:
+            place = AssetsRegistry.load_cinematic(name).level
+        except (OSError, ValueError):           # said when it is opened
+            return False
+        return place != self.level.name and AssetsRegistry.exists("level", place)
+
+    def _go_to_scene(self, name: str, by: int | None) -> None:
+        """Show the level where a scene happens, and play it there."""
+        place = AssetsRegistry.load_cinematic(name).level
+        if self._left is not None and place == self._left.level.name:
+            by = self._left.by
+            self._go_back()
+        else:
+            level = self._read_level(place, name)
+            if level is None:
+                self._played.add(name)
+                self._go_back()
+                return
+            if self._left is None:
+                self._suspend(by)
+            by = None
+            self._show(level)
+            self._play_music_of(level)
+        CinematicManager.begin(name)
+        self.cinematic = self._open_cinematic(name, by)
+        if self.cinematic is None:
+            self._go_back()
+
+    def _suspend(self, by: int | None) -> None:
+        """Put the level of the game aside."""
+        self._left = LeftLevel(self.engine, self.level, self.bgm, self.bgs, by, CinematicManager.suspend(),
+                               DialogManager.suspend())
+
+    def _go_back(self) -> None:
+        """Show again the level of the game, where it was left; the scene asked for is over."""
+        left, self._left = self._left, None
+        if left is not None:
+            self._show(left.level)
+            CinematicManager.resume(left.scenes)
+            DialogManager.resume(left.dialogs)
+            self.set_music("bgm", left.bgm)
+            self.set_music("bgs", left.bgs)
+        self.cinematic = None
+        CinematicManager.finish()
+        level = self.level                      # nothing is left of a scene that led to another
+        level.engine.absent.discard(level.player.eid)
+        if level.camera_held:
+            level.camera_held, level.camera.zoom, level.camera.shake = False, 1.0, 0.0
+            systems.camera_system(level.engine, level, 1e9)
+            LevelRenderer.update(level)
 
     def render(self, gfx: Gfx) -> None:
         """Draw the level using interpolated transforms, then the scene or the dialog box."""
@@ -232,9 +376,12 @@ class LevelSession:
         if self._dialog and self._dialog.active:
             with gfx.ui():
                 self._dialog.render(gfx)
+        if self.travel is not None:
+            with gfx.ui():
+                draw_overlay(gfx, gfx.size, self.travel.black, 0, 0)
 
     def _update_dialogs(self, dt: float) -> None:
-        if self.cinematic is not None and self.cinematic.active:
+        if self._leaving or self.cinematic is not None and self.cinematic.active:
             return                              # those of the scripts wait for its end
         if self._dialog and self._dialog.active:
             self._run_dialog(self._dialog.update, dt)
