@@ -100,7 +100,7 @@ class HostedSession(LevelSession):
     def _join(self, link: Link) -> None:
         logger.info("[HostedSession] Sora is played from another computer")
         self._name("Sora a rejoint la partie")
-        self._link, self.shared, self._leash = link, True, partner.Leash()
+        self._link, self.shared = link, True
         self._remote.clear()
         self._effects.clear()
         if self.level is not None:

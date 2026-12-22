@@ -88,7 +88,6 @@ class LevelSession:
         """
         self.shared: bool = shared
         self.partner_keys: dict[str, KeyState] = {}
-        self._leash: partner.Leash = partner.Leash()
         self.scenes: bool = scenes
         self.cinematic: CinematicPlayer | None = None
         self._played: set[str] = set()          # scenes that are not to be played again
@@ -132,7 +131,6 @@ class LevelSession:
         self.named = ""
         if self.shared:
             partner.take(level)
-            self._leash = partner.Leash()
         self._show(level)
 
     def _show(self, level: Level) -> None:
@@ -276,8 +274,8 @@ class LevelSession:
         theirs = {} if busy else self.partner_keys
         apply_player_controls(self.engine, {} if alone else keys, keys if alone else theirs)
         self.engine.update(self.level, dt)
-        if self.shared and not busy and not self.level.camera_held:
-            self._leash.hold(self.level, dt)
+        if not busy:
+            partner.keep_on_map(self.level)
         action.asked = None
 
     def _start_cinematic(self) -> None:

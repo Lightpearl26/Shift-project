@@ -44,6 +44,7 @@ def capture(session: LevelSession) -> dict:
         "entities": [_entity(level, entity) for entity in (level.player, *level.entities)],
         "tiles": _changes(level),
         "camera": [round(value, 3) for value in (camera.pos.x, camera.pos.y, camera.zoom, camera.shake, *camera.wave)],
+        "staged": level.camera_held or scene is not None and scene.active,      # both see the same place
         "black": round(scene.black, 3) if scene else 0, "bars": round(scene.bars, 3) if scene else 0,
         "skip": round(scene.skip, 3) if scene else 0, "veil": round(travel.black, 3) if travel else 0,
         "dialog": dialog.picture() if dialog else None, "bgm": session.bgm, "bgs": session.bgs}

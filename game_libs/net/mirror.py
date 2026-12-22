@@ -5,7 +5,8 @@ game_libs.net.mirror
 ___________________________________________________________________________________________________
 Description:
     The screen of Sora: the level is loaded here, but everything in it is where the computer of Kael
-    says. Nothing is computed: neither scripts, nor moves, nor ways.
+    says. Nothing is computed: neither scripts, nor moves, nor ways. Only the camera is its own: it
+    follows Sora, except during a scene, which both see from the same place.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -22,7 +23,9 @@ from ..cinematic.overlay import draw_overlay
 from ..dialog.runtime import DialogRuntime
 from ..ecs_core import systems
 from ..ecs_core.engine import Engine
+from ..geometry import Vector2
 from ..header import ComponentTypes as C
+from ..level.components import clamp_camera
 from ..level_session import MAX_SUBSTEPS, LevelSession
 from ..managers.audio import AudioManager
 from ..managers.event import EventManager, KeyState
@@ -154,8 +157,9 @@ class MirrorSession(LevelSession):
             if picture["serial"] != self._shown_serial or self.level is None or picture["level"] != self.level.name:
                 self._open(picture)
             before = {one.eid: self._place(one.eid) for one in (self.level.player, *self.level.entities)}
-            seen = self.level.camera.pos
+            seen = Vector2(self.level.camera.pos)
             apply(self.level, picture)
+            self._look(picture, seen)
             for eid, place in before.items():
                 if place is not None and place.distance_to(self._place(eid)) > JUMP:
                     EntityRenderer._last_pos.pop(eid, None)
@@ -181,10 +185,22 @@ class MirrorSession(LevelSession):
         self._show(AssetsRegistry.load_level(name, Engine(), nav=False))
         self._shown_serial, self._late = picture["serial"], True
         apply(self.level, picture)
+        self._look(picture, self.level.camera.pos)
         LevelRenderer.forget()
         LevelRenderer.update(self.level)
         if first:
             self._name("Sora")
+
+    def _look(self, picture: dict, seen: Vector2) -> None:
+        """Follow Sora from where the camera was, unless a scene shows something."""
+        level, sora = self.level, partner.find(self.level)
+        if picture["staged"] or sora is None or sora.eid in level.engine.absent:
+            return
+        camera, level.watched = level.camera, sora.eid
+        camera.pos, camera.zoom, camera.shake, camera.wave = Vector2(seen), 1.0, 0.0, (0.0, 0.0)
+        if not partner.in_view(level, sora.eid):            # after a scene, or a jump: found again at once
+            camera.pos = clamp_camera(Vector2(self._place(sora.eid)), camera.size, level.tilemap)
+        systems.camera_system(level.engine, level, self._fixed_dt)
 
     def _place(self, eid: int):
         hitbox = self.engine.get_component(eid, C.HITBOX)

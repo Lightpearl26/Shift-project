@@ -82,16 +82,16 @@ ensuite essayer chaque nouvelle mecanique dans les vraies conditions. Le but est
 - Pour les scripts des autres entites, « le joueur » reste Kael. Les seules interactions actuelles (touche Action)
   restent a Kael. **[choix]**
 - Sora et Kael se traversent, comme aujourd'hui.
-- La camera suit Kael, chez les deux joueurs. Sora ne peut pas sortir de l'image : le bord l'arrete. Si Kael s'eloigne
-  et qu'un mur retient Sora hors de l'image pendant 2 secondes, Sora reapparait a cote de Kael. **[choix]**
+- Chaque joueur a sa camera, qui suit son personnage. Sora explore tout le niveau, aussi loin de Kael qu'il veut : seuls
+  les murs et les bords de la carte l'arretent, et rien ne le ramene. (Demande de Franck, apres le premier essai a deux.)
+- Pendant une cinematique, les deux joueurs voient la meme image ; Sora retrouve ensuite sa vue. **[choix]**
 
 ## Le mode solo de test
 
 - « Nouvelle partie », « Lancer le test » et « Jouer » dans l'editeur restent en solo.
 - **F2** passe de Kael a Sora, et inversement. Le personnage lache ne recoit plus de touches : Kael reste sur place, Sora
   reprend son script. **[choix]**
-- La camera suit le personnage dirige : c'est la seule difference voulue avec le jeu a deux, sinon on ne pourrait pas
-  essayer Sora seul loin de Kael. La limite du bord de l'image ne s'applique donc pas en solo. **[choix]**
+- La camera suit le personnage dirige, comme a deux.
 - Un petit texte montre le nom du personnage dirige pendant 2 secondes apres F2.
 - F2 ne fait rien pendant une cinematique ni dans une partie a deux.
 - Le solo suit le meme chemin que le jeu a deux : seule change la provenance des touches de Sora.
@@ -190,7 +190,7 @@ Deux entrees s'ajoutent apres « Nouvelle partie » : « Heberger une partie » 
 
 ## Decoupage
 
-1. **Deux joueurs dans une partie.** Sora jouable, F2, limite de l'image. Verifiable en solo, sans reseau.
+1. **Deux joueurs dans une partie.** Sora jouable, F2, bords de la carte. Verifiable en solo, sans reseau.
 2. **La liaison.** Etat envoye, etat affiche, touches de Sora, lancement par ligne de commande et `Duo.bat`.
 3. **Le parcours complet.** Menus, pause, cinematiques, changements de niveau, coupures et retours.
 

@@ -252,22 +252,29 @@ def test_sora_is_there_from_the_start(hands) -> None:
     assert partner.directed(session.level) is not None
 
 
-def test_the_edge_of_the_picture_stops_sora(hands) -> None:
+def test_sora_leaves_the_picture_of_kael(hands) -> None:
     session = open_shared(sora(1700))
     session.partner_keys = {"RIGHT": KeyState.HELD}
     run(session, 4)
+    away = pos(session, "sora")
+    assert away[0] > session.level.camera.rect.right + 100
+    session.partner_keys = {}
+    run(session, 3)
+    assert pos(session, "sora")[0] >= away[0]                   # nothing brings it back
+
+
+@pytest.mark.parametrize("key", ["LEFT", "RIGHT", "UP", "DOWN"])
+def test_the_edges_of_the_map_stop_sora(hands, key) -> None:
+    session = open_shared(sora(), hero=CAVE_HERO)
+    for row in session.level.tilemap.grid:
+        row[:] = [-1] * len(row)                                # nothing else would stop it
+    session.partner_keys = {key: KeyState.HELD}
+    run(session, 8)
+    tilemap = session.level.tilemap
+    size = tilemap.tileset.tile_size
     box = session.engine.get_component(session.level.find("sora").eid, C.HITBOX).rect
-    assert abs(box.right - session.level.camera.rect.right) <= 1
-
-
-def test_a_wall_keeps_sora_then_it_comes_back(hands) -> None:
-    session = open_shared(sora(144), hero=CAVE_HERO)            # the bars are between them
-    session.level.systems = [name for name in session.level.systems if name != "camera_system"]
-    session.level.camera.pos = Vector2(1500, 700)               # placed by hand: its left edge is at x = 540
-    run(session, 1.8)
-    assert pos(session, "sora")[0] < 8 * 48                     # it has not gone through
-    run(session, 0.4)
-    assert abs(pos(session, "sora")[0] - pos(session, "player")[0]) <= partner.BESIDE + 1
+    assert {"LEFT": box.left, "UP": box.top, "RIGHT": tilemap.width * size - box.right,
+            "DOWN": tilemap.height * size - box.bottom}[key] == 0
 
 
 def test_no_edge_when_alone(hands) -> None:
@@ -295,11 +302,9 @@ def test_sora_is_taken_again_in_the_next_level(hands) -> None:
 
 
 def test_a_return_is_not_drawn_as_a_slide(hands) -> None:
-    session = open_shared(sora(144), hero=CAVE_HERO)
-    session.level.systems = [name for name in session.level.systems if name != "camera_system"]
-    session.level.camera.pos = Vector2(1500, 700)
+    session = open_shared(sora(1700), hero=CAVE_HERO)
     eid = session.level.find("sora").eid
-    until(session, lambda: pos(session, "sora")[0] > 500)
+    partner.rejoin(session.level, eid)
     assert eid not in EntityRenderer._last_pos          # drawn at once where it is
 
 

@@ -20,6 +20,7 @@ import pytest
 # import game_libs
 from game_libs import partner
 from game_libs.dialog.runtime import DialogRuntime
+from game_libs.geometry import Vector2
 from game_libs.managers.audio import AudioManager
 from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
@@ -103,8 +104,7 @@ class Duo:
     def same(self) -> bool:
         self.settle()
         mine, theirs = capture(self.guest), capture(self.host)
-        return all(mine[key] == theirs[key] for key in ("level", "made", "entities", "tiles", "camera", "dialog", "bgm",
-                                                        "bgs"))
+        return all(mine[key] == theirs[key] for key in ("level", "made", "entities", "tiles", "dialog", "bgm", "bgs"))
 
     def close(self) -> None:
         if self.guest is not None:
@@ -209,6 +209,55 @@ def test_the_picture_is_drawn(world) -> None:
             DisplayManager.gfx.end()
             shots.append(DisplayManager.renderer.end_frame(capture=True)[..., :3].astype(int))
         assert abs(shots[0] - shots[1]).mean() < 3
+
+
+# ----- The view of Sora ----- #
+def test_sora_has_its_own_view(world) -> None:
+    duo = world(sora(1700), hero=CAVE_HERO)
+    duo.together(0.3)
+    kept = Vector2(duo.host.level.camera.pos)
+    duo.keys = {"RIGHT"}
+    for _ in range(80):
+        duo.tick()
+        duo.settle()
+        assert _sees_sora(duo.guest)
+    assert duo.host.level.camera.pos == kept and not _sees_sora(duo.host)
+    assert duo.guest.level.camera.pos.x > kept.x + 400
+
+
+def test_the_view_of_sora_does_not_follow_kael(world) -> None:
+    duo = world(sora(2400), hero=CAVE_HERO)
+    duo.together(0.3)
+    duo.settle()
+    kept = Vector2(duo.guest.level.camera.pos)
+    world.hands.down = {"RIGHT"}
+    duo.together(3)
+    duo.settle()
+    assert duo.guest.level.camera.pos == kept
+
+
+def test_a_scene_is_seen_by_both_then_sora_is_found_again(world) -> None:
+    duo = world(entity(1200, FLOOR_Y, "e1"), sora(2500), hero=CAVE_HERO, start="evasion")
+    shown = False
+    for _ in range(400):
+        duo.tick()
+        duo.settle()
+        if duo.host.dialog:
+            world.hands.down ^= {"ACTION"}
+        if duo.host.cinematic is None:
+            break
+        shown = True
+        assert duo.guest.level.camera.pos.distance_to(duo.host.level.camera.pos) < 0.01
+    assert shown and duo.host.cinematic is None
+    world.hands.down = set()
+    duo.together(0.2)
+    duo.settle()
+    assert _sees_sora(duo.guest) and not _sees_sora(duo.host)
+    assert duo.guest.level.camera.zoom == 1 and duo.guest.level.camera.shake == 0
+
+
+def _sees_sora(session) -> bool:
+    return partner.in_view(session.level, partner.find(session.level).eid)
 
 
 # ----- Scenes ----- #
@@ -347,7 +396,7 @@ def test_a_bad_message_only_ends_the_link(world, message) -> None:
 
 @pytest.mark.parametrize("change", [
     {"level": "../../secret"}, {"level": "\\\\ailleurs\\x"}, {"level": "Absent"}, {"serial": 99, "level": 3}, {"entities": []},
-    {"entities": 3}, {"made": ["TestAI"]}, {"tiles": [[-1, 0, 0]]}, {"tiles": [[1, 1, 9999]]}, {"camera": [1]},
+    {"entities": 3}, {"made": ["TestAI"]}, {"tiles": [[-1, 0, 0]]}, {"tiles": [[1, 1, 9999]]}, {"camera": [1]}, {"staged": None, "camera": 3},
     {"camera": [0, 0, 0, 0, 0, 0]}, {"dialog": {"lines": 3}}, {"dialog": 3}, {"black": "a"}, {"camera": [1e300, 0, 1, 0, 0, 0]}])
 def test_a_bad_state_ends_the_game_of_sora(world, change) -> None:
     duo = world()
