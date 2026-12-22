@@ -1,0 +1,6 @@
+# Levier de la deuxieme grille de l'introduction : Action l'ouvre, une seule fois
+page:
+    condition: and(action_pressed(96), not(variable(ouverte==True)))
+    commands:
+        cinematic introduction_grille
+        set_variable ouverte True

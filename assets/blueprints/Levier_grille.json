@@ -1,0 +1,29 @@
+{
+    "label": "Levier de la grille (introduction)",
+    "sprite": "invisible",
+    "components": [
+        "Hitbox",
+        "Velocity",
+        "State",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 48
+        },
+        "Velocity": {
+            "x": 0,
+            "y": 0
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "levier_grille",
+            "args": {}
+        }
+    }
+}

@@ -37,6 +37,28 @@
                     "y": 900
                 }
             }
+        },
+        {
+            "name": "Levier_grille",
+            "id": "levier_grille",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3240,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Sortie",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3504,
+                    "y": 1056
+                },
+                "Exit": {
+                    "level": "Mecaniques"
+                }
+            }
         }
     ]
 }

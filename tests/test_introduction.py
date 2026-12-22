@@ -14,6 +14,8 @@ import pytest
 
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
+from game_libs.cinematic.stage import move
+from game_libs.geometry import Vector2
 from game_libs.header import ComponentTypes as C
 from game_libs.level_session import LevelSession
 from game_libs.managers.dialog import DialogManager
@@ -77,3 +79,27 @@ def test_the_bars_open_and_the_two_escape(intro) -> None:
         run(session, DT)
     assert pos(session, "player")[0] > 65 * 48
     assert pos(session, "player")[0] - pos(session, "acolyte")[0] < 200
+
+
+def test_the_lever_opens_the_second_gate_and_the_way_out_leads_on(intro) -> None:
+    session, hands = intro
+    _watch(session, hands)
+    level, gate = session.level, 70 * 48
+    move(level, level.player.eid, Vector2(3000, 1080))
+    hands.down = {"RIGHT"}
+    run(session, 2)
+    assert pos(session, "player")[0] < gate                     # shut
+    hands.down = {"LEFT"}
+    while pos(session, "player")[0] > 3250:
+        run(session, DT)
+    hands.down = set()
+    run(session, 0.3)
+    lever = level.find("levier_grille").eid
+    assert level.action.near == lever
+    hands.tap(session, "ACTION")
+    run(session, 5.5)
+    assert level.tilemap.grid[21][67] == 8 and not any(level.tilemap._hitbox_at(70, y) for y in range(19, 23))
+    assert session.cinematic is None and session.level.ai_errors == {} and level.action.near is None
+    hands.down = {"RIGHT"}
+    run(session, 4)
+    assert session.level.name == "Mecaniques" and session.failed == []

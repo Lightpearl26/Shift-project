@@ -65,6 +65,15 @@ def old_levels():
         yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def own_settings(tmp_path_factory):
+    """No test reads nor writes the options of the player, even while its fixtures end."""
+    from game_libs.managers.options import OptionsManager
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(OptionsManager, "_OPTIONS_FILE", tmp_path_factory.mktemp("options") / "settings.json")
+        yield
+
+
 @pytest.fixture(autouse=True)
 def stay_home(monkeypatch):
     """No test asks the real router anything, nor listens to other computers."""
