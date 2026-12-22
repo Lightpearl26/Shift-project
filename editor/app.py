@@ -723,7 +723,23 @@ class EditorApp:
         self.when_saved(lambda: self._show(OpenLevel(self)))
 
     def ask_save_as(self) -> None:
-        """Ask for the name of the copy to go on with."""
+        """Ask for the name of the copy to go on with, once the scenes changed are saved or given up."""
+        changed = self.model.scenes_not_saved()
+        if not changed:
+            self._ask_copy_name()
+            return
+
+        def save() -> None:
+            self.save()
+            if not self.model.dirty:
+                self._ask_copy_name()
+
+        self._show(Confirm("Des cinématiques ont changé",
+                           f"Elles restent à l'original : {quoted(changed)}. Enregistrez l'original pour garder leurs "
+                           "changements, avec tous ceux du niveau ; sinon ceux des cinématiques sont perdus.",
+                           (("Enregistrer l'original", save), ("Les perdre", self._ask_copy_name), ("Annuler", None))))
+
+    def _ask_copy_name(self) -> None:
         name = self.model.storage.free_name("level", self.model.level.name)
         self._show(NameDialog("Enregistrer sous", name, self.save_as,
                               "Le niveau et sa carte sont copiés ; l'original ne change pas." + self._scenes_stay()))

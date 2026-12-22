@@ -127,6 +127,16 @@ def test_escape_drops_the_drag(line) -> None:
     assert app.scene.cursor == 1 and app.scene.chosen == {(ACTOR, 1)}
 
 
+@pytest.mark.parametrize("remove", [lambda drive: drive.key(keys.DELETE), lambda drive: drive.ctrl("x")])
+def test_removing_during_a_drag_removes_the_key_dragged(line, remove) -> None:
+    app = line()
+    app.drive.press(*spot(app, 1, ACTOR))
+    app.drive.move(*spot(app, 3, ACTOR))
+    remove(app.drive)
+    app.drive.release()
+    assert times(app, ACTOR) == [0, 3]
+
+
 def test_click_a_key(line) -> None:
     app = line()
     app.drive.click(*spot(app, 1, ACTOR))

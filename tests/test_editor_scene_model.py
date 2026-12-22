@@ -213,3 +213,16 @@ def test_recovered_after_a_crash(model, tmp_path) -> None:
     model.documents[("cinematic", "evasion")].data["passages"] = []
     with pytest.raises(StorageError, match="abîmée"):
         EditorModel.check_documents(list(model.documents.values()))
+
+
+def test_save_as_leaves_the_scenes_of_the_original(model) -> None:
+    change(model)
+    model.save()
+    before = scene_file(model).read_bytes()
+    change(model, pos=[300, 300])
+    model.save_as("Copie")
+    assert scene_file(model).read_bytes() == before
+    while model.history.can_undo:
+        model.undo()
+    model.save()
+    assert scene_file(model).read_bytes() == before

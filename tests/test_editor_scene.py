@@ -270,3 +270,45 @@ def test_a_problem_opens_the_scene_at_its_instant(stage) -> None:
     _click(app, "tab:scenery")
     app.drive.key(keys.F5)
     assert app.mode == "edit" and app.message_error
+
+
+# ----- The level changes under the scene ----- #
+def test_enlarging_the_map_under_an_opened_scene(stage) -> None:
+    app = stage()
+    app.open_tab("scenery")
+    app.model.resize(5, 0, 0, 0)
+    app.drive.frame()
+    app.open_tab("scenes")
+    app.drive.frame()
+    app.scene.move_cursor(2)
+    app.scene.sync()
+    assert places(app.scene.level)["e1"][0] == (500 + 240, COMPANION[1])
+    assert app.scene.edit("x", lambda data: data.update(replay=True)) and not app.message_error
+
+
+def test_undo_of_the_character_chosen(stage) -> None:
+    app = stage()
+    app.model.add_entity("TestAI", 1500, COMPANION[1])
+    app.drive.frame()
+    app.scene.tool.person = 1
+    app.drive.frame()
+    app.drive.ctrl("z")
+    app.drive.frame()
+    assert app.scene.name == "evasion" and app.scene.tool.person is None and not app.message_error
+
+
+def test_save_as_with_a_scene_not_saved_asks_first(stage) -> None:
+    for answer, kept in ((0, True), (1, False)):
+        app = stage()
+        app.scene.edit("x", lambda data: data.update(replay=True))
+        app.ask_save_as()
+        assert "evasion" in app.dialog.text
+        app.drive.frame()
+        app.drive.click_on("dialog:2")
+        assert app.dialog is None and app.model.dirty
+        app.ask_save_as()
+        app.drive.frame()
+        app.drive.click_on(f"dialog:{answer}")
+        _name(app, f"Copie {answer}")
+        assert app.model.level.name == f"Copie {answer}"
+        assert app.model.storage.read("cinematic", "evasion").get("replay", False) is kept

@@ -25,6 +25,7 @@ from game_libs.cinematic.script import CAMERA, MIN_ARC, Cell, Passage, Point, Tr
 # import editor
 from .entity_rules import display_name
 from .model import PLAYER, tile_size
+from .scene_model import HERO
 from .storage import StorageError
 
 if TYPE_CHECKING:
@@ -54,7 +55,10 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found]) -> None
         for track in passage.tracks:
             _track(checker, track, name, said, at)
         _moves(checker, passage, said, at)
-        if passage.tracks and frame_at(passage, passage.length, _Places(model)).black >= 1:
+        end = frame_at(passage, passage.length, _Places(model))
+        if HERO in end.actors and end.actors[HERO].visible is False:
+            at(passage.length).warn(f"Le joueur est absent à la fin de {said} : il réapparaîtra d'un coup.")
+        if end.black >= 1:
             at(passage.length).warn(f"La cinématique « {name} » finit au noir : l'image reviendra d'un coup.")
 
 

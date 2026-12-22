@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Iterator
 from .. import logger
 from ..assets_registry import AssetsRegistry
 from ..ecs_core.ai_input import release_ai_keys
-from ..geometry import Vector2
+from ..geometry import Rect, Vector2
 from ..header import ComponentTypes as C
 from ..level.components import clamp_camera
 from ..rendering.tilemap_renderer import TilemapRenderer
@@ -199,9 +199,10 @@ class Stage:
     def release(self, keep: int | None = None) -> None:
         """
         Give the characters and the camera back to the game, as they are. Their scripts start
-        again, except that of the entity keep.
+        again, except that of the entity keep. The hero is always there afterwards.
         """
         engine = self.level.engine
+        engine.absent.discard(self.level.player.eid)
         for cast in self._cast.values():
             if not cast.held:
                 continue
@@ -214,8 +215,22 @@ class Stage:
                 jump.time_left, jump.forced = 0.0, False
             if ai is not None and eid != keep:
                 restart(self.level, eid)
+        self._make_room()
         self._cast = {}
         self.level.camera_held = False
+
+    def _make_room(self) -> None:
+        """Move those the passage did not hold out of the walls it has put on them."""
+        engine, tilemap = self.level.engine, self.level.tilemap
+        size, tiles = tilemap.tileset.tile_size, tilemap.tileset.tiles
+        walls = [Rect(x * size, y * size, size, size) for x, y in self._tiles
+                 if tilemap.grid[y][x] >= 0 and tiles[tilemap.grid[y][x]].hitbox]
+        held = {cast.entity.eid for cast in self._cast.values() if cast.held}
+        for eid in engine.get_entities_with(C.MAPCOLLISION, C.HITBOX) if walls else ():
+            if eid not in held and any(engine.get_component(eid, C.HITBOX).rect.colliderect(wall) for wall in walls):
+                place = free_place(self.level, eid)
+                if place is not None:
+                    _move(self.level, eid, place)
 
 
 # ----- Helpers ----- #

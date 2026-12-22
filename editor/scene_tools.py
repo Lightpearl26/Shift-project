@@ -259,8 +259,9 @@ class SceneTool:
         for t0, t1 in edits.slides(data):
             ends = tuple(key for key in track.keys if key.t in (t0, t1))
             alone, way = replace(passage, tracks=(replace(track, keys=ends),)), []
-            for i in range(SAMPLES + 1):
-                frame = frame_at(alone, t0 + (t1 - t0) * i / SAMPLES, scene.bases)
+            samples = SAMPLES if ends[-1].ease == "jump" else 1         # the others go straight
+            for i in range(samples + 1):
+                frame = frame_at(alone, t0 + (t1 - t0) * i / samples, scene.bases)
                 if kind == "entity":
                     way.append(frame.actors[target].pos)
                 elif not isinstance(frame.camera.start, str) and not isinstance(frame.camera.end, str):

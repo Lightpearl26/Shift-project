@@ -160,6 +160,7 @@ class SceneEditor:
         if not self.playing:
             return
         self.playing = False
+        self.cursor = round(self.cursor, 3)     # as the keys
         if self.talk is not None:
             self.talk.stop()
         AudioManager.stop_bgm()
@@ -280,6 +281,9 @@ class SceneEditor:
             self._load()
         elif change.kind not in ("script", "dialog"):
             self.stop()
+            self.tool.clear()                   # ranks may not be the same
+            if change.kind == "map":
+                self._load()                    # the scene follows the tiles
             self._stale = True
 
     # ----- Changing ----- #
@@ -539,7 +543,7 @@ class SceneEditor:
                               ("right", lambda: self.move_cursor(self.cursor + STEP)),
                               ("home", lambda: self.move_cursor(0)), ("end", lambda: self.move_cursor(self.length))):
             if frame.shortcut(combo):
-                self.pause()
+                self.pause() if combo == "escape" else self.stop()      # _escape() drops the gesture itself
                 action()
 
     def _escape(self) -> None:

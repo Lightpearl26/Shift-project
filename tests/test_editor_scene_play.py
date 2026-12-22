@@ -26,6 +26,9 @@ from game_libs.managers.display import DisplayManager
 from game_libs.rendering.level_renderer import LevelRenderer
 from game_libs.cinematic.overlay import draw_overlay
 
+# import editor
+from editor import scene_edits as edits
+
 from .helpers_scene import FLOOR_Y, actor, evasion, scene
 from .test_editor_entity_panels import _click, _name, _pick
 from .test_editor_scene import places, stage    # noqa: F401 (fixture)
@@ -243,3 +246,17 @@ def test_shift_f5_from_the_scene(stage) -> None:       # noqa: F811
     app.drive.key(keys.F5, pv.MOD_SHIFT)
     assert app.mode == "play"
     app.play.stop()
+
+
+def test_a_change_after_a_pause_shows(stage) -> None:   # noqa: F811
+    app = stage()
+    for step in (0.01694, 0.01661, 0.01637, 0.01664):
+        app.scene.rewind()
+        app.scene.play()
+        for _ in range(61):
+            app.scene.update(step)
+        app.scene.pause()
+        app.scene.edit("x", lambda data: edits.put(data, 2, app.scene.cursor, {"facing": 1}))
+        app.scene.sync()
+        assert places(app.scene.level)["e1"][1] == 1
+        app.undo()

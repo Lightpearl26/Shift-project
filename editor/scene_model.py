@@ -79,6 +79,11 @@ class SceneActions:
         return sorted((name for name, data in self._all("cinematic", False)
                        if data.get("level") == self.level.name and _readable(name, data)), key=str.casefold)
 
+    def scenes_not_saved(self) -> list[str]:
+        """Names of the scenes modified."""
+        return sorted((name for (kind, name), doc in self.documents.items() if kind == "cinematic" and doc.dirty),
+                      key=str.casefold)
+
     # ----- Level ----- #
     def set_start_cinematic(self, name: str | None) -> None:
         """Choose the scene played when the level starts; None: no scene."""

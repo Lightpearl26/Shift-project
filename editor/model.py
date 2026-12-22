@@ -182,14 +182,17 @@ class EditorModel(EntityActions, ScriptActions, SceneActions):
     def save_as(self, name: str, *, force: bool = False) -> None:
         """
         Go on with a copy of the level and of its map, saved under a new name; its scenes stay
-        with the level they were made for. When a file
+        with the level they were made for, and their changes not saved are lost. When a file
         cannot be written, the level opened stays the same. force: as in save(), for the
         backgrounds modified.
         """
         self._check_free(name)
         level, tilemap = self.level, self.map
-        self._write([doc for doc in self.documents.values() if doc is not level and doc is not tilemap], force)
+        self._write([doc for doc in self.documents.values() if doc is not level and doc is not tilemap
+                     and doc.kind != "cinematic"], force)
         self._write_copy(name)
+        for key in [key for key in self.documents if key[0] == "cinematic"]:
+            del self.documents[key]             # an undo must not change those of the original
         self._rename_map(name)
         self._rename(level, name)
         level.data.update(_no_scene(level.data))

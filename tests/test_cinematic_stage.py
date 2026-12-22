@@ -223,3 +223,28 @@ def test_rewind_puts_everything_back() -> None:
         assert state() != before
         stage.rewind()
         assert state() == before
+
+
+DOOR = {"kind": "tiles", "name": "Porte", "keys": [{"t": 1, "cells": [[2, 23, 0], [3, 23, 0], [20, 23, 0]]}]}
+
+
+def test_the_hero_never_stays_absent() -> None:
+    session = open_prison(IDLE)
+    stage = staged(session, scene(actor("player", {"t": 0, "visible": False}), actor("e1", {"t": 0, "visible": False})))
+    stage.show(1)
+    hero, friend = session.level.player.eid, session.level.find("e1").eid
+    assert session.engine.absent == {hero, friend}
+    stage.release()
+    assert session.engine.absent == {friend}
+
+
+def test_who_has_no_track_is_not_walled_in() -> None:
+    """A door closes on the hero and on another character."""
+    session = open_prison(IDLE, entity(984, FLOOR_Y, "e2", None))
+    stage = staged(session, scene(DOOR))
+    stage.show(2)
+    stage.release()
+    tilemap = session.level.tilemap
+    for id in ("player", "e2"):
+        assert not tilemap.colliderect(get(session, id, C.HITBOX).rect)
+    assert pos(session, "player") != HERO and pos(session, "e1") == COMPANION

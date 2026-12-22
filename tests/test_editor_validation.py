@@ -495,6 +495,14 @@ def test_scene_ending_in_black_and_missing_sound(staged) -> None:
         (False, "La cinématique « evasion » finit au noir : l'image reviendra d'un coup.", ("evasion", 4))]
 
 
+def test_scene_ending_without_the_hero(staged) -> None:
+    gone = actor("player", {"t": 1, "visible": False})
+    assert said(staged(gone)) == [
+        (False, "Le joueur est absent à la fin de la cinématique « evasion » : il réapparaîtra d'un coup.", ("evasion", 4))]
+    gone["keys"].append({"t": 2, "visible": True})
+    assert staged(gone) == []
+
+
 def test_dialog_with_a_choice_in_a_scene(staged) -> None:
     choice = ('<dialog "evasion">\n<choice>\n<paragraph>\nAlors ?\n</paragraph>\n<option "Oui">\n<paragraph>\nBien.\n'
               '</paragraph>\n</option>\n</choice>\n</dialog>\n')
