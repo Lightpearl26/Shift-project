@@ -197,7 +197,7 @@ class SceneEditor:
             return
         self.pause()
         if after is not None:
-            self.app.notify(f"La cinématique « {after[1]} » prend la suite." if after[0] == "cinematic" else
+            self.app.notify(f"La cinematique « {after[1]} » prend la suite." if after[0] == "cinematic" else
                             f"Ensuite, le jeu passe au niveau « {after[1]} ». La suite se voit avec Jouer (F5).")
 
     def place_text(self, name: str) -> str:
@@ -323,7 +323,7 @@ class SceneEditor:
         self.problem, self._changed, self._read = None, True, None
         model = self.app.model
         if not model.storage.exists("cinematic", self.name) and ("cinematic", self.name) not in model.documents:
-            self.app.notify(f"La cinématique « {self.name} » n'existe plus.", error=True)
+            self.app.notify(f"La cinematique « {self.name} » n'existe plus.", error=True)
             self.close()
             return
         try:
@@ -333,7 +333,7 @@ class SceneEditor:
             return
         self.whole = edits.tidy(self.saved)
         if self.whole["level"] != model.level.name:
-            self.problem = f"Cette cinématique se passe dans le niveau « {self.whole['level']} », introuvable."
+            self.problem = f"Cette cinematique se passe dans le niveau « {self.whole['level']} », introuvable."
         self._see()
         self._prune()
 
@@ -375,7 +375,7 @@ class SceneEditor:
     def rename_passage(self, name: str) -> None:
         """Change the name of the passage shown."""
         if not name or name in map(edits.name_of, self.whole["passages"]):
-            self.app.notify(f"Un autre passage s'appelle déjà « {name} »." if name else "Un passage doit avoir un "
+            self.app.notify(f"Un autre passage s'appelle deja « {name} »." if name else "Un passage doit avoir un "
                             "nom.", error=True)
             return
         old, cursor = self.shown, self.cursor
@@ -399,7 +399,7 @@ class SceneEditor:
         found = []
         for passage in self.whole["passages"]:
             name = edits.name_of(passage)
-            found += [f"la réponse « {answer} » de « {name} »" for track in edits.tracks(passage)
+            found += [f"la reponse « {answer} » de « {name} »" for track in edits.tracks(passage)
                       for key in track["keys"] for answer, target in key.get("answers", {}).items()
                       if target == self.shown]
             if passage.get("next") == {"passage": self.shown}:
@@ -633,9 +633,9 @@ class SceneEditor:
     def free_group(self) -> str:
         """Name of a new group of tiles."""
         number = 1
-        while edits.find_track(self.data, "tiles", f"Décor {number}") is not None:
+        while edits.find_track(self.data, "tiles", f"Decor {number}") is not None:
             number += 1
-        return f"Décor {number}"
+        return f"Decor {number}"
 
     def add_track(self, kind: str, target: str = "") -> None:
         """Choose a track, added when there is none."""
@@ -659,7 +659,7 @@ class SceneEditor:
     def rename_group(self, track: int, name: str) -> None:
         """Change the name of a group of tiles."""
         if edits.find_track(self.data, "tiles", name) is not None:
-            self.app.notify(f"Une autre piste s'appelle déjà « {name} ».", error=True)
+            self.app.notify(f"Une autre piste s'appelle deja « {name} ».", error=True)
             return
         self.edit("Renommer une piste", lambda data: edits.tracks(data)[track].update(name=name))
 
@@ -723,14 +723,14 @@ class SceneEditor:
             return
         placed: set[Point] = set()
         copied = edits.linked_to(self._copied, map(edits.name_of, self.whole["passages"]))
-        if self.edit("Coller des points clés",
+        if self.edit("Coller des points cles",
                      lambda data: placed.update(edits.paste_keys(data, copied, self.cursor))):
             if copied != self._copied:
-                self.app.notify("Des réponses ont perdu leur suite : leurs passages n'existent pas ici.")
+                self.app.notify("Des reponses ont perdu leur suite : leurs passages n'existent pas ici.")
             self.chosen = placed
             self.track = min(placed)[0]
 
-    def remove_keys(self, label: str = "Supprimer des points clés") -> None:
+    def remove_keys(self, label: str = "Supprimer des points cles") -> None:
         """Remove the keys chosen."""
         if self.chosen:
             points = set(self.chosen)
@@ -739,7 +739,7 @@ class SceneEditor:
     def cut_keys(self) -> None:
         """Copy the keys chosen, then remove them."""
         self.copy_keys()
-        self.remove_keys("Couper des points clés")
+        self.remove_keys("Couper des points cles")
 
     def shortcuts(self) -> None:
         """Keys pressed while the map of the scene is shown."""
@@ -770,15 +770,15 @@ class SceneEditor:
         ui = self.app.ui
         button, rect = cut_left(rect, 40)
         if ui.button("scene:play", button, "", icon="⏸" if self.playing else "▶",
-                     tooltip="Pause" if self.playing else "Jouer la scène ici, dialogues et sons compris. Espace ou un "
+                     tooltip="Pause" if self.playing else "Jouer la scene ici, dialogues et sons compris. Espace ou un "
                      "clic fait avancer un dialogue. F5 montre la vraie partie, comportements compris."):
             self.pause() if self.playing else self.play()
         button, rect = cut_left(cut_left(rect, 4)[1], 40)
-        if ui.button("scene:stop", button, "", icon="■", tooltip="Arrêter et revenir au début (Échap)"):
+        if ui.button("scene:stop", button, "", icon="■", tooltip="Arreter et revenir au debut (Echap)"):
             self.rewind()
         time, rect = cut_left(cut_left(rect, 10)[1], 150)
         ui.label(time, f"{seconds(self.cursor)}  /  {seconds(self.length)}")
-        through = checkbox(ui, "scene:camera", cut_left(rect, 220)[0], "Vue de la caméra", self.through_camera)
+        through = checkbox(ui, "scene:camera", cut_left(rect, 220)[0], "Vue de la camera", self.through_camera)
         if through is not None:
             self.tool.clear()
             self.through_camera = through

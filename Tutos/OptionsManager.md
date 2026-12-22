@@ -2,30 +2,30 @@
 
 ## 📖 Description
 
-Le **OptionsManager** gère toutes les options et paramètres du jeu, avec sauvegarde et chargement automatiques depuis un fichier JSON. Il synchronise automatiquement les paramètres avec les autres managers (AudioManager, DisplayManager, EventManager).
+Le **OptionsManager** gere toutes les options et parametres du jeu, avec sauvegarde et chargement automatiques depuis un fichier JSON. Il synchronise automatiquement les parametres avec les autres managers (AudioManager, DisplayManager, EventManager).
 
 **Voir aussi :**
 - [📚 Managers.md](Managers.md) - Vue d'ensemble des managers
 - [🔊 AudioManager.md](AudioManager.md) - Gestion des volumes
-- [🖥️ DisplayManager.md](DisplayManager.md) - Paramètres d'affichage
-- [🎮 EventManager.md](EventManager.md) - Configuration des contrôles
-- [README.md](README.md) - Plan de navigation générale
+- [🖥️ DisplayManager.md](DisplayManager.md) - Parametres d'affichage
+- [🎮 EventManager.md](EventManager.md) - Configuration des controles
+- [README.md](README.md) - Plan de navigation generale
 
 ---
 
-## 🎯 Caractéristiques principales
+## 🎯 Caracteristiques principales
 
-- Gestion centralisée de tous les paramètres
+- Gestion centralisee de tous les parametres
 - Sauvegarde/chargement automatique en JSON
 - Synchronisation avec les autres managers
 - Validation des valeurs
-- Valeurs par défaut depuis la config
+- Valeurs par defaut depuis la config
 
 ---
 
 ## 💾 Fichier de sauvegarde
 
-Les options sont sauvegardées dans : `.cache/settings.json`
+Les options sont sauvegardees dans : `.cache/settings.json`
 
 Structure du fichier :
 
@@ -57,7 +57,7 @@ Structure du fichier :
 
 ### init()
 
-Charge les options sauvegardées et les applique aux managers. **À appeler au démarrage du jeu.**
+Charge les options sauvegardees et les applique aux managers. **A appeler au demarrage du jeu.**
 
 ```python
 from game_libs.managers.options import OptionsManager
@@ -69,8 +69,8 @@ OptionsManager.init()
 **Ce que fait init() :**
 
 1. Charge le fichier `settings.json` s'il existe
-2. Fusionne avec les valeurs par défaut (pour les nouvelles options)
-3. Applique les paramètres à AudioManager, DisplayManager et EventManager
+2. Fusionne avec les valeurs par defaut (pour les nouvelles options)
+3. Applique les parametres a AudioManager, DisplayManager et EventManager
 
 ---
 
@@ -79,7 +79,7 @@ OptionsManager.init()
 ### Getters
 
 ```python
-# Obtenir les volumes (0.0 à 1.0)
+# Obtenir les volumes (0.0 a 1.0)
 master = OptionsManager.master_volume()
 bgm = OptionsManager.bgm_volume()
 bgs = OptionsManager.bgs_volume()
@@ -90,7 +90,7 @@ se = OptionsManager.se_volume()
 ### Setters
 
 ```python
-# Définir les volumes
+# Definir les volumes
 OptionsManager.set_master_volume(0.8)   # 80%
 OptionsManager.set_bgm_volume(0.9)      # 90%
 OptionsManager.set_bgs_volume(0.7)      # 70%
@@ -104,16 +104,16 @@ OptionsManager.set_se_volume(0.85)      # 85%
 - Valident les valeurs (clamp entre 0.0 et 1.0)
 - Ne sauvegardent pas automatiquement (appelez `save()`)
 
-**Exemple d'interface de réglage :**
+**Exemple d'interface de reglage :**
 
 ```python
 def create_volume_slider(label, get_func, set_func):
     current_volume = get_func()
-    # ... créer le slider UI ...
+    # ... creer le slider UI ...
     
     def on_slider_change(new_value):
         set_func(new_value)
-        OptionsManager.save()  # Sauvegarder immédiatement
+        OptionsManager.save()  # Sauvegarder immediatement
 
 # Menu options
 create_volume_slider("Master", 
@@ -126,51 +126,51 @@ create_volume_slider("Musique",
 
 ---
 
-## 🖥️ Paramètres d'affichage
+## 🖥️ Parametres d'affichage
 
-### Plein écran
+### Plein ecran
 
 ```python
-# Vérifier l'état
+# Verifier l'etat
 is_fullscreen = OptionsManager.is_fullscreen()
 
-# Activer/désactiver
-OptionsManager.set_fullscreen(True)   # Plein écran
-OptionsManager.set_fullscreen(False)  # Fenêtré
+# Activer/desactiver
+OptionsManager.set_fullscreen(True)   # Plein ecran
+OptionsManager.set_fullscreen(False)  # Fenetre
 ```
 
-**Note :** Synchronise automatiquement avec DisplayManager et bascule le mode si nécessaire.
+**Note :** Synchronise automatiquement avec DisplayManager et bascule le mode si necessaire.
 
 ### VSync
 
 ```python
-# Vérifier l'état
+# Verifier l'etat
 is_vsync_on = OptionsManager.is_vsync_enabled()
 
-# Activer/désactiver
-OptionsManager.set_vsync(True)   # VSync activé
-OptionsManager.set_vsync(False)  # VSync désactivé
+# Activer/desactiver
+OptionsManager.set_vsync(True)   # VSync active
+OptionsManager.set_vsync(False)  # VSync desactive
 ```
 
-**⚠️ Important :** Changer le VSync recréé la fenêtre (peut causer un bref flash).
+**⚠️ Important :** Changer le VSync recree la fenetre (peut causer un bref flash).
 
 ### Limitation FPS
 
 ```python
 # Obtenir la limite actuelle
-fps_cap = OptionsManager.get_fps_cap()  # 0 = illimité
+fps_cap = OptionsManager.get_fps_cap()  # 0 = illimite
 
-# Définir une limite
-OptionsManager.set_fps_cap(60)   # Limiter à 60 FPS
-OptionsManager.set_fps_cap(144)  # Limiter à 144 FPS
-OptionsManager.set_fps_cap(0)    # Illimité
+# Definir une limite
+OptionsManager.set_fps_cap(60)   # Limiter a 60 FPS
+OptionsManager.set_fps_cap(144)  # Limiter a 144 FPS
+OptionsManager.set_fps_cap(0)    # Illimite
 ```
 
-**Valeurs recommandées :**
+**Valeurs recommandees :**
 
 - `60` : Standard pour la plupart des jeux
-- `144` : Pour les écrans haute fréquence
-- `0` : Illimité (avec VSync pour éviter le tearing)
+- `144` : Pour les ecrans haute frequence
+- `0` : Illimite (avec VSync pour eviter le tearing)
 
 ---
 
@@ -183,7 +183,7 @@ OptionsManager.set_fps_cap(0)    # Illimité
 all_bindings = OptionsManager.get_key_bindings()
 # Retourne: {"UP": [273, 119], "DOWN": [274], ...}
 
-# Mapping d'une action spécifique
+# Mapping d'une action specifique
 jump_keys = OptionsManager.get_action_keys("JUMP")
 # Retourne: [32, 122]  (Space, Z)
 ```
@@ -199,7 +199,7 @@ def rebind_key(action_name):
     print(f"Pressez une touche pour {action_name}...")
     new_key = wait_for_key_press()
     
-    # Définir le nouveau mapping (remplace l'ancien)
+    # Definir le nouveau mapping (remplace l'ancien)
     OptionsManager.set_action_keys(action_name, [new_key])
     
     # Sauvegarder
@@ -226,22 +226,22 @@ OptionsManager.save()
 
 **Quand sauvegarder :**
 
-- Après chaque modification d'option par l'utilisateur
-- À la fermeture du jeu
-- Après validation d'un menu d'options
+- Apres chaque modification d'option par l'utilisateur
+- A la fermeture du jeu
+- Apres validation d'un menu d'options
 
 ### load()
 
-Charge les options depuis le fichier (appelé automatiquement par `init()`).
+Charge les options depuis le fichier (appele automatiquement par `init()`).
 
 ```python
-# Recharger les options (rare, généralement fait par init())
+# Recharger les options (rare, generalement fait par init())
 OptionsManager.load()
 ```
 
 ---
 
-## 🔍 Accès global aux options
+## 🔍 Acces global aux options
 
 ### get_options()
 
@@ -260,7 +260,7 @@ print(all_options)
 Utile pour :
 
 - Afficher toutes les options dans un menu
-- Exporter les paramètres
+- Exporter les parametres
 - Debugging
 
 ---
@@ -351,7 +351,7 @@ class OptionsMenu:
             next_idx = (idx + 1) % len(caps)
             OptionsManager.set_fps_cap(caps[next_idx])
         
-        # Sauvegarder immédiatement
+        # Sauvegarder immediatement
         OptionsManager.save()
     
     def decrease_option(self, opt_type, key):
@@ -396,7 +396,7 @@ from game_libs.managers.audio import AudioManager
 from game_libs.managers.event import EventManager
 
 def init_game():
-    """Initialisation complète du jeu avec gestion des options"""
+    """Initialisation complete du jeu avec gestion des options"""
     
     # 1. Initialiser pygame
     pygame.init()
@@ -405,7 +405,7 @@ def init_game():
     OptionsManager.init()
     
     # 3. Initialiser le DisplayManager
-    # (il récupère ses paramètres via OptionsManager)
+    # (il recupere ses parametres via OptionsManager)
     DisplayManager.init(
         width=1280,
         height=720,
@@ -415,11 +415,11 @@ def init_game():
     # 4. Initialiser l'AudioManager
     AudioManager.init()
     
-    # Les volumes sont déjà configurés par OptionsManager.init()
+    # Les volumes sont deja configures par OptionsManager.init()
     
-    # 5. EventManager est prêt (les key bindings sont chargés)
+    # 5. EventManager est pret (les key bindings sont charges)
     
-    print("Jeu initialisé avec les options sauvegardées")
+    print("Jeu initialise avec les options sauvegardees")
     print(f"Fullscreen: {OptionsManager.is_fullscreen()}")
     print(f"VSync: {OptionsManager.is_vsync_enabled()}")
     print(f"FPS Cap: {OptionsManager.get_fps_cap()}")
@@ -437,7 +437,7 @@ def shutdown_game():
     
     pygame.quit()
 
-# Point d'entrée
+# Point d'entree
 if __name__ == "__main__":
     init_game()
     
@@ -448,13 +448,13 @@ if __name__ == "__main__":
 
 ---
 
-## 🔄 Réinitialisation aux valeurs par défaut
+## 🔄 Reinitialisation aux valeurs par defaut
 
-Pour réinitialiser toutes les options aux valeurs par défaut :
+Pour reinitialiser toutes les options aux valeurs par defaut :
 
 ```python
 def reset_to_defaults():
-    """Réinitialiser toutes les options aux valeurs par défaut"""
+    """Reinitialiser toutes les options aux valeurs par defaut"""
     
     # Volumes
     OptionsManager.set_master_volume(1.0)
@@ -486,30 +486,30 @@ def reset_to_defaults():
     # Sauvegarder
     OptionsManager.save()
     
-    print("Options réinitialisées aux valeurs par défaut")
+    print("Options reinitialisees aux valeurs par defaut")
 ```
 
 ---
 
 ## ⚠️ Notes importantes
 
-1. **Ordre d'initialisation** : Appelez `OptionsManager.init()` AVANT les autres managers pour que les paramètres soient appliqués correctement
+1. **Ordre d'initialisation** : Appelez `OptionsManager.init()` AVANT les autres managers pour que les parametres soient appliques correctement
 
-2. **Sauvegarde manuelle** : Les changements d'options ne sont PAS sauvegardés automatiquement. Appelez `save()` après chaque modification
+2. **Sauvegarde manuelle** : Les changements d'options ne sont PAS sauvegardes automatiquement. Appelez `save()` apres chaque modification
 
-3. **Synchronisation** : Les setters synchronisent automatiquement avec les managers concernés, pas besoin de le faire manuellement
+3. **Synchronisation** : Les setters synchronisent automatiquement avec les managers concernes, pas besoin de le faire manuellement
 
-4. **Validation** : Les volumes sont automatiquement clampés entre 0.0 et 1.0
+4. **Validation** : Les volumes sont automatiquement clampes entre 0.0 et 1.0
 
-5. **Fichier manquant** : Si `settings.json` n'existe pas, les valeurs par défaut du config sont utilisées
+5. **Fichier manquant** : Si `settings.json` n'existe pas, les valeurs par defaut du config sont utilisees
 
-6. **Fusion des options** : Au chargement, les nouvelles options sont fusionnées avec les anciennes (permet d'ajouter de nouvelles options sans casser les sauvegardes)
+6. **Fusion des options** : Au chargement, les nouvelles options sont fusionnees avec les anciennes (permet d'ajouter de nouvelles options sans casser les sauvegardes)
 
 ---
 
-## 🐛 Débogage
+## 🐛 Debogage
 
-Activez les logs pour suivre les opérations :
+Activez les logs pour suivre les operations :
 
 ```python
 from game_libs import config
@@ -532,14 +532,14 @@ Messages typiques :
 
 ## 💡 Conseils d'utilisation
 
-1. **Feedback immédiat** : Appliquez les changements immédiatement (avant la sauvegarde) pour que l'utilisateur voie l'effet
+1. **Feedback immediat** : Appliquez les changements immediatement (avant la sauvegarde) pour que l'utilisateur voie l'effet
 
-2. **Bouton "Appliquer"** : Pour les options coûteuses (VSync, fullscreen), proposez un bouton "Appliquer" plutôt qu'une application immédiate
+2. **Bouton "Appliquer"** : Pour les options couteuses (VSync, fullscreen), proposez un bouton "Appliquer" plutot qu'une application immediate
 
-3. **Confirmation** : Pour le plein écran, proposez une confirmation avec timeout (cas d'écran noir)
+3. **Confirmation** : Pour le plein ecran, proposez une confirmation avec timeout (cas d'ecran noir)
 
 4. **Valeurs limites** : Affichez clairement les valeurs min/max dans votre UI
 
-5. **Son de preview** : Jouez un son test lors du réglage des volumes pour feedback immédiat
+5. **Son de preview** : Jouez un son test lors du reglage des volumes pour feedback immediat
 
-6. **Sauvegarde sur validation** : Dans un menu d'options, sauvegardez quand l'utilisateur valide ("OK"), pas à chaque changement
+6. **Sauvegarde sur validation** : Dans un menu d'options, sauvegardez quand l'utilisateur valide ("OK"), pas a chaque changement

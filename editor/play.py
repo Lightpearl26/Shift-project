@@ -131,7 +131,7 @@ class PlayMode:
     def _stopped(self, session: LevelSession) -> list[Problem]:
         """What failed during the game: scenes, levels, then behaviours of the entities."""
         model, level = self.app.model, session.main
-        found = [Problem(False, f"La cinématique « {name} » n'a pas pu se jouer pendant la partie : ouvrez son niveau "
+        found = [Problem(False, f"La cinematique « {name} » n'a pas pu se jouer pendant la partie : ouvrez son niveau "
                                 "pour voir ce qui manque.", scene=(name, 0)) if kind == "cinematic" else
                  Problem(False, f"Le niveau « {name} » n'a pas pu se charger pendant la partie : ouvrez-le pour voir ce "
                                 "qui manque.") for kind, name in session.failed]
@@ -141,15 +141,15 @@ class PlayMode:
             if entity.eid in level.ai_errors:
                 shown = self.app.type_label(str(model.entity(index).get("name")))
                 found.append(Problem(
-                    False, f"« {shown} » s'est arrêté pendant la partie à cause d'une erreur.",
+                    False, f"« {shown} » s'est arrete pendant la partie a cause d'une erreur.",
                     model.hitbox(index)[:2], index))
         return found
 
     def _fail(self) -> None:
         """An error of the game: say it and go back to the editor."""
         logger.error("[Editor] Play: " + traceback.format_exc())
-        self.stop("La partie s'est arrêtée à cause d'une erreur. Votre travail est intact ; "
-                  "le détail est dans le journal.")
+        self.stop("La partie s'est arretee a cause d'une erreur. Votre travail est intact ; "
+                  "le detail est dans le journal.")
 
     # ----- Frame ----- #
     def update(self, dt: float) -> None:
@@ -177,7 +177,7 @@ class PlayMode:
         """Draw the game."""
         if self.session is None:
             font, (width, height) = theme.text_font(), gfx.size
-            text = "Préparation du niveau…   (Échap pour revenir à l'éditeur)"
+            text = "Preparation du niveau…   (Echap pour revenir a l'editeur)"
             gfx.draw_text(font, text, round((width - font.measure(text)[0]) / 2), height // 2,
                           theme.TEXT)
             self._announced = True

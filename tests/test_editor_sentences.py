@@ -31,22 +31,22 @@ def script(*lines: str, args: str = ""):
 
 @pytest.mark.parametrize("line, text", [
     ("wait 1.0", "Attendre 1 s"), ("wait 0.25", "Attendre 0,25 s"), ("wait $pause", "Attendre « Pause »"),
-    ("move_to player", "Aller vers le joueur"), ("move_to 552 -8", "Aller à 552, -8"),
-    ("move_to $a_x $a_y", "Aller à « Point A »"), ("move_to", "Aller à …"),
+    ("move_to player", "Aller vers le joueur"), ("move_to 552 -8", "Aller a 552, -8"),
+    ("move_to $a_x $a_y", "Aller a « Point A »"), ("move_to", "Aller a …"),
     ("dialog", "Dire … et attendre la fin"), ("dialog $qui", "Dire « Dialogue » et attendre la fin"),
     ("dialog Main", "Dire Main et attendre la fin"), ("set_variable vu True", "Retenir vu = oui"),
-    ("set_variable n 2", "Retenir n = 2"), ("change_state ON_GROUND remove", "Retirer l'état ON_GROUND"),
-    ("teleport 4 5", "teleport 4 5"), ("jump_to 0", "Reprendre à l'action 1")])
+    ("set_variable n 2", "Retenir n = 2"), ("change_state ON_GROUND remove", "Retirer l'etat ON_GROUND"),
+    ("teleport 4 5", "teleport 4 5"), ("jump_to 0", "Reprendre a l'action 1")])
 def test_sentence(line, text) -> None:
     found = script(line, args=ARGS)
     assert block_text(found.situations[0].blocks[0], found.args) == text
 
 
 @pytest.mark.parametrize("condition, text", [
-    ("True", "toujours"), ("distance_to_player(<200)", "le joueur est à moins de 200 px"),
+    ("True", "toujours"), ("distance_to_player(<200)", "le joueur est a moins de 200 px"),
     ("distance_to_player(<=200)", "la distance du joueur est au plus 200 px"),
-    ("variable(move_failed==True)", "je n'ai pas pu arriver"), ("variable(vu, !=, 3)", "vu est différent de 3"),
-    ("not(line_of_sight())", "pas (je vois le joueur)"), ("collision_at(left)", "je touche un mur à gauche"),
+    ("variable(move_failed==True)", "je n'ai pas pu arriver"), ("variable(vu, !=, 3)", "vu est different de 3"),
+    ("not(line_of_sight())", "pas (je vois le joueur)"), ("collision_at(left)", "je touche un mur a gauche"),
     ("and(line_of_sight(), or(True, False))", "je vois le joueur et (toujours ou jamais)"),
     ("foo(1, b)", "foo(1, b)")])
 def test_condition(condition, text) -> None:
@@ -147,7 +147,7 @@ def _phrase(text: str):
 
 def test_phrase_changed() -> None:
     condition = script("if distance_to_player(<350):", "    idle").situations[0].blocks[0].condition
-    edits.change_phrase(condition, _phrase("le joueur est à plus"))
+    edits.change_phrase(condition, _phrase("le joueur est a plus"))
     assert condition_text(condition) == "distance_to_player(>350)"
     edits.change_phrase(condition, _phrase("non"))
     assert condition_text(condition) == "not(distance_to_player(>350))"

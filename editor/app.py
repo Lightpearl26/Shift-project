@@ -74,7 +74,7 @@ if TYPE_CHECKING:
     from .entity_settings import Target
     from .tile_ops import Cell
 
-TITLE: str = "Éditeur Shift"
+TITLE: str = "Editeur Shift"
 WINDOW_SIZE: tuple[int, int] = (1600, 900)
 MIN_SIZE: tuple[int, int] = (1280, 720)
 TOP_BAR, LEFT_PANEL, RIGHT_PANEL, BOTTOM_BAR = 44, 300, 320, 28
@@ -224,8 +224,8 @@ class EditorApp:
         self.scene.close()
         self.tools.finish()
         self.model.history.end()
-        self.notify("Une erreur est survenue, votre travail est conservé. "
-                    "Le détail est dans le journal.", error=True)
+        self.notify("Une erreur est survenue, votre travail est conserve. "
+                    "Le detail est dans le journal.", error=True)
         if count >= MAX_ERRORS:
             self.keep_copy()
             self.failed = self._closing = True
@@ -388,16 +388,16 @@ class EditorApp:
         button("new", "Nouveau", self.ask_new, tooltip="Nouveau niveau (Ctrl+N)")
         button("open", "Ouvrir", self.ask_open, tooltip="Ouvrir un niveau (Ctrl+O)")
         button("save", "Enregistrer", self.save, enabled=self.model.dirty,
-               tooltip="Enregistrer tout ce qui a changé (Ctrl+S)")
+               tooltip="Enregistrer tout ce qui a change (Ctrl+S)")
         button("save_as", "Enregistrer sous", self.ask_save_as, enabled=opened,
                tooltip="Continuer sur une copie du niveau et de sa carte")
         button("duplicate", "Dupliquer", self.ask_duplicate, enabled=opened,
-               tooltip="Écrire une copie du niveau et rester sur celui-ci")
+               tooltip="Ecrire une copie du niveau et rester sur celui-ci")
         area = cut_left(area, 8)[1]
         button("undo", "", self.undo, icon="↶", enabled=self.model.history.can_undo,
                tooltip="Annuler (Ctrl+Z)")
         button("redo", "", self.redo, icon="↷", enabled=self.model.history.can_redo,
-               tooltip="Rétablir (Ctrl+Y)")
+               tooltip="Retablir (Ctrl+Y)")
         area = cut_left(area, 8)[1]
         shown = self.overlays
         button("grid", "Grille", lambda: _toggle(shown, "grid"), selected=shown.grid,
@@ -405,15 +405,15 @@ class EditorApp:
         button("collisions", "Collisions", lambda: _toggle(shown, "collisions"),
                selected=shown.collisions, tooltip="Montrer les tuiles solides en rouge")
         button("game_frame", "Cadre du jeu", lambda: _toggle(shown, "game_frame"),
-               selected=shown.game_frame, tooltip="Montrer ce que le joueur verra à l'écran")
+               selected=shown.game_frame, tooltip="Montrer ce que le joueur verra a l'ecran")
         width = theme.text_font().measure("Jouer")[0] + 48
         place, area = cut_right(area, width)
         if ui.button("play", place, "Jouer", icon="▶", enabled=opened,
-                     tooltip="Jouer le niveau (F5). Maj+F5 : commencer sous la souris. Échap : revenir"):
+                     tooltip="Jouer le niveau (F5). Maj+F5 : commencer sous la souris. Echap : revenir"):
             self.play.start()
-        place, area = cut_right(cut_right(area, 4)[1], theme.text_font().measure("Cinématiques")[0] + 18)
-        if ui.button("play_scenes", place, "Cinématiques", enabled=opened, selected=self.play.scenes,
-                     tooltip="Jouer aussi les cinématiques du niveau. Éteint : tester le niveau sans les revoir"):
+        place, area = cut_right(cut_right(area, 4)[1], theme.text_font().measure("Cinematiques")[0] + 18)
+        if ui.button("play_scenes", place, "Cinematiques", enabled=opened, selected=self.play.scenes,
+                     tooltip="Jouer aussi les cinematiques du niveau. Eteint : tester le niveau sans les revoir"):
             _toggle(self.play, "scenes")
         ui.label(pad(area, 4), self._level_title(), color=theme.DIM, align="center")
 
@@ -469,11 +469,11 @@ class EditorApp:
         if not scenes:
             self.tools.delete()
             return
-        used = ("la cinématique {}, qui ne se jouera" if len(scenes) == 1
-                else "les cinématiques {}, qui ne se joueront").format(quoted(scenes))
-        self._show(Confirm("Supprimer un personnage d'une cinématique ?",
-                           f"Il sert dans {used} plus tant que sa piste n'en est pas retirée. Annuler (Ctrl+Z) le "
-                           "ramène.",
+        used = ("la cinematique {}, qui ne se jouera" if len(scenes) == 1
+                else "les cinematiques {}, qui ne se joueront").format(quoted(scenes))
+        self._show(Confirm("Supprimer un personnage d'une cinematique ?",
+                           f"Il sert dans {used} plus tant que sa piste n'en est pas retiree. Annuler (Ctrl+Z) le "
+                           "ramene.",
                            (("Supprimer", self.tools.delete), ("Annuler", None))))
 
     def _duplicate(self) -> None:
@@ -488,7 +488,7 @@ class EditorApp:
             return
         left_out = self.tools.paste(self._cell_for_paste())
         if left_out:
-            self.notify(f"Tuiles non collées, car absentes du jeu de tuiles de cette carte : {left_out}.")
+            self.notify(f"Tuiles non collees, car absentes du jeu de tuiles de cette carte : {left_out}.")
 
     def _cell_for_paste(self) -> Cell:
         """Tile under the mouse, or the first one shown when it is elsewhere."""
@@ -574,8 +574,8 @@ class EditorApp:
 
     def _draw_map(self) -> None:
         if self.level is None:
-            text = ("Créez un niveau, ou ouvrez-en un." if self.model.level is None
-                    else "Ce niveau ne peut pas être affiché : voyez les problèmes, en bas.")
+            text = ("Creez un niveau, ou ouvrez-en un." if self.model.level is None
+                    else "Ce niveau ne peut pas etre affiche : voyez les problemes, en bas.")
             self.ui.label(self.viewport.rect, text, color=theme.DIM, align="center")
             return
         if self.shown_level is not self.level and self.scene.game_view:
@@ -717,7 +717,7 @@ class EditorApp:
             return
         self.dialog = Confirm(
             "Enregistrer les changements ?",
-            f"« {self.model.level.name} » contient des changements qui ne sont pas enregistrés.",
+            f"« {self.model.level.name} » contient des changements qui ne sont pas enregistres.",
             (("Enregistrer", lambda: self.save(then=action)), ("Ne pas enregistrer", action),
              ("Annuler", None)))
 
@@ -741,19 +741,19 @@ class EditorApp:
             if not self.model.dirty:
                 self._ask_copy_name()
 
-        self._show(Confirm("Des cinématiques ont changé",
-                           f"Elles restent à l'original : {quoted(changed)}. Enregistrez l'original pour garder leurs "
-                           "changements, avec tous ceux du niveau ; sinon ceux des cinématiques sont perdus.",
+        self._show(Confirm("Des cinematiques ont change",
+                           f"Elles restent a l'original : {quoted(changed)}. Enregistrez l'original pour garder leurs "
+                           "changements, avec tous ceux du niveau ; sinon ceux des cinematiques sont perdus.",
                            (("Enregistrer l'original", save), ("Les perdre", self._ask_copy_name), ("Annuler", None))))
 
     def _ask_copy_name(self) -> None:
         name = self.model.storage.free_name("level", self.model.level.name)
         self._show(NameDialog("Enregistrer sous", name, self.save_as,
-                              "Le niveau et sa carte sont copiés ; l'original ne change pas." + self._scenes_stay()))
+                              "Le niveau et sa carte sont copies ; l'original ne change pas." + self._scenes_stay()))
 
     def _scenes_stay(self) -> str:
         """What a copy of the level does not have, when it has scenes."""
-        return " Ses cinématiques restent à l'original." if self.model.scenes_here() else ""
+        return " Ses cinematiques restent a l'original." if self.model.scenes_here() else ""
 
     def save_as(self, name: str, force: bool = False) -> None:
         """Go on with a copy; asks when a background modified here was modified outside too."""
@@ -772,16 +772,16 @@ class EditorApp:
     def _ask_external(self, error: ExternalChange, overwrite: Callable[[], object]) -> None:
         """Files were modified outside: reload them, overwrite them, or do nothing."""
         self._show(Confirm(
-            "Fichier modifié ailleurs",
-            f"{error} Recharger perd vos changements ; écraser perd ceux faits ailleurs.",
+            "Fichier modifie ailleurs",
+            f"{error} Recharger perd vos changements ; ecraser perd ceux faits ailleurs.",
             (("Recharger", lambda: self.open_level(self.model.level.name)),
-             ("Écraser", overwrite), ("Annuler", None))))
+             ("Ecraser", overwrite), ("Annuler", None))))
 
     def ask_duplicate(self) -> None:
         """Ask for the name of a copy."""
         def duplicate(name: str) -> None:
             self.model.duplicate_level(name)
-            self.notify(f"« {name} » a été créé.")
+            self.notify(f"« {name} » a ete cree.")
 
         name = self.model.storage.free_name("level", self.model.level.name)
         self._show(NameDialog("Dupliquer le niveau", name, duplicate, self._scenes_stay().strip()))
@@ -804,9 +804,9 @@ class EditorApp:
             return False
         others = self.model.shared_with()
         if others:
-            self._show(Confirm("Carte partagée",
-                               f"La carte de ce niveau est aussi utilisée par {quoted(others)}. La modifier "
-                               "y changera aussi le décor.",
+            self._show(Confirm("Carte partagee",
+                               f"La carte de ce niveau est aussi utilisee par {quoted(others)}. La modifier "
+                               "y changera aussi le decor.",
                                (("En faire une copie", self.ask_detach), ("Continuer", None))))
         return True
 
@@ -826,7 +826,7 @@ class EditorApp:
         finally:
             self._update_title()
         if written:
-            self.notify("Niveau enregistré.")
+            self.notify("Niveau enregistre.")
         if then is not None:
             then()
         return True
@@ -837,7 +837,7 @@ class EditorApp:
         self.scene.stop()
         label = self.model.undo()
         if label:
-            self.notify(f"Annulé : {label.lower()}")
+            self.notify(f"Annule : {label.lower()}")
 
     def redo(self) -> None:
         """Do again the last action undone."""
@@ -845,7 +845,7 @@ class EditorApp:
         self.scene.stop()
         label = self.model.redo()
         if label:
-            self.notify(f"Rétabli : {label.lower()}")
+            self.notify(f"Retabli : {label.lower()}")
 
     # ----- Recovery ----- #
     def keep_copy(self) -> None:
@@ -863,9 +863,9 @@ class EditorApp:
         if found is None:
             return
         self._show(Confirm(
-            "Travail non enregistré",
-            f"L'éditeur s'est arrêté sans enregistrer « {found.level} ». Une copie de secours du "
-            f"{found.date:%d/%m/%Y à %H:%M} existe. La reprendre n'écrit rien tant que vous "
+            "Travail non enregistre",
+            f"L'editeur s'est arrete sans enregistrer « {found.level} ». Une copie de secours du "
+            f"{found.date:%d/%m/%Y a %H:%M} existe. La reprendre n'ecrit rien tant que vous "
             "n'enregistrez pas.",
             (("Reprendre", lambda: self.recovery.restore(self.model)),
              ("Supprimer la copie", self.recovery.discard), ("Plus tard", None))))
@@ -956,7 +956,7 @@ class EditorApp:
         while name.casefold() in shown or self.model.storage.exists("blueprint", name):
             number += 1
             name = f"{label} {number}"
-        self._show(NameDialog("Nouveau type d'entité", name, create, f"Copie de « {label} », qui ne change pas. Le nouveau type servira "
+        self._show(NameDialog("Nouveau type d'entite", name, create, f"Copie de « {label} », qui ne change pas. Le nouveau type servira "
                               "dans tous les niveaux."))
 
     def ask_delete_type(self, name: str) -> None:
@@ -966,8 +966,8 @@ class EditorApp:
             self.refresh_files()
 
         self._show(Confirm("Supprimer le type ?",
-                           f"« {self.type_label(name)} » sera supprimé du projet. Annuler (Ctrl+Z) ne le "
-                           "ramènera pas.",
+                           f"« {self.type_label(name)} » sera supprime du projet. Annuler (Ctrl+Z) ne le "
+                           "ramenera pas.",
                            (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     # ----- Behaviours ----- #
@@ -1019,7 +1019,7 @@ class EditorApp:
             self.refresh_files()
             (then or self.open_scene)(name)
 
-        self._show(NameDialog("Nouvelle cinématique", "", create, "Un seul mot, sans espace : c'est aussi le nom de "
+        self._show(NameDialog("Nouvelle cinematique", "", create, "Un seul mot, sans espace : c'est aussi le nom de "
                               "son fichier. Elle se passera dans ce niveau."))
 
     def ask_delete_scene(self) -> None:
@@ -1031,8 +1031,8 @@ class EditorApp:
             self.scene.close()
             self.refresh_files()
 
-        self._show(Confirm("Supprimer la cinématique ?",
-                           f"« {name} » sera supprimée du projet. Annuler (Ctrl+Z) ne la ramènera pas.",
+        self._show(Confirm("Supprimer la cinematique ?",
+                           f"« {name} » sera supprimee du projet. Annuler (Ctrl+Z) ne la ramenera pas.",
                            (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     def ask_remove_passage(self) -> None:
@@ -1043,7 +1043,7 @@ class EditorApp:
             scene.remove_passage()
             return
         self._show(Confirm("Supprimer le passage ?",
-                           f"« {name} » est la suite de : {', '.join(leading)}. La scène ne s'y rendra plus.",
+                           f"« {name} » est la suite de : {', '.join(leading)}. La scene ne s'y rendra plus.",
                            (("Supprimer", scene.remove_passage), ("Annuler", None))))
 
     def ask_new_dialog(self, then: Callable[[str], object] | None = None) -> None:
@@ -1083,7 +1083,7 @@ class EditorApp:
 
         also = f", avec {quoted(speech.siblings)}" if speech.siblings else ""
         self._show(Confirm("Supprimer le dialogue ?",
-                           f"« {file} » sera supprimé du projet{also}. Annuler (Ctrl+Z) ne le ramènera pas.",
+                           f"« {file} » sera supprime du projet{also}. Annuler (Ctrl+Z) ne le ramenera pas.",
                            (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     def ask_delete_script(self, name: str) -> None:
@@ -1094,7 +1094,7 @@ class EditorApp:
             self.refresh_files()
 
         self._show(Confirm("Supprimer le comportement ?",
-                           f"« {name} » sera supprimé du projet. Annuler (Ctrl+Z) ne le ramènera pas.",
+                           f"« {name} » sera supprime du projet. Annuler (Ctrl+Z) ne le ramenera pas.",
                            (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
 
     def ask_edit_script(self, target: Target) -> None:
@@ -1113,10 +1113,10 @@ class EditorApp:
         text = f"Le type {quoted(types)} l'utilise aussi" if len(types) == 1 else f"Les types {quoted(types)} l'utilisent aussi"
         if number:
             many = number > 1
-            text = f"{number} entité{'s' if many else ''} l'utilise{'nt' if many else ''} ({', '.join(uses)})"
+            text = f"{number} entite{'s' if many else ''} l'utilise{'nt' if many else ''} ({', '.join(uses)})"
             if types:
                 text += f", ainsi que {'les types' if len(types) > 1 else 'le type'} {quoted(types)}"
-        self._show(Confirm("Modifier un comportement partagé", f"{text}.", (
+        self._show(Confirm("Modifier un comportement partage", f"{text}.", (
             ("Pour toutes", lambda: self.open_script(script)),
             ("Pour ce type seulement" if kind else "Pour celle-ci seulement",
              lambda: self._ask_copy_script(target)),
@@ -1208,7 +1208,7 @@ class EditorApp:
     def drop_files(self, paths: Sequence[str]) -> None:
         """Files dropped on the window: images for the list of backgrounds."""
         if self.tab != "backgrounds" or not contains(self._layout()[1], self.ui.frame.mouse):
-            self.notify("Pour ajouter un fond, déposez l'image sur la liste des fonds.")
+            self.notify("Pour ajouter un fond, deposez l'image sur la liste des fonds.")
             return
         for path in paths:
             self.add_background_image(Path(path))
@@ -1247,18 +1247,18 @@ class EditorApp:
         except StorageError as e:
             self.notify(str(e), error=True)
             return
-        text = f"Les tuiles déjà posées prendront l'aspect de « {name} »."
+        text = f"Les tuiles deja posees prendront l'aspect de « {name} »."
         others = self.model.other_users(self.model.active_map)
         if others:
-            text += f" Cette carte sert aussi à {quoted(others)}."
+            text += f" Cette carte sert aussi a {quoted(others)}."
         if lost:
-            text += f" Tuiles qui n'y existent pas et seront effacées : {lost}."
+            text += f" Tuiles qui n'y existent pas et seront effacees : {lost}."
         self._show(Confirm("Changer le jeu de tuiles", text,
                            (("Changer", lambda: self.model.set_tileset(name)), ("Annuler", None))))
 
     def ask_sprite(self, then: Callable[[str], object]) -> None:
         """Let the user choose an image of entity on the computer; then(name) once it is copied."""
-        path = self.ask_file("Choisir l'image d'une entité", IMAGES)
+        path = self.ask_file("Choisir l'image d'une entite", IMAGES)
         if path is None:
             return
         try:
@@ -1292,7 +1292,7 @@ class EditorApp:
         self.stop_listening()
         play = {"bgm": AudioManager.play_bgm, "se": AudioManager.play_se}.get(category, AudioManager.play_bgs)
         if play(name) is None:
-            self.notify(f"« {name} » ne peut pas être lu.", error=True)
+            self.notify(f"« {name} » ne peut pas etre lu.", error=True)
         elif category != "se":
             self.listening = category, name
 
@@ -1311,7 +1311,7 @@ class EditorApp:
         try:
             patterns = " ".join(f"*{extension}" for extension in extensions)
             path = filedialog.askopenfilename(parent=root, title=title,
-                                              filetypes=[("Fichiers acceptés", patterns)])
+                                              filetypes=[("Fichiers acceptes", patterns)])
         finally:
             root.destroy()
         return Path(path) if path else None

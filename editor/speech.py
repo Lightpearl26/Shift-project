@@ -83,7 +83,7 @@ def read(text: str) -> list[Speech]:
         content = parse_dialog_blocks(text)
     except DialogError as e:
         line = lines[e.line - 1].strip() if lines else ""
-        raise Unreadable(max(1, e.line), f"« {line} » n'est pas à sa place.") from e
+        raise Unreadable(max(1, e.line), f"« {line} » n'est pas a sa place.") from e
     found = [_speech(name, blocks) for name, blocks in content.items()]
     try:
         kept = _words(write(found))
@@ -168,9 +168,9 @@ def _said(paragraphs: list[str], speakers: list[str], goto: str | None) -> list[
 def _check_answers(texts: list[str]) -> None:
     for text in texts:
         if not text.strip() or '"' in text or "\n" in text:
-            raise Unwritable('Une réponse tient sur une ligne, n\'est pas vide et ne contient pas ".')
+            raise Unwritable('Une reponse tient sur une ligne, n\'est pas vide et ne contient pas ".')
     if len(set(texts)) < len(texts):
-        raise Unwritable("Deux réponses d'un choix ont le même texte : la scène ne saurait pas les distinguer.")
+        raise Unwritable("Deux reponses d'un choix ont le meme texte : la scene ne saurait pas les distinguer.")
 
 
 def _name(name: str) -> str:
@@ -185,7 +185,7 @@ def _lines(blocks: list[Block], depth: int) -> list[str]:
         if isinstance(block, ParagraphBlock):
             lines = [line.strip() for line in block.lines]
             if "</paragraph>" in lines:
-                raise Unwritable("Une ligne « </paragraph> » terminerait le texte : écrivez-la autrement.")
+                raise Unwritable("Une ligne « </paragraph> » terminerait le texte : ecrivez-la autrement.")
             if '"' in block.speaker or "\n" in block.speaker:
                 raise Unwritable('Le nom de celui qui parle ne contient pas ".')
             speaker = f' "{block.speaker}"' if block.speaker else ""

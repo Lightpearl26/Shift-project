@@ -124,4 +124,4 @@ def test_dlss_greyed_when_unavailable(options, window, monkeypatch) -> None:
 
 def test_value_labels_tell_false_from_zero() -> None:
     from game_libs.scenes.options import value_label
-    assert (value_label(False), value_label(0), value_label(60)) == ("Non", "illimité", "60")
+    assert (value_label(False), value_label(0), value_label(60)) == ("Non", "illimite", "60")

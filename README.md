@@ -47,10 +47,10 @@ Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 Double-click `Editeur.bat` (or run `python editor.py`). The editor runs on the engine of the
 game: what it shows is what the game draws. Its interface is in French.
 
-- **Décor**: pick a tile in the palette and paint. Solid tiles have a red border.
+- **Decor**: pick a tile in the palette and paint. Solid tiles have a red border.
 - **Fonds**: images or other maps shown behind the level. Imported files are copied into the
   project.
-- **Entités**: drag a type of entity onto the map, then click the entity to set its image, size,
+- **Entites**: drag a type of entity onto the map, then click the entity to set its image, size,
   weight, speed and behaviour. The places of a behaviour are shown on the map: drag them, or use the
   ⌖ button and click the map. ↺ gives back the value of the type. Clicking a type in the list
   changes every entity of that type, in every level; create your own from an existing one.
@@ -60,13 +60,13 @@ game: what it shows is what the game draws. Its interface is in French.
   is true. ⚙ turns a value into a setting that each entity can have its own value for.
 - **Dialogues**: the texts entities say, with the box of the game below. A dialog can end with a
   question and its answers.
-- **Cinématiques**: scenes where characters, camera, tiles, dialogs, sounds and black follow a
+- **Cinematiques**: scenes where characters, camera, tiles, dialogs, sounds and black follow a
   timeline. See below.
 - **Right panel**: what is selected or, with nothing selected, the level: size of the map, tileset,
   music, scene played at the start, starting view.
 - **Bottom bar**: problems of the level. Click it for the list, click a problem to see it.
 - **Jouer**: plays the level as it is on the screen, saved or not. Escape comes back. The button
-  **Cinématiques** beside it turns the scenes off, to test the level without watching them again.
+  **Cinematiques** beside it turns the scenes off, to test the level without watching them again.
 
 | Keys | |
 |---|---|
@@ -86,8 +86,8 @@ game: what it shows is what the game draws. Its interface is in French.
 
 ### Making a scene
 
-1. **Décor** tab, right panel, **Cinématique de début**: choose « Nouvelle cinématique… », give it a
-   name, then click ✎. For a scene that starts later, use the action « Lancer la cinématique » of a
+1. **Decor** tab, right panel, **Cinematique de debut**: choose « Nouvelle cinematique… », give it a
+   name, then click ✎. For a scene that starts later, use the action « Lancer la cinematique » of a
    behaviour instead.
 2. Click the ruler of the timeline to choose an instant, then drag a character on the map: it will be
    there at that instant, and walks there from its previous point. A character without a track keeps
@@ -97,7 +97,7 @@ game: what it shows is what the game draws. Its interface is in French.
 4. **+ Piste** adds the rest: dialogs, sounds, black and cinema bars. The right panel shows the
    settings of the point chosen. The scene waits for the end of each dialog.
 5. Drag the points to change when things happen, and the end mark to change the length.
-6. ▶ plays the scene on the spot, without the behaviours. **Vue de la caméra** shows what the player
+6. ▶ plays the scene on the spot, without the behaviours. **Vue de la camera** shows what the player
    will see. F5 plays the real game.
 
 In the game, Jump or Action goes on with a dialog, and holding Action skips the scene.
@@ -109,25 +109,25 @@ The player can answer only during a scene: a dialog said by a behaviour stops at
 1. **Dialogues** tab, in the dialog: **Ajouter un choix**, write the question and up to 4 answers.
    Under each answer: what is said next, and the dialog that follows.
 2. In the scene, add this dialog to the **Dialogues** track and click its point. The right panel lists
-   the answers: « La scène continue », or « Nouveau passage » for what happens only after this answer.
+   the answers: « La scene continue », or « Nouveau passage » for what happens only after this answer.
 3. Each passage has a tab above the timeline and its own time. It starts where the one before stopped.
-   Click its tab for its settings; **À la fin** says what comes next: the hand given back, another
+   Click its tab for its settings; **A la fin** says what comes next: the hand given back, another
    passage (the one of the question, to ask it again) or another scene.
-4. When several ways lead to a passage, **Vu après** chooses the one shown on the map.
+4. When several ways lead to a passage, **Vu apres** chooses the one shown on the map.
 5. ▶ plays the scene through its passages: click an answer, or use Up, Down and Space.
 
 In the game, Up and Down choose an answer and Action gives it. Skipping a scene stops at each question.
 
 ### Pressing Action, other levels
 
-1. **An entity answers Action.** In its behaviour, choose « le joueur appuie sur Action près de moi » as
+1. **An entity answers Action.** In its behaviour, choose « le joueur appuie sur Action pres de moi » as
    the condition of a situation (« Quand… »), above « toujours ». Or start from the behaviour « Repond a
    la touche Action », which says a dialog. In the game, the key to press is shown above the entity while
    the player is close enough; only the nearest one answers.
 2. **A flashback** is a scene of another level. Open that level and make the scene there. Then come back,
    and choose it like any other scene: its level is written after its name, « souvenir (Grotte) ». The
    game fades to black, plays it there, then comes back where the player was; nothing has moved.
-3. **Going to another level.** In the settings of a scene, **À la fin**, **Aller au niveau**. The player
+3. **Going to another level.** In the settings of a scene, **A la fin**, **Aller au niveau**. The player
    starts that level from its beginning.
 
 ▶ stops at the end of a scene: what happens in another level is seen with F5.

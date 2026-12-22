@@ -121,8 +121,8 @@ class _Checker:
             self._scene(scene, None, used=False)
         others = self.model.shared_with()
         if others:
-            self._warn(f"La carte sert aussi à {quoted(others)} : la modifier y change aussi le "
-                       "décor.")
+            self._warn(f"La carte sert aussi a {quoted(others)} : la modifier y change aussi le "
+                       "decor.")
         return self.problems
 
     def _block(self, message: str, position: Point | None = None) -> None:
@@ -153,15 +153,15 @@ class _Checker:
         name, (width, height), rows = doc.data["tileset"], doc.data["size"], doc.data["tiles"]
         place = "" if own else f" de la carte de fond « {doc.name} »"
         if len(rows) != height or any(len(row) != width for row in rows):
-            self._block(f"La taille{place or ' de la carte'} ne correspond pas à ses tuiles : "
-                        "changez sa taille dans les réglages pour la corriger.")
+            self._block(f"La taille{place or ' de la carte'} ne correspond pas a ses tuiles : "
+                        "changez sa taille dans les reglages pour la corriger.")
         tileset = self._read("tileset", name)
         if tileset is None:
             return None
         tiles, files = tileset.get("tiles"), tileset.get("files")
         if not (isinstance(tiles, list) and isinstance(files, list)
                 and all(isinstance(tile, dict) for tile in tiles)):
-            self._block(f"Le jeu de tuiles « {name} » est abîmé.")
+            self._block(f"Le jeu de tuiles « {name} » est abime.")
             return None
         if len(rows) == height and all(len(row) == width for row in rows):
             self._tilesets[name] = tileset
@@ -173,7 +173,7 @@ class _Checker:
                       for x, tile in enumerate(row) if not -1 <= tile < len(tiles)), None)
         if wrong:
             ts = tile_size(tileset)
-            self._block(f"Une tuile du décor{place} n'existe pas dans « {name} ».",
+            self._block(f"Une tuile du decor{place} n'existe pas dans « {name} ».",
                         ((wrong[0] + 0.5) * ts, (wrong[1] + 0.5) * ts) if own else None)
         return tiles
 
@@ -189,12 +189,12 @@ class _Checker:
             elif kind == "tilemap" and isinstance(layer.get("name"), str):
                 self._background_map(layer["name"], tilemap.name)
             else:
-                self._block("Un fond est abîmé : retirez-le de la liste.")
+                self._block("Un fond est abime : retirez-le de la liste.")
 
     def _background_map(self, name: str, shown_by: str) -> None:
         doc = self.model.documents.get(("tilemap", name))
         if doc is None:
-            self._block(f"La carte de fond « {name} » est introuvable ou abîmée.")
+            self._block(f"La carte de fond « {name} » est introuvable ou abimee.")
             return
         try:
             loops = self.model.reaches(name, shown_by)
@@ -202,12 +202,12 @@ class _Checker:
             self._block(str(e))
             return
         if loops:
-            self._block(f"La carte de fond « {name} » s'affiche elle-même, en boucle.")
+            self._block(f"La carte de fond « {name} » s'affiche elle-meme, en boucle.")
         elif doc is not self.model.map:
             self._map(doc)
             others = self.model.other_users(name) if doc.dirty else ()
             if others:
-                self._warn(f"Le fond « {name} » que vous avez modifié sert aussi à {quoted(others)}.")
+                self._warn(f"Le fond « {name} » que vous avez modifie sert aussi a {quoted(others)}.")
 
     def _sounds(self, data: dict) -> None:
         for category, what in (("bgm", "La musique"), ("bgs", "L'ambiance sonore")):
@@ -258,7 +258,7 @@ class _Checker:
         for setting in settings(script["text"]):
             if args.get(setting.name, setting.default) is None:
                 asked = places.get(setting.name, setting.text)
-                found.block(f"Donnez une valeur à « {asked} » pour {shown}.")
+                found.block(f"Donnez une valeur a « {asked} » pour {shown}.")
                 return
         said = self.model.script_label(str(name))
         needed = self._needs(str(name), script["text"], args)
@@ -267,13 +267,13 @@ class _Checker:
         if needed is None:
             found.block(f"Le comportement « {said} » de {shown} est illisible.")
             return
-        for capability, verb in (("walk", "se déplace"), ("jump", "saute")):
+        for capability, verb in (("walk", "se deplace"), ("jump", "saute")):
             if capability in needed.capabilities - able:
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
         if needed.deaf:
-            found.warn(f"{shown} ne répondra jamais à la touche Action : sa distance doit être plus grande que 0.")
+            found.warn(f"{shown} ne repondra jamais a la touche Action : sa distance doit etre plus grande que 0.")
         for dialog in sorted(needed.dialogs):
             self.dialog(dialog, found, str(name))
         for scene in sorted(needed.cinematics):
@@ -310,7 +310,7 @@ class _Checker:
             try:
                 needs(text, {})
             except ScriptError:
-                found.block(f"Le comportement {said} est illisible à la {e}", script=(name, ()))
+                found.block(f"Le comportement {said} est illisible a la {e}", script=(name, ()))
                 return True
             return False
         self._blocks(name, said, script, found)
@@ -319,13 +319,13 @@ class _Checker:
     def _blocks(self, name: str, said: str, script: Script, found: _Found) -> None:
         kinds = [situation.condition.type for situation in script.situations]
         if "True" in kinds[:-1]:
-            found.warn(f"Dans {said}, une situation placée après « toujours » ne servira jamais.",
+            found.warn(f"Dans {said}, une situation placee apres « toujours » ne servira jamais.",
                        script=(name, (kinds.index("True") + 1,)))
         for situation in script.situations:
             answers = asks_action(situation.condition)
             for block in walk(situation.blocks):
                 if block.condition is not None and not answers and asks_action(block.condition):
-                    found.warn(f"Dans {said}, « le joueur appuie sur Action » ne se déclenche pas dans un « Si » : "
+                    found.warn(f"Dans {said}, « le joueur appuie sur Action » ne se declenche pas dans un « Si » : "
                                "mettez-la dans une situation (« Quand… »).", script=(name, path_of(script, block)))
                 if incomplete(block):
                     found.block(f"Dans {said}, « {block_text(block, script.args)} » attend une valeur.",
@@ -342,7 +342,7 @@ class _Checker:
             return
         self._scenes.add(name)
         if name not in self.names("cinematic"):
-            _Found(self, None, entity).block(f"La cinématique « {name} » est introuvable.")
+            _Found(self, None, entity).block(f"La cinematique « {name} » est introuvable.")
             return
 
         def at(t: float, position: Point | None = None, passage: str = "") -> _Found:
@@ -396,8 +396,8 @@ class _Checker:
             self._texts(file, current, blocks, found)
             if any(isinstance(block, ChoiceBlock) for block in blocks):
                 if script is not None:
-                    found.warn(f"Le dialogue « {current} » contient un choix : dit par un comportement, il s'arrêtera "
-                               "là. Le joueur ne répond que pendant une cinématique.", dialog=(file, current),
+                    found.warn(f"Le dialogue « {current} » contient un choix : dit par un comportement, il s'arretera "
+                               "la. Le joueur ne repond que pendant une cinematique.", dialog=(file, current),
                                script=(script, ()))
                     continue
             following = list(dict.fromkeys(gotos(blocks)))
@@ -426,14 +426,14 @@ class _Checker:
         self._read_texts.add((file, name))
         texts = ["\n".join(block.lines) for block in paragraphs(blocks)]
         if any(self.rows(text) > MAX_LINES for text in texts):
-            found.warn(f"Un texte du dialogue « {name} » dépasse de la boîte.", dialog=(file, name))
+            found.warn(f"Un texte du dialogue « {name} » depasse de la boite.", dialog=(file, name))
         answers = max((len(block.options) for block in blocks if isinstance(block, ChoiceBlock)), default=0)
         if answers > MAX_ANSWERS:
-            found.warn(f"Le dialogue « {name} » propose {answers} réponses : seules les {MAX_ANSWERS} premières "
+            found.warn(f"Le dialogue « {name} » propose {answers} reponses : seules les {MAX_ANSWERS} premieres "
                        "s'affichent.", dialog=(file, name))
         for answer in answers_in(blocks):
             if self.answer_rows(answer) > MAX_ROWS:
-                found.warn(f"La réponse « {answer} » du dialogue « {name} » est trop longue : sa fin ne s'affichera "
+                found.warn(f"La reponse « {answer} » du dialogue « {name} » est trop longue : sa fin ne s'affichera "
                            "pas.", dialog=(file, name))
         if not answers and not gotos(blocks) and not any(text.strip() for text in texts):
             found.warn(f"Le dialogue « {name} » est vide.", dialog=(file, name))
@@ -447,7 +447,7 @@ class _Checker:
             return parse_dialog_blocks(content["text"])
         except DialogError as e:
             line = (content["text"].splitlines() or [""])[e.line - 1].strip()
-            found.block(f"Le dialogue « {file} » est illisible à la ligne {e.line} : « {line} » n'est pas à sa "
+            found.block(f"Le dialogue « {file} » est illisible a la ligne {e.line} : « {line} » n'est pas a sa "
                         "place.", dialog=(file, file))
             return None
 

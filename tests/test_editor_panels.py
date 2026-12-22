@@ -65,10 +65,10 @@ def _layers(app) -> list[dict]:
 # ----- Backgrounds ----- #
 def test_import_background_image(level) -> None:
     level.model.paint({(x, y): -1 for x in range(40) for y in range(23)})
-    _choose(level, _disk("forêt.png"))
+    _choose(level, _disk("foret.png"))
     _tab(level, "backgrounds")
     level.drive.click_on("add_image")
-    assert _layers(level) == [{"type": "img", "path": "assets/parallax/forêt.png"}]
+    assert _layers(level) == [{"type": "img", "path": "assets/parallax/foret.png"}]
     level.message = ""
     level.drive.move(5, 5)
     image, rect = level.drive.image(), level.viewport.rect

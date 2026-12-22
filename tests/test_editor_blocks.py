@@ -142,9 +142,9 @@ def test_empty_branches() -> None:
 @pytest.mark.parametrize("text, line, reason", [
     ("page:\n\tcondition: True\n", 2, "tabulation"),
     (HEAD + "        idle\nbonjour\n", 5, "n'est pas comprise"),
-    ("args:\n    a = 5\n" + HEAD, 2, "réglage"),
+    ("args:\n    a = 5\n" + HEAD, 2, "reglage"),
     ("args:\n    a: int = 1\n    a: int = 2\n" + HEAD, 3, "deux fois"),
-    ("args:\n    a: int = 1\nargs:\n    b: int = 2\n" + HEAD, 3, "réglages"),
+    ("args:\n    a: int = 1\nargs:\n    b: int = 2\n" + HEAD, 3, "reglages"),
     ("args:\n    a: int = 1\n# x\n    b: int = 2\n" + HEAD, 4, "n'est pas comprise"),
     ("page:\n    commands:\n        idle\n", 2, "condition"),
     ("page:\n    condition: True\n", 2, "actions"),
@@ -172,7 +172,7 @@ def test_value_the_language_cannot_write(value) -> None:
 
 
 @pytest.mark.parametrize("value, text", [(-5, "-5"), (0.00001, "0.00001"), (1.0, "1.0"), (200, "200"),
-                                         (True, "True"), (False, "False"), ("$a", "$a"), ("Été-1", "Été-1")])
+                                         (True, "True"), (False, "False"), ("$a", "$a"), ("\u00c9t\u00e9-1", "\u00c9t\u00e9-1")])
 def test_values(value, text) -> None:
     assert literal(value) == text
     found = read(script(f"set_variable a {text}", f"if variable(a, ==, {text}):", "    idle"))

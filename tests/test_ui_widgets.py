@@ -52,10 +52,10 @@ def field(dm):
 
 def test_typing_replaces_the_selected_value(field) -> None:
     field.click(120, 110)
-    field.frame(text="é")
+    field.frame(text="\u00e9")
     assert field.returned == []             # not before Enter
     field.key(keys.ENTER)
-    assert field.returned == ["é"]
+    assert field.returned == ["\u00e9"]
 
 
 def test_caret_keys(field) -> None:

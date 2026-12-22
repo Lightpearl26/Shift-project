@@ -102,7 +102,7 @@ class Recovery:
             if self._warned:
                 return None
             self._warned = True
-            return ("La copie de secours n'a pas pu être écrite. Vous pouvez continuer, mais "
+            return ("La copie de secours n'a pas pu etre ecrite. Vous pouvez continuer, mais "
                     "enregistrez souvent.")
         self._written = states
         return None

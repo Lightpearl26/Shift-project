@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 INDENT: int = 12            # of a condition inside another one
 NEW_NAME: str = "Nouveau nom…"
-NEW_SETTING: str = "Nouveau réglage…"
+NEW_SETTING: str = "Nouveau reglage…"
 KINDS_OF_VALUE: tuple[tuple[str, object], ...] = (("oui", True), ("non", False), ("un nombre", 0), ("un mot", "mot"))
 
 
@@ -67,17 +67,17 @@ def _item_lines(app: EditorApp, lines: Lines, item: Block | Situation) -> None:
     key = _key(path)
     if isinstance(item, Situation):
         ui.label(lines.line(), "Situation", color=theme.ACCENT)
-        lines.text("Ses actions se répètent tant que cette condition est la première vraie.")
+        lines.text("Ses actions se repetent tant que cette condition est la premiere vraie.")
         _condition_rows(app, lines, item.condition)
     elif item.cmd == "if":
         ui.label(lines.line(), "Si", color=theme.ACCENT)
-        lines.text("La condition est regardée une fois, en arrivant sur ce bloc.")
+        lines.text("La condition est regardee une fois, en arrivant sur ce bloc.")
         _condition_rows(app, lines, item.condition)
     else:
         phrase = phrase_of(item.cmd, item.params, COMMANDS)
         if phrase is None:
             ui.label(lines.line(), item.cmd, color=theme.ACCENT)
-            lines.text("L'éditeur ne connaît pas cette action : il la garde telle quelle.")
+            lines.text("L'editeur ne connait pas cette action : il la garde telle quelle.")
         else:
             lines.text(plain(phrase.text), theme.ACCENT)
             _param_rows(app, lines, key, phrase, item, lambda script: at(script, path))
@@ -88,7 +88,7 @@ def _item_lines(app: EditorApp, lines: Lines, item: Block | Situation) -> None:
         def set_note(script: Script) -> Path:
             at(script, path).comment = "\n".join(line.strip() for line in note.strip().splitlines())
             return path
-        blocks.edit("Écrire une note", set_note)
+        blocks.edit("Ecrire une note", set_note)
     left, right = cut_left(lines.line(), (lines.area.w - theme.GAP) // 2)
     if ui.button("block:duplicate", left, "Dupliquer", tooltip="Ctrl+D"):
         blocks.duplicate()
@@ -126,7 +126,7 @@ def _param_rows(app: EditorApp, lines: Lines, key: str, phrase: Phrase, item: Bl
             gear, head = cut_right(head, theme.ROW)
             if ui.button(f"{id}:setting", gear, "", icon="⚙", selected=follows,
                          tooltip="Remettre ici une valeur fixe" if follows else
-                         "Permettre à chaque entité d'avoir sa valeur"):
+                         "Permettre a chaque entite d'avoir sa valeur"):
                 if follows:
                     change("Remettre une valeur fixe",
                            lambda script, target, names=names: edits.use_value(script, target, names))
@@ -138,7 +138,7 @@ def _param_rows(app: EditorApp, lines: Lines, key: str, phrase: Phrase, item: Bl
             place = lines.line()
             ui.gfx.draw_rect(tuple(place), theme.PANEL_DARK)
             ui.label(Rect(place.x + 8, place.y, place.w - 16, place.h), f"« {labels.get(value[1:], value[1:])} »")
-            ui.tooltip(id, place, "Réglé pour chaque entité")
+            ui.tooltip(id, place, "Regle pour chaque entite")
             continue
         new = _field(app, lines, id, param, value, item, store)
         if new is not None:
@@ -184,7 +184,7 @@ def numbers(ui, id: str, rect: Rect, value: object, lo: float, hi: float, unit: 
             whole: bool = False, required: bool = True) -> float | None:
     """Field of a number that may be missing; it stays whole when it was."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        typed = text_field(ui, id, rect, "", placeholder="À remplir" if required else "Aucune",
+        typed = text_field(ui, id, rect, "", placeholder="A remplir" if required else "Aucune",
                            error="Donnez une valeur." if required else "")
         try:
             new = float((typed or "").replace(",", ".").replace(" ", ""))
@@ -229,7 +229,7 @@ def _variable(app: EditorApp, lines: Lines, id: str, value: str, store: Callable
             if reason:
                 raise StorageError(reason)
             store({"name": name})
-        app.dialog = NameDialog("Nouveau nom", "", create, "Sous ce nom, l'entité retient une valeur.")
+        app.dialog = NameDialog("Nouveau nom", "", create, "Sous ce nom, l'entite retient une valeur.")
         return None
     return names[picked] if picked is not None and names[picked] != value else None
 
@@ -260,23 +260,23 @@ def _action_row(app: EditorApp, lines: Lines, id: str, item: Block, change: Call
             target.params["commandline"], target.target = picked, script.situations[page].blocks[picked]
         change("Changer une valeur", jump)
     if now < 0:
-        lines.text("Cette action n'existe pas : le comportement reprend au début.")
+        lines.text("Cette action n'existe pas : le comportement reprend au debut.")
 
 
 def _ask_setting(app: EditorApp, item: Block | Condition, names: tuple[str, ...], label: str,
                  change: Callable) -> None:
     """Ask which setting gives a value, or the name of a new one."""
-    title = "Un réglage pour chaque entité"
+    title = "Un reglage pour chaque entite"
 
     def create(name: str) -> None:
         if not name.strip():
             raise StorageError("Donnez-lui un nom.")
-        change("Créer un réglage", lambda script, target: edits.make_setting(
+        change("Creer un reglage", lambda script, target: edits.make_setting(
             script, target, names, name, app.model.script_arguments(app.blocks.name)))
 
     def ask_name() -> None:
         app.dialog = NameDialog(title, label, create,
-                                "Son nom dans le panneau des entités. Celles qui ont déjà ce comportement "
+                                "Son nom dans le panneau des entites. Celles qui ont deja ce comportement "
                                 "gardent la valeur actuelle.")
 
     offered = edits.offered_settings(app.blocks.script, item, names)
@@ -291,7 +291,7 @@ def _ask_setting(app: EditorApp, item: Block | Condition, names: tuple[str, ...]
             ask_name()
         else:
             settings = offered[window.selected - 1][1]
-            change("Suivre un réglage", lambda _, target: edits.use_setting(target, names, settings))
+            change("Suivre un reglage", lambda _, target: edits.use_setting(target, names, settings))
 
     window.action = choose
     app.dialog = window
@@ -357,16 +357,16 @@ def _script_lines(app: EditorApp, lines: Lines) -> None:
     number = sum(blocks.users.values())
     if used:
         many = number > 1
-        lines.text((f"{number} entité{'s' if many else ''} l'utilise{'nt' if many else ''}. " if number else "")
+        lines.text((f"{number} entite{'s' if many else ''} l'utilise{'nt' if many else ''}. " if number else "")
                    + "Un changement vaut partout.")
     if blocks.script is not None and not blocks.show_text:
-        lines.text("Cliquez sur un bloc pour régler ses valeurs.")
+        lines.text("Cliquez sur un bloc pour regler ses valeurs.")
         if blocks.script.args:
-            ui.label(lines.line(gap=0), "Réglages des entités", color=theme.ACCENT)
-            lines.text("Chaque entité peut avoir ses valeurs. Celles-ci servent au départ.")
+            ui.label(lines.line(gap=0), "Reglages des entites", color=theme.ACCENT)
+            lines.text("Chaque entite peut avoir ses valeurs. Celles-ci servent au depart.")
             _setting_rows(app, lines)
     if ui.button("script:delete", lines.line(), "Supprimer le comportement…", enabled=not used,
-                 tooltip=f"Utilisé dans : {', '.join(used)}." if used else ""):
+                 tooltip=f"Utilise dans : {', '.join(used)}." if used else ""):
         app.ask_delete_script(blocks.name)
 
 
@@ -408,11 +408,11 @@ def _setting(app: EditorApp, lines: Lines, label: str, args: list[Arg]) -> None:
     button, place = cut_right(lines.line(gap=4), theme.ROW)
     new = text_field(ui, f"{id}:label", cut_right(place, 4)[1], label)
     if new is not None and new.strip():
-        change("Renommer un réglage", rename)
+        change("Renommer un reglage", rename)
     if ui.button(f"{id}:remove", button, "", icon="×",
-                 tooltip="Remettre sa valeur dans les actions, la même pour toutes les entités" if used
-                 else "Supprimer ce réglage, qui ne sert pas"):
-        change("Supprimer un réglage", remove)
+                 tooltip="Remettre sa valeur dans les actions, la meme pour toutes les entites" if used
+                 else "Supprimer ce reglage, qui ne sert pas"):
+        change("Supprimer un reglage", remove)
         return
     row = lines.line()
     for i, arg in enumerate(args):

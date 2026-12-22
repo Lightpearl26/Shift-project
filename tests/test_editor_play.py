@@ -39,7 +39,7 @@ def _open(app, name: str) -> None:
 def _play(app, at=None):
     """Start playing; returns the session, loaded but with no tick done."""
     assert app.play.start(at)
-    app.drive.frame()                           # "Préparation du niveau…"
+    app.drive.frame()                           # "Preparation du niveau…"
     assert app.mode == "play" and app.play.session is None
     app.drive.frame()
     return app.play.session
@@ -231,13 +231,13 @@ def test_ai_error_is_listed_after_play(app) -> None:
     eid = session.level.entities[0].eid
 
     def broken(*args) -> None:
-        raise RuntimeError("cassé")
+        raise RuntimeError("casse")
 
     session.engine.get_component(eid, "AI").logic = broken
     _run(session, 3)
     app.play.stop()
     app.drive.frame()
-    message = "« Poursuivant » s'est arrêté pendant la partie à cause d'une erreur."
+    message = "« Poursuivant » s'est arrete pendant la partie a cause d'une erreur."
     found = [p for p in app.problems if p.message == message]
     assert len(found) == 1 and not found[0].blocking and found[0].entity == 0
     app.show_problem(found[0])

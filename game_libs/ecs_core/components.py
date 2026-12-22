@@ -403,12 +403,12 @@ class AI(Component):
             script_name = data["script"]
             # Charge le script depuis l'assets_registry
             parsed_script = AssetsRegistry.load_ai_script(script_name)
-            # Décode en AIPageLogic avec substitution des arguments
+            # Decode en AIPageLogic avec substitution des arguments
             pages = ai.decode_ai_script_dict(parsed_script, args)
             logic = ai.AIPageLogic(pages=pages)
             return cls(logic=logic, _ai_state={}, runtime=runtime)
         
-        # Fallback: méthode originale (pour AIPageLogic direct ou autres Logic)
+        # Fallback: methode originale (pour AIPageLogic direct ou autres Logic)
         logic_cls = getattr(ai, logic_name)
         logic = logic_cls(**args)
         return cls(logic=logic, _ai_state={}, runtime=runtime)
@@ -581,7 +581,7 @@ class MapCollision(Component):
 @dataclass
 class EntityAction(Component):
     """
-    Composant d'action d'entité, stocke le nom de l'action et ses paramètres
+    Composant d'action d'entite, stocke le nom de l'action et ses parametres
     """
     action_name: str
     params: Optional[dict[str, Any]] = None

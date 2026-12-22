@@ -310,7 +310,7 @@ def test_capabilities(level) -> None:
     _click(level, "type:TestAI:can:walk")
     level.check_in = 0
     level.drive.frame()
-    assert any(p.blocking and "se déplace" in p.message for p in level.problems)
+    assert any(p.blocking and "se deplace" in p.message for p in level.problems)
 
 
 def test_new_type(level) -> None:
@@ -392,7 +392,7 @@ def test_problem_of_an_entity_gone(level) -> None:
 
 def test_failing_panel_does_not_close_the_editor(level, monkeypatch) -> None:
     def broken(*args) -> None:
-        raise RuntimeError("cassé")
+        raise RuntimeError("casse")
 
     monkeypatch.setattr("editor.app.entity_panel", broken)
     _select(level, BLOCK)

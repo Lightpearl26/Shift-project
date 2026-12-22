@@ -206,7 +206,7 @@ class SceneTool:
             self.cells = None                   # a plain click lets everything go
         if action is not None:
             self.person = None
-            label = "Placer la caméra" if gesture == "camera" else "Placer un personnage"
+            label = "Placer la camera" if gesture == "camera" else "Placer un personnage"
             scene.edit(label, action, self._rank if gesture == "entity" else None)
 
     def cancel(self) -> bool:

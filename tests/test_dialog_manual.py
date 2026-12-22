@@ -19,7 +19,7 @@ from game_libs.dialog.parser import parse_dialog_blocks, parse_dialogs
 from game_libs.dialog.runtime import DialogRuntime
 
 DT = 1 / 20
-TEXT = ('<dialog "a">\n<paragraph "Acolyte">\nTe voilà enfin !\n</paragraph>\n<paragraph>\nSors-moi de là !\n'
+TEXT = ('<dialog "a">\n<paragraph "Acolyte">\nTe voila enfin !\n</paragraph>\n<paragraph>\nSors-moi de la !\n'
         '</paragraph>\n<goto "b" />\n</dialog>\n<dialog "b">\n<paragraph>\nAllons-y.\n</paragraph>\n</dialog>\n')
 
 
@@ -48,7 +48,7 @@ def test_nothing_goes_on_alone(talk) -> None:
     run(talk, 0.1)
     assert talk.active and not talk.waiting
     run(talk, 60)
-    assert talk.active and talk.waiting and talk._lines == ["Te voilà enfin !"]
+    assert talk.active and talk.waiting and talk._lines == ["Te voila enfin !"]
 
 
 @pytest.mark.gpu
@@ -60,7 +60,7 @@ def test_first_press_writes_all_then_goes_on(talk) -> None:
         assert talk.waiting
         said.append((talk._speaker, talk._lines))
         talk.press()
-    assert said == [("Acolyte", ["Te voilà enfin !"]), ("", ["Sors-moi de là !"]), ("", ["Allons-y."])]
+    assert said == [("Acolyte", ["Te voila enfin !"]), ("", ["Sors-moi de la !"]), ("", ["Allons-y."])]
     assert not talk.active
 
 
@@ -118,7 +118,7 @@ def said(*lines: str, inside: str = "", auto: bool = False) -> DialogRuntime:
 @pytest.fixture
 def ask(dm):
     choice = ("<choice>\n" + text("Tu viens ?") + option("Oui", text("Vite !")) + option("Non")
-              + option("Peut-être", '<goto "q" />\n') + "</choice>\n" + text("Fin."))
+              + option("Peut-etre", '<goto "q" />\n') + "</choice>\n" + text("Fin."))
     return lambda auto=False: said(inside=choice, auto=auto)
 
 
@@ -130,7 +130,7 @@ def ask_five(dm) -> DialogRuntime:
 @pytest.fixture
 def ask_long(dm, monkeypatch, size) -> DialogRuntime:
     monkeypatch.setattr(config, "WINDOW_HEIGHT", size[1])       # the size of the text comes from it
-    long = "Une réponse vraiment très longue que personne ne devrait écrire ainsi, mais sait-on jamais"
+    long = "Une reponse vraiment tres longue que personne ne devrait ecrire ainsi, mais sait-on jamais"
     return choosing(said(inside="<choice>\n" + text("?") + "".join(option(f"{long} {i}") for i in range(4))
                          + "</choice>\n"))
 
@@ -152,7 +152,7 @@ def test_answers_show_once_the_question_is_written(ask) -> None:
     talk = ask()
     assert not talk.choosing
     talk.press()
-    assert talk.choosing and talk.options == ["Oui", "Non", "Peut-être"] and talk.selected == 0
+    assert talk.choosing and talk.options == ["Oui", "Non", "Peut-etre"] and talk.selected == 0
 
 
 @pytest.mark.gpu
@@ -196,7 +196,7 @@ def test_an_answer_may_ask_again(ask) -> None:
     talk = choosing(ask())
     talk.move(-1)
     talk.press()
-    assert talk._lines == ["Tu viens ?"] and not talk.choosing and talk.answers == ["Peut-être"]
+    assert talk._lines == ["Tu viens ?"] and not talk.choosing and talk.answers == ["Peut-etre"]
 
 
 @pytest.mark.gpu

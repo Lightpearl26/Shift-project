@@ -23,9 +23,9 @@ KINDS: frozenset[str] = frozenset((
     "action",       # target of jump_to
 ))
 OPERATORS: tuple[tuple[str, str], ...] = (
-    ("==", "est égal à"), ("!=", "est différent de"), ("<", "est plus petit que"), ("<=", "est au plus"),
+    ("==", "est egal a"), ("!=", "est different de"), ("<", "est plus petit que"), ("<=", "est au plus"),
     (">", "est plus grand que"), (">=", "est au moins"))
-ADVANCED: str = "Avancé"
+ADVANCED: str = "Avance"
 
 
 @dataclass(frozen=True)
@@ -65,62 +65,62 @@ _DISTANCE = Param("Distance", "number", 200, "px")
 _STEP = Param("Distance", "number", 48, "px", lo=1)
 _OPERATOR = Param("Comparaison", "operator", "==", choices=OPERATORS)
 _VARIABLE = Param("Nom", "variable", "memoire")
-_FLAG = Param("État", "choice", "ON_GROUND", choices=tuple((name, name) for name in (
+_FLAG = Param("Etat", "choice", "ON_GROUND", choices=tuple((name, name) for name in (
     "ON_GROUND", "WALL_STICKING", "CROUCHING", "HANGING", "WALKING", "RUNNING", "JUMPING", "DASHING",
     "CLIMBING", "FALLING", "WALL_SLIDING", "FREEZED", "SLOWED", "SHIELDED", "HURTED", "INVISIBLE",
     "CAN_JUMP", "CAN_MOVE")))
-_SIDE = Param("Côté", "choice", "left", choices=(
-    ("left", "un mur à gauche"), ("right", "un mur à droite"), ("top", "le plafond"), ("bottom", "le sol")))
+_SIDE = Param("Cote", "choice", "left", choices=(
+    ("left", "un mur a gauche"), ("right", "un mur a droite"), ("top", "le plafond"), ("bottom", "le sol")))
 
 # ----- Commands ----- #
 COMMANDS: tuple[Phrase, ...] = (
-    Phrase("move_to", "Aller vers le joueur", "Déplacement", fixed={"target": "player"}),
-    Phrase("move_to", "Aller à {target}", "Déplacement", {"target": Param("Endroit", "point")}),
-    Phrase("move_to_player", "Aller vers le joueur", "Déplacement", offered=False),
-    Phrase("move_left", "Avancer de {distance} vers la gauche", "Déplacement", {"distance": _STEP}),
-    Phrase("move_right", "Avancer de {distance} vers la droite", "Déplacement", {"distance": _STEP}),
-    Phrase("jump", "Sauter et attendre l'atterrissage", "Déplacement"),
-    Phrase("initiate_jump", "Sauter sans attendre", "Déplacement"),
-    Phrase("wait", "Attendre {duration}", "Temps", {"duration": Param("Durée", "number", 1.0, "s", hi=3600)}),
+    Phrase("move_to", "Aller vers le joueur", "Deplacement", fixed={"target": "player"}),
+    Phrase("move_to", "Aller a {target}", "Deplacement", {"target": Param("Endroit", "point")}),
+    Phrase("move_to_player", "Aller vers le joueur", "Deplacement", offered=False),
+    Phrase("move_left", "Avancer de {distance} vers la gauche", "Deplacement", {"distance": _STEP}),
+    Phrase("move_right", "Avancer de {distance} vers la droite", "Deplacement", {"distance": _STEP}),
+    Phrase("jump", "Sauter et attendre l'atterrissage", "Deplacement"),
+    Phrase("initiate_jump", "Sauter sans attendre", "Deplacement"),
+    Phrase("wait", "Attendre {duration}", "Temps", {"duration": Param("Duree", "number", 1.0, "s", hi=3600)}),
     Phrase("idle", "Ne rien faire", "Temps"),
     Phrase("dialog", "Dire {name} et attendre la fin", "Paroles et sons", {"name": Param("Dialogue", "dialog")}),
-    Phrase("cinematic", "Lancer la cinématique {name} et attendre la fin", "Paroles et sons",
-           {"name": Param("Cinématique", "cinematic")}),
+    Phrase("cinematic", "Lancer la cinematique {name} et attendre la fin", "Paroles et sons",
+           {"name": Param("Cinematique", "cinematic")}),
     Phrase("play_sound", "Jouer le son {name}", "Paroles et sons", {"name": Param("Son", "sound")}),
-    Phrase("set_variable", "Retenir {name} = {value}", "Mémoire",
+    Phrase("set_variable", "Retenir {name} = {value}", "Memoire",
            {"name": _VARIABLE, "value": Param("Valeur", "value", True)}),
-    Phrase("change_state", "{value} l'état {flag}", ADVANCED, {
+    Phrase("change_state", "{value} l'etat {flag}", ADVANCED, {
         "value": Param("Action", "choice", "add", choices=(("add", "Ajouter"), ("remove", "Retirer"))),
         "flag": _FLAG}),
-    Phrase("jump_to", "Reprendre à l'action {commandline}", ADVANCED,
+    Phrase("jump_to", "Reprendre a l'action {commandline}", ADVANCED,
            {"commandline": Param("Action", "action", 0)}),
 )
 
 # ----- Conditions ----- #
 CONDITIONS: tuple[Phrase, ...] = (
-    Phrase("True", "toujours", "Général"),
-    Phrase("False", "jamais", "Général"),
-    Phrase("not", "non :", "Général"),
-    Phrase("and", "toutes à la fois :", "Général"),
-    Phrase("or", "au moins une :", "Général"),
-    Phrase("distance_to_player", "le joueur est à moins de {distance}", "Joueur", {"distance": _DISTANCE},
+    Phrase("True", "toujours", "General"),
+    Phrase("False", "jamais", "General"),
+    Phrase("not", "non :", "General"),
+    Phrase("and", "toutes a la fois :", "General"),
+    Phrase("or", "au moins une :", "General"),
+    Phrase("distance_to_player", "le joueur est a moins de {distance}", "Joueur", {"distance": _DISTANCE},
            {"operator": "<"}),
-    Phrase("distance_to_player", "le joueur est à plus de {distance}", "Joueur", {"distance": _DISTANCE},
+    Phrase("distance_to_player", "le joueur est a plus de {distance}", "Joueur", {"distance": _DISTANCE},
            {"operator": ">"}),
     Phrase("distance_to_player", "la distance du joueur {operator} {distance}", "Joueur",
            {"operator": _OPERATOR, "distance": _DISTANCE}, offered=False),
     Phrase("line_of_sight", "je vois le joueur", "Joueur"),
-    Phrase("action_pressed", "le joueur appuie sur Action près de moi, à moins de {distance}", "Joueur",
+    Phrase("action_pressed", "le joueur appuie sur Action pres de moi, a moins de {distance}", "Joueur",
            {"distance": Param("Distance", "number", 96, "px")}),
-    Phrase("collision_at", "je touche {direction}", "Décor", {"direction": _SIDE}),
-    Phrase("variable", "je n'ai pas pu arriver", "Déplacement",
+    Phrase("collision_at", "je touche {direction}", "Decor", {"direction": _SIDE}),
+    Phrase("variable", "je n'ai pas pu arriver", "Deplacement",
            fixed={"name": "move_failed", "operator": "==", "value": True}),
-    Phrase("variable", "{name} {operator} {value}", "Mémoire",
+    Phrase("variable", "{name} {operator} {value}", "Memoire",
            {"name": _VARIABLE, "operator": _OPERATOR, "value": Param("Valeur", "value", True)}),
-    Phrase("has_flag", "l'état {flag} est actif", ADVANCED, {"flag": _FLAG}),
-    Phrase("has_component", "possède {component_name}", ADVANCED,
+    Phrase("has_flag", "l'etat {flag} est actif", ADVANCED, {"flag": _FLAG}),
+    Phrase("has_component", "possede {component_name}", ADVANCED,
            {"component_name": Param("Composant", "text", "Jump")}),
     Phrase("component_value", "{component_path} {operator} {expected_value}", ADVANCED, {
         "component_path": Param("Valeur du moteur", "text", "Velocity.value.y"), "operator": _OPERATOR,
-        "expected_value": Param("Comparée à", "value", 0)}),
+        "expected_value": Param("Comparee a", "value", 0)}),
 )

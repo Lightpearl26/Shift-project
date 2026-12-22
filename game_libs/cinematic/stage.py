@@ -93,15 +93,15 @@ class Stage:
                 try:
                     AssetsRegistry.load_spritesheet(asked)
                 except Exception as e:              # whatever a damaged file causes
-                    raise CinematicError(f"La cinématique « {self.cinematic.name} » utilise l'apparence "
-                                         f"« {asked} », introuvable ou abîmée.") from e
+                    raise CinematicError(f"La cinematique « {self.cinematic.name} » utilise l'apparence "
+                                         f"« {asked} », introuvable ou abimee.") from e
         if track.kind == "entity":
             self._entity(track.target)
 
     def _entity(self, id: str) -> EntityData:
         entity = self.level.find(id)
         if entity is None or not self.level.engine.has_component(entity.eid, C.HITBOX):
-            raise CinematicError(f"La cinématique « {self.cinematic.name} » utilise un personnage qui n'est "
+            raise CinematicError(f"La cinematique « {self.cinematic.name} » utilise un personnage qui n'est "
                                  "plus dans le niveau.")
         return entity
 

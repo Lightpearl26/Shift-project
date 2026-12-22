@@ -96,13 +96,13 @@ def test_restore_marks_dirty_and_save_works(model, root, folder) -> None:
 
 def test_restore_a_level_never_saved(root, folder) -> None:
     model, recovery = EditorModel(Storage(root)), Recovery(folder)
-    model.new_level("Forêt", 5, 5, "Cave")
+    model.new_level("Foret", 5, 5, "Cave")
     recovery.write(model)
     _crash(recovery)
     other, again = EditorModel(Storage(root)), Recovery(folder)
-    assert again.pending().level == "Forêt"
+    assert again.pending().level == "Foret"
     again.restore(other)
-    assert other.dirty and other.save() == ["Forêt", "Forêt"]
+    assert other.dirty and other.save() == ["Foret", "Foret"]
 
 
 def test_restored_work_is_kept_until_saved(model, root, folder) -> None:

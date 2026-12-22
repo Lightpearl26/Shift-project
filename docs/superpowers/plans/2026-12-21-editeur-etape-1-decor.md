@@ -1,76 +1,76 @@
-# Éditeur, étape 1 (Décor + Jouer) — plan d'implémentation
+# Editeur, etape 1 (Decor + Jouer) — plan d'implementation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal :** un éditeur lancé par double-clic, où l'on crée un niveau, peint son décor et ses fonds, place
-le joueur, enregistre sans risque et joue aussitôt, avec le rendu et la simulation du jeu.
+**Goal :** un editeur lance par double-clic, ou l'on cree un niveau, peint son decor et ses fonds, place
+le joueur, enregistre sans risque et joue aussitot, avec le rendu et la simulation du jeu.
 
 **Architecture :**
-1. Côté jeu : les assets peuvent venir de la mémoire, la partie devient une classe partagée
+1. Cote jeu : les assets peuvent venir de la memoire, la partie devient une classe partagee
    (`LevelSession`), et la carte se dessine dans une zone quelconque avec un zoom.
-2. Le modèle de l'éditeur (`editor/`, sans GPU) travaille directement sur les dictionnaires JSON lus,
-   ce qui conserve les clés inconnues. Toute modification passe par un historique.
-3. L'interface (`game_libs/ui/`) est en mode immédiat : à chaque image, `ui.button(...)` dessine et
-   répond. La carte est dessinée dans un render target, puis posée dans la fenêtre à l'échelle 1.
+2. Le modele de l'editeur (`editor/`, sans GPU) travaille directement sur les dictionnaires JSON lus,
+   ce qui conserve les cles inconnues. Toute modification passe par un historique.
+3. L'interface (`game_libs/ui/`) est en mode immediat : a chaque image, `ui.button(...)` dessine et
+   repond. La carte est dessinee dans un render target, puis posee dans la fenetre a l'echelle 1.
 
-**Tech stack :** Python 3.13, PyVkGame 0.4.1, PyAudioGame, numpy, pytest. Aucune nouvelle dépendance.
+**Tech stack :** Python 3.13, PyVkGame 0.4.1, PyAudioGame, numpy, pytest. Aucune nouvelle dependance.
 
-**Spec :** `docs/superpowers/specs/2026-12-21-editeur-niveaux-design.md` (étape 1)
+**Spec :** `docs/superpowers/specs/2026-12-21-editeur-niveaux-design.md` (etape 1)
 
 ## Global Constraints
 
-- Windows, Python 3.13, pas de nouvelle dépendance (`tkinter.filedialog`, bibliothèque standard, est permis).
-- Pas de pygame. `pyvkgame` n'est importé ni dans `scenes`, `transitions`, `dialog`, `ecs_core`, `level`,
+- Windows, Python 3.13, pas de nouvelle dependance (`tkinter.filedialog`, bibliotheque standard, est permis).
+- Pas de pygame. `pyvkgame` n'est importe ni dans `scenes`, `transitions`, `dialog`, `ecs_core`, `level`,
   ni dans `editor/` sauf `app.py` et `viewport.py`.
 - `editor/model.py`, `history.py`, `storage.py`, `tile_ops.py`, `validation.py`, `recovery.py` n'importent
-  ni fenêtre, ni GPU, ni `game_libs.ui`.
+  ni fenetre, ni GPU, ni `game_libs.ui`.
 - Un seul `Renderer` par processus.
-- `Hitbox.x/y` est le centre de l'entité, en pixels du monde. Taille de tuile : `tileset.tile_size`.
-- Interface en français, sans nom interne (`Hitbox`, `tilemap`…). Code, docstrings et commentaires en
-  anglais, avec l'en-tête de fichier du projet. Messages de commit en français.
-- Fenêtre minimum 1280x720. « Jouer » utilise le canvas 1920x1080.
+- `Hitbox.x/y` est le centre de l'entite, en pixels du monde. Taille de tuile : `tileset.tile_size`.
+- Interface en francais, sans nom interne (`Hitbox`, `tilemap`…). Code, docstrings et commentaires en
+  anglais, avec l'en-tete de fichier du projet. Messages de commit en francais.
+- Fenetre minimum 1280x720. « Jouer » utilise le canvas 1920x1080.
 - Peindre sur une carte 300x100 : moins de 16 ms par image.
-- Récupération : toutes les 60 s, dans `cache/editor/`, jamais dans `assets/`.
-- Ne pas toucher à `assets/ai_scripts/example.ai`, ni au plan `…-bilan.md` : modifications en cours de
+- Recuperation : toutes les 60 s, dans `cache/editor/`, jamais dans `assets/`.
+- Ne pas toucher a `assets/ai_scripts/example.ai`, ni au plan `…-bilan.md` : modifications en cours de
   Franck. Toujours committer par chemin (`git add -- <chemins>`).
-- Les tests n'écrivent jamais dans `assets/` ni `cache/` : `tmp_path` uniquement.
-- Suite complète, en deux moitiés lancées en parallèle :
+- Les tests n'ecrivent jamais dans `assets/` ni `cache/` : `tmp_path` uniquement.
+- Suite complete, en deux moities lancees en parallele :
   `.venv/Scripts/python.exe -m pytest -q -m gpu` et `.venv/Scripts/python.exe -m pytest -q -m "not gpu"`.
-  Référence avant travaux : 189 tests verts.
+  Reference avant travaux : 189 tests verts.
 
 ## Review Focus
 
-1. **Écriture impossible** (fichier en lecture seule, disque plein) : l'original reste intact, le niveau reste
-   marqué modifié, un message le dit (Tâche 6).
-2. **Clavier AZERTY** : Ctrl+Z annule avec la touche marquée Z, pas la position US (Tâche 4).
-3. **Carte partagée par deux niveaux** : peindre prévient, et « en faire une copie » laisse l'autre niveau
-   intact (Tâche 8).
-4. **Taper dans un champ** : Suppr, Espace ou Ctrl+Z agissent sur le texte, pas sur la carte (Tâche 5).
-5. **Fichier de niveau abîmé ou incomplet** (JSON invalide, tileset absent, tuile inexistante) : message en
-   français, l'éditeur reste ouvert (Tâches 9 et 10).
+1. **Ecriture impossible** (fichier en lecture seule, disque plein) : l'original reste intact, le niveau reste
+   marque modifie, un message le dit (Tache 6).
+2. **Clavier AZERTY** : Ctrl+Z annule avec la touche marquee Z, pas la position US (Tache 4).
+3. **Carte partagee par deux niveaux** : peindre previent, et « en faire une copie » laisse l'autre niveau
+   intact (Tache 8).
+4. **Taper dans un champ** : Suppr, Espace ou Ctrl+Z agissent sur le texte, pas sur la carte (Tache 5).
+5. **Fichier de niveau abime ou incomplet** (JSON invalide, tileset absent, tuile inexistante) : message en
+   francais, l'editeur reste ouvert (Taches 9 et 10).
 
 ---
 
 ## Fichiers
 
-| Fichier | Rôle |
+| Fichier | Role |
 |---|---|
-| `game_libs/assets_registry.py` | données en mémoire, invalidation, graphe de navigation facultatif |
+| `game_libs/assets_registry.py` | donnees en memoire, invalidation, graphe de navigation facultatif |
 | `game_libs/level_session.py` (nouveau) | une partie : pas fixe, dialogues, musique, rendu |
-| `game_libs/scenes/game_test.py` | délègue à `LevelSession` |
+| `game_libs/scenes/game_test.py` | delegue a `LevelSession` |
 | `game_libs/level/components.py` | `clamp_camera` |
-| `game_libs/rendering/tilemap_renderer.py` | lot vectorisé, mise à jour partielle, caméra des fonds |
-| `game_libs/rendering/gfx.py`, `managers/display.py` | vue zoomée, canvas variable, curseur |
+| `game_libs/rendering/tilemap_renderer.py` | lot vectorise, mise a jour partielle, camera des fonds |
+| `game_libs/rendering/gfx.py`, `managers/display.py` | vue zoomee, canvas variable, curseur |
 | `game_libs/ui/` (nouveau) | `input.py`, `theme.py`, `layout.py`, `core.py` (`Ui`), `widgets.py` |
-| `editor/storage.py` | lecture, écriture sûre, noms, usages |
+| `editor/storage.py` | lecture, ecriture sure, noms, usages |
 | `editor/history.py` | annulation |
 | `editor/tile_ops.py` | cellules d'un trait, rectangle, remplissage, collage |
 | `editor/model.py` | documents ouverts et actions |
-| `editor/validation.py` | problèmes |
+| `editor/validation.py` | problemes |
 | `editor/recovery.py` | sauvegarde automatique |
-| `editor/viewport.py` | caméra, zoom, dessin de la carte et des repères |
+| `editor/viewport.py` | camera, zoom, dessin de la carte et des reperes |
 | `editor/tools.py` | outils de dessin (sans GPU) |
-| `editor/panels.py`, `dialogs.py` | palette, fonds, réglages ; fenêtres nouveau, ouvrir… |
+| `editor/panels.py`, `dialogs.py` | palette, fonds, reglages ; fenetres nouveau, ouvrir… |
 | `editor/play.py` | « Jouer » |
 | `editor/app.py`, `editor.py`, `Editeur.bat` | boucle et lancement |
 
@@ -78,7 +78,7 @@ le joueur, enregistre sans risque et joue aussitôt, avec le rendu et la simulat
 
 ---
 
-### Task 1: Assets depuis la mémoire
+### Task 1: Assets depuis la memoire
 
 **Files:**
 - Modify: `game_libs/assets_registry.py`
@@ -89,11 +89,11 @@ le joueur, enregistre sans risque et joue aussitôt, avec le rendu et la simulat
   - `set_memory(kind: str, name: str, raw: dict | str) -> None` : les prochains `load_*` lisent `raw` au lieu
     du fichier. `kind` : `"tilemap" | "level" | "blueprint" | "tileset" | "spritesheet"` (dict),
     `"ai_script" | "dialog"` (texte).
-  - `clear_memory() -> None` : oublie toutes ces données et les objets construits à partir d'elles.
-  - `invalidate(kind: str, name: str) -> None` : retire un élément du cache et ce qui en dépend.
+  - `clear_memory() -> None` : oublie toutes ces donnees et les objets construits a partir d'elles.
+  - `invalidate(kind: str, name: str) -> None` : retire un element du cache et ce qui en depend.
   - `load_level(level_name: str, engine: Engine, nav: bool = True) -> Level`.
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
 RAW = {"size": [2, 1], "bgm": "", "bgs": "", "tileset": "Cave", "tiles": [[0, -1]], "parallax": []}
@@ -116,17 +116,17 @@ def test_level_without_nav(dm): ...                  # load_level("Tests", Engin
 def test_clear_cache_drops_spritesheets(dm): ...     # _spritesheets == {} after clear_cache()
 ```
 
-  La fixture `dm` est celle de `tests/test_level_render.py` : la déplacer dans `tests/conftest.py`
-  (portée module) et l'y réutiliser. Une fixture autouse du fichier appelle `clear_memory()` après chaque test.
+  La fixture `dm` est celle de `tests/test_level_render.py` : la deplacer dans `tests/conftest.py`
+  (portee module) et l'y reutiliser. Une fixture autouse du fichier appelle `clear_memory()` apres chaque test.
 
-- [ ] **Step 2: Vérifier l'échec** — `pytest tests/test_assets_memory.py -q` : `AttributeError: set_memory`.
-- [ ] **Step 3: Implémenter.** Une seule fonction privée `_read(kind, name) -> dict | str` choisit mémoire
+- [ ] **Step 2: Verifier l'echec** — `pytest tests/test_assets_memory.py -q` : `AttributeError: set_memory`.
+- [ ] **Step 3: Implementer.** Une seule fonction privee `_read(kind, name) -> dict | str` choisit memoire
   (copie profonde) ou fichier ; tous les `load_*` passent par elle. `load_dialog` utilise `parse_dialogs(texte)`.
-  Dépendances d'invalidation : tileset → tilemaps ; tilemap → levels et parallax ; le reste, lui seul.
-- [ ] **Step 4: Vérifier** — les nouveaux tests passent, puis la suite complète.
-- [ ] **Step 5: Commit** — « Assets : chargement depuis la mémoire et invalidation ciblée ».
+  Dependances d'invalidation : tileset → tilemaps ; tilemap → levels et parallax ; le reste, lui seul.
+- [ ] **Step 4: Verifier** — les nouveaux tests passent, puis la suite complete.
+- [ ] **Step 5: Commit** — « Assets : chargement depuis la memoire et invalidation ciblee ».
 
-### Task 2: Une partie partagée (`LevelSession`) et la musique des niveaux
+### Task 2: Une partie partagee (`LevelSession`) et la musique des niveaux
 
 **Files:**
 - Create: `game_libs/level_session.py`
@@ -150,7 +150,7 @@ class LevelSession:
 
   `apply_player_controls` reste importable depuis `game_libs.scenes.game_test`.
 
-- [ ] **Step 1: Écrire les tests** (marqués `gpu`, audio hors ligne comme `test_scenes_smoke`)
+- [ ] **Step 1: Ecrire les tests** (marques `gpu`, audio hors ligne comme `test_scenes_smoke`)
 
 ```python
 def test_session_matches_direct_engine(dm):
@@ -166,13 +166,13 @@ def test_music_follows_level(dm, monkeypatch):
 def test_no_music_no_call(dm, monkeypatch):  # bgm "" and None -> play_bgm never called
 ```
 
-- [ ] **Step 2: Vérifier l'échec** — `ModuleNotFoundError: game_libs.level_session`.
-- [ ] **Step 3: Implémenter.** Déplacer le code de `GameTestScene` tel quel (pas fixe, 5 sous-pas au plus,
-  dialogues). La scène garde le nom « Tests », la touche PAUSE et ses transitions. Fondu de musique : 500 ms.
-- [ ] **Step 4: Vérifier** — nouveaux tests et suite complète, dont `test_scenes_smoke` et `test_ai`.
-- [ ] **Step 5: Commit** — « Partie partagée entre le jeu et le futur éditeur, musique des niveaux ».
+- [ ] **Step 2: Verifier l'echec** — `ModuleNotFoundError: game_libs.level_session`.
+- [ ] **Step 3: Implementer.** Deplacer le code de `GameTestScene` tel quel (pas fixe, 5 sous-pas au plus,
+  dialogues). La scene garde le nom « Tests », la touche PAUSE et ses transitions. Fondu de musique : 500 ms.
+- [ ] **Step 4: Verifier** — nouveaux tests et suite complete, dont `test_scenes_smoke` et `test_ai`.
+- [ ] **Step 5: Commit** — « Partie partagee entre le jeu et le futur editeur, musique des niveaux ».
 
-### Task 3: Carte vectorisée, mise à jour partielle et vue zoomée
+### Task 3: Carte vectorisee, mise a jour partielle et vue zoomee
 
 **Files:**
 - Modify: `game_libs/rendering/tilemap_renderer.py`, `rendering/gfx.py`, `rendering/level_renderer.py`,
@@ -182,17 +182,17 @@ def test_no_music_no_call(dm, monkeypatch):  # bgm "" and None -> play_bgm never
 **Interfaces:**
 - Produces :
   - `level.components.clamp_camera(pos: Vector2, size: tuple[int, int], tilemap: TilemapData) -> Vector2` :
-    bornes de `camera_system` (centrée sur l'axe où la carte est plus petite), que `camera_system` utilise.
+    bornes de `camera_system` (centree sur l'axe ou la carte est plus petite), que `camera_system` utilise.
   - `TilemapRenderer.render(tilemap, gfx, camera, parallax_camera: Camera | None = None)`.
-  - `TilemapRenderer.update_tiles(tilemap: TilemapData, cells: Iterable[tuple[int, int]]) -> None` : met à jour
-    ces cellules et leurs 8 voisines. Le lot est reconstruit si l'objet `TilemapData` ou sa taille a changé.
+  - `TilemapRenderer.update_tiles(tilemap: TilemapData, cells: Iterable[tuple[int, int]]) -> None` : met a jour
+    ces cellules et leurs 8 voisines. Le lot est reconstruit si l'objet `TilemapData` ou sa taille a change.
   - `Gfx.view(target: Texture, x: float, y: float, zoom: float)` : gestionnaire de contexte ; dessine dans
-    `target`, le point monde `(x, y)` étant en haut à gauche quel que soit le zoom.
+    `target`, le point monde `(x, y)` etant en haut a gauche quel que soit le zoom.
   - `DisplayManager.init(window=None, renderer=None, show_cursor: bool = config.SHOW_CURSOR)`.
-  - `DisplayManager.set_canvas(size: tuple[int, int] | None) -> None` : `None` suit la fenêtre ;
-    `gfx.size` reste toujours égal à `renderer.logical_size`, y compris après un redimensionnement.
+  - `DisplayManager.set_canvas(size: tuple[int, int] | None) -> None` : `None` suit la fenetre ;
+    `gfx.size` reste toujours egal a `renderer.logical_size`, y compris apres un redimensionnement.
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
 def _reference_batch(tm): ...   # copy of the current TileBatch.__init__ loops (kept in the test as oracle)
@@ -210,18 +210,18 @@ def test_clamp_camera_small_map(): ...         # map 480x480, view 1920x1080 -> 
 def test_set_canvas_follows_gfx_size(dm): ...  # (1920,1080) -> gfx.size equal; restored in a finally
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** `TileBatch` garde 4 enregistrements par cellule, dans l'ordre des lignes ; une
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** `TileBatch` garde 4 enregistrements par cellule, dans l'ordre des lignes ; une
   cellule vide a `tid = -1` et est exclue par le masque de `draw`. Une seule fonction calcule n'importe quel
-  ensemble de cellules, appelée pour toute la carte ou pour les cellules modifiées : table
-  `uv[tid, coin, bits, image]` précalculée par tileset, voisins par comparaison du tableau élargi d'une
-  case (hors carte = voisin identique). Mesuré : environ 9 ms pour 300x100.
-  Pour `Gfx.view` : la caméra pyvkgame zoome autour du centre, donc `cam.x = x + (w / zoom - w) / 2`,
-  de même en y. `layer` et `view` rétablissent cible et caméra dans un `finally`.
-- [ ] **Step 4: Vérifier** — nouveaux tests, `test_level_render` (budget de 4 ms compris), suite complète.
-- [ ] **Step 5: Commit** — « Rendu : carte vectorisée, tuiles modifiables et vue zoomée ».
+  ensemble de cellules, appelee pour toute la carte ou pour les cellules modifiees : table
+  `uv[tid, coin, bits, image]` precalculee par tileset, voisins par comparaison du tableau elargi d'une
+  case (hors carte = voisin identique). Mesure : environ 9 ms pour 300x100.
+  Pour `Gfx.view` : la camera pyvkgame zoome autour du centre, donc `cam.x = x + (w / zoom - w) / 2`,
+  de meme en y. `layer` et `view` retablissent cible et camera dans un `finally`.
+- [ ] **Step 4: Verifier** — nouveaux tests, `test_level_render` (budget de 4 ms compris), suite complete.
+- [ ] **Step 5: Commit** — « Rendu : carte vectorisee, tuiles modifiables et vue zoomee ».
 
-### Task 4: Boîte à outils : entrées, boutons, fenêtres
+### Task 4: Boite a outils : entrees, boutons, fenetres
 
 **Files:**
 - Create: `game_libs/ui/__init__.py`, `input.py`, `theme.py`, `layout.py`, `core.py`
@@ -252,10 +252,10 @@ class Ui:
   `layout.py` : `cut_left/cut_right/cut_top/cut_bottom(rect: Rect, size: float) -> tuple[Rect, Rect]`
   (morceau, reste) et `pad(rect, n) -> Rect`.
   `theme.py` : couleurs, tailles, `text_font()` (`C:/Windows/Fonts/segoeui.ttf`, 18 px) et `icon_font()`
-  (`seguisym.ttf`), avec repli sur `assets/fonts/Pixel Game.otf`. Vérifié : « Pixel Game » n'a ni œ
-  ni icônes ; Segoe UI Symbol a ↶ ↷ ▶ ⚠ ⌖.
+  (`seguisym.ttf`), avec repli sur `assets/fonts/Pixel Game.otf`. Verifie : « Pixel Game » n'a ni oe
+  ni icones ; Segoe UI Symbol a ↶ ↷ ▶ ⚠ ⌖.
 
-- [ ] **Step 1: Écrire les tests** (fenêtre cachée, événements injectés)
+- [ ] **Step 1: Ecrire les tests** (fenetre cachee, evenements injectes)
 
 ```python
 def test_button_clicks_on_release_inside(ui): ...        # press + release inside -> True once; release outside -> False
@@ -266,17 +266,17 @@ def test_shortcut_uses_layout(monkeypatch):
 def test_shortcut_mods_are_exact(): ...                  # ctrl+shift+s does not match "ctrl+s"
 def test_wants_mouse_over_panel(ui): ...
 def test_cut_functions(): ...                            # cut_left(Rect(0,0,100,50), 30) == (Rect(0,0,30,50), Rect(30,0,70,50))
-def test_label_accents_drawn(ui): ...                    # "é" differs from a missing glyph
+def test_label_accents_drawn(ui): ...                    # "e" differs from a missing glyph
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Mode immédiat, trois états : survolé, enfoncé, focus. Un modal ouvert à l'image
-  précédente prend toutes les entrées de l'image courante. Touches nommées par `pyvkgame.key_name`, sauf
-  Suppr, Échap, Entrée, Tab, flèches et F1 à F12, reconnues par code. Infobulle après 0,5 s de survol.
-- [ ] **Step 4: Vérifier**, puis suite complète.
-- [ ] **Step 5: Commit** — « Interface : entrées, boutons, fenêtres modales ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Mode immediat, trois etats : survole, enfonce, focus. Un modal ouvert a l'image
+  precedente prend toutes les entrees de l'image courante. Touches nommees par `pyvkgame.key_name`, sauf
+  Suppr, Echap, Entree, Tab, fleches et F1 a F12, reconnues par code. Infobulle apres 0,5 s de survol.
+- [ ] **Step 4: Verifier**, puis suite complete.
+- [ ] **Step 5: Commit** — « Interface : entrees, boutons, fenetres modales ».
 
-### Task 5: Boîte à outils : champs, listes, défilement, glisser-déposer
+### Task 5: Boite a outils : champs, listes, defilement, glisser-deposer
 
 **Files:**
 - Create: `game_libs/ui/widgets.py`
@@ -297,10 +297,10 @@ drag_source(ui, id, rect, payload: object, label: str) -> None
 drop_target(ui, rect) -> object | None                                               # payload released here
 ```
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
-def test_text_field_edits(ui): ...            # focus, type "é", Left, Backspace, Home, End, Ctrl+A, Enter -> committed value
+def test_text_field_edits(ui): ...            # focus, type "e", Left, Backspace, Home, End, Ctrl+A, Enter -> committed value
 def test_text_field_clipboard(ui): ...        # Ctrl+C / Ctrl+X / Ctrl+V through window.clipboard
 def test_text_field_escape_cancels(ui): ...   # value unchanged, returns None
 def test_focused_field_wants_keyboard(ui): ...  # Delete, Space and Ctrl+Z typed in a field: ui.wants_keyboard True
@@ -310,13 +310,13 @@ def test_scroll_clips_and_hides_input(ui): ...  # a row outside the area is neit
 def test_drag_and_drop(ui): ...                 # payload delivered once to the target under the mouse; Escape cancels
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Découpe d'une zone par render target de même taille (réutilisé par `id`), dessiné
-  à l'échelle 1 : identique au pixel près, vérifié. Zones imbriquées permises.
-- [ ] **Step 4: Vérifier**, puis suite complète.
-- [ ] **Step 5: Commit** — « Interface : champs, listes, défilement, glisser-déposer ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Decoupe d'une zone par render target de meme taille (reutilise par `id`), dessine
+  a l'echelle 1 : identique au pixel pres, verifie. Zones imbriquees permises.
+- [ ] **Step 4: Verifier**, puis suite complete.
+- [ ] **Step 5: Commit** — « Interface : champs, listes, defilement, glisser-deposer ».
 
-### Task 6: Fichiers de l'éditeur
+### Task 6: Fichiers de l'editeur
 
 **Files:**
 - Create: `editor/__init__.py`, `editor/storage.py`
@@ -341,7 +341,7 @@ def check_name(name: str) -> str | None: ...                     # French reason
 def dump(kind: str, data: dict) -> str: ...
 ```
 
-- [ ] **Step 1: Écrire les tests** (`tmp_path` rempli par une copie des JSON d'`assets/`)
+- [ ] **Step 1: Ecrire les tests** (`tmp_path` rempli par une copie des JSON d'`assets/`)
 
 ```python
 @pytest.mark.parametrize("path", sorted(Path("assets/levels").glob("*.json")) + sorted(Path("assets/tilemaps").glob("*.json")))
@@ -354,17 +354,17 @@ def test_rewrite_after_write_is_not_external(storage): ...
 def test_read_reports_bad_json(storage): ...           # StorageError naming the file and the line
 @pytest.mark.parametrize("bad", ["", " ", "a/b", "CON", "nul", "x.", "a?", "a" * 101])
 def test_bad_names(bad): assert check_name(bad)
-@pytest.mark.parametrize("good", ["Tuto-1", "Forêt 2", "Caves"])
+@pytest.mark.parametrize("good", ["Tuto-1", "Foret 2", "Caves"])
 def test_good_names(good): assert check_name(good) is None
 def test_levels_using(storage): assert storage.levels_using("temp") == ["Caves", "temp"]
 def test_import_does_not_overwrite(storage): ...       # second file with the same name and other content -> "name-2.png"; same content -> same path
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Fichier temporaire dans le même dossier, `flush` + `fsync`, puis `os.replace`.
-  Dossiers cibles créés au besoin. Extensions : images PNG, JPEG, BMP, TGA ; sons `audio.EXTENSIONS`.
-- [ ] **Step 4: Vérifier.**
-- [ ] **Step 5: Commit** — « Éditeur : lecture et écriture sûres des niveaux ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Fichier temporaire dans le meme dossier, `flush` + `fsync`, puis `os.replace`.
+  Dossiers cibles crees au besoin. Extensions : images PNG, JPEG, BMP, TGA ; sons `audio.EXTENSIONS`.
+- [ ] **Step 4: Verifier.**
+- [ ] **Step 5: Commit** — « Editeur : lecture et ecriture sures des niveaux ».
 
 ### Task 7: Historique et dessin des tuiles
 
@@ -394,17 +394,17 @@ def clip(changes: Changes, width: int, height: int) -> Changes: ...
 def resized(grid, left: int, top: int, right: int, bottom: int, fill: int = -1) -> list[list[int]]: ...  # negative = remove
 ```
 
-- [ ] **Step 1: Écrire les tests** : `test_undo_redo_order`, `test_group_is_one_step`, `test_empty_group_no_step`,
+- [ ] **Step 1: Ecrire les tests** : `test_undo_redo_order`, `test_group_is_one_step`, `test_empty_group_no_step`,
   `test_new_action_clears_redo`, `test_state_token_returns_after_undo`, `test_do_error_leaves_history_unchanged` ;
   `test_line_no_gap` (chaque cellule touche la suivante, diagonale comprise), `test_rectangle_any_corner`,
   `test_flood_300x100_no_recursion` (30 000 cellules), `test_flood_stops_at_other_tile`,
   `test_copy_paste_round_trip`, `test_paste_clipped`, `test_resized_add_and_remove`.
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Historique sans limite.
-- [ ] **Step 4: Vérifier.**
-- [ ] **Step 5: Commit** — « Éditeur : annulation et opérations sur les tuiles ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Historique sans limite.
+- [ ] **Step 4: Verifier.**
+- [ ] **Step 5: Commit** — « Editeur : annulation et operations sur les tuiles ».
 
-### Task 8: Modèle de l'éditeur
+### Task 8: Modele de l'editeur
 
 **Files:**
 - Create: `editor/model.py`
@@ -453,7 +453,7 @@ def position_args(script: str) -> list[tuple[str, str]]: ...   # declared numeri
 def fixed_positions(script: str, args: dict) -> bool: ...      # `move_to <number> <number>`, or a position arg missing from the entity's args
 ```
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
 def test_new_level_files(model): ...
@@ -481,14 +481,14 @@ def test_position_args(): assert position_args(PATROL) == [("target1_x", "target
 def test_fixed_positions(): ...                         # "move_to 10 20" True, "move_to player" False, PATROL with {} True, with its 4 targets False
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** `level["player"]` et chaque `overrides` gardent leurs autres clés. Nouveau niveau :
-  joueur au centre de la case (1, 1), caméra au centre de la carte. `save_as` et `detach_map` gardent
-  l'historique et marquent les copies comme modifiées jusqu'à l'écriture.
-- [ ] **Step 4: Vérifier.**
-- [ ] **Step 5: Commit** — « Éditeur : modèle des niveaux, cartes et fonds ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** `level["player"]` et chaque `overrides` gardent leurs autres cles. Nouveau niveau :
+  joueur au centre de la case (1, 1), camera au centre de la carte. `save_as` et `detach_map` gardent
+  l'historique et marquent les copies comme modifiees jusqu'a l'ecriture.
+- [ ] **Step 4: Verifier.**
+- [ ] **Step 5: Commit** — « Editeur : modele des niveaux, cartes et fonds ».
 
-### Task 9: Problèmes
+### Task 9: Problemes
 
 **Files:**
 - Create: `editor/validation.py`
@@ -508,29 +508,29 @@ def check(model: EditorModel) -> list[Problem]: ...      # blocking first
   Lit les JSON des tilesets et blueprints par `Storage` ; aucune texture. `Storage.names` et `read` acceptent
   aussi `"blueprint"`, `"spritesheet"` et `"ai_script"` (ce dernier : `{"text": ...}`).
 
-- [ ] **Step 1: Écrire les tests**, un par règle, chacun vérifiant `blocking`, la position et un mot-clé du message :
-  - bloquants : tuile absente du tileset, dimensions différentes de `size`, tileset illisible ou absent,
-    image d'un fond absente, carte de fond absente, type d'entité absent, image d'entité absente, script absent
+- [ ] **Step 1: Ecrire les tests**, un par regle, chacun verifiant `blocking`, la position et un mot-cle du message :
+  - bloquants : tuile absente du tileset, dimensions differentes de `size`, tileset illisible ou absent,
+    image d'un fond absente, carte de fond absente, type d'entite absent, image d'entite absente, script absent
     ou illisible (`parse_ai_script`) ;
-  - avertissements : joueur ou entité dans une tuile solide ou hors carte, musique ou ambiance absente,
-    carte partagée ;
-  - `test_shipped_levels_not_blocking` : aucun niveau d'`assets/levels` n'a de problème bloquant.
-    Si un niveau livré en a réellement un, le signaler à Franck au lieu d'assouplir la règle ;
-  - `test_check_300x100_under_20ms` (médiane de 5, premier appel exclu).
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Exemples de phrases exactes : « Le joueur est dans un mur. », « Une tuile du décor
+  - avertissements : joueur ou entite dans une tuile solide ou hors carte, musique ou ambiance absente,
+    carte partagee ;
+  - `test_shipped_levels_not_blocking` : aucun niveau d'`assets/levels` n'a de probleme bloquant.
+    Si un niveau livre en a reellement un, le signaler a Franck au lieu d'assouplir la regle ;
+  - `test_check_300x100_under_20ms` (mediane de 5, premier appel exclu).
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Exemples de phrases exactes : « Le joueur est dans un mur. », « Une tuile du decor
   n'existe pas dans « Cave ». », « L'image de fond « x.png » est introuvable. »
-- [ ] **Step 4: Vérifier.**
-- [ ] **Step 5: Commit** — « Éditeur : vérification des niveaux ».
+- [ ] **Step 4: Verifier.**
+- [ ] **Step 5: Commit** — « Editeur : verification des niveaux ».
 
-### Task 10: Fenêtre de l'éditeur et vue de la carte
+### Task 10: Fenetre de l'editeur et vue de la carte
 
 **Files:**
 - Create: `editor/viewport.py`, `editor/dialogs.py`, `editor/app.py`, `editor.py`
 - Test: `tests/test_editor_app.py`
 
 **Interfaces:**
-- Consumes: tâches 1 à 9.
+- Consumes: taches 1 a 9.
 - Produces :
 
 ```python
@@ -556,8 +556,8 @@ class EditorApp:
 def main() -> None: ...
 ```
 
-- [ ] **Step 1: Écrire les tests** (fenêtre cachée, événements injectés, dossier `tmp_path` ; la fixture `app` restaure
-  canvas, curseur, effets, cache et mémoire d'`AssetsRegistry`)
+- [ ] **Step 1: Ecrire les tests** (fenetre cachee, evenements injectes, dossier `tmp_path` ; la fixture `app` restaure
+  canvas, curseur, effets, cache et memoire d'`AssetsRegistry`)
 
 ```python
 def test_zoom_keeps_point_under_cursor(): ...            # world_at(p) unchanged by zoom_at(p, ±1), all levels
@@ -568,31 +568,31 @@ def test_shortcut_ignored_in_text_field(app): ...
 def test_open_broken_level_shows_message(app): ...       # invalid JSON, missing tileset: message, previous level still open
 def test_exception_in_frame_keeps_running(app): ...      # a panel raising once -> error message, next frame fine, journal has the traceback
 def test_close_with_changes_asks(app): ...               # window.close() -> dialog; "Annuler" keeps running; "Enregistrer" saves then closes
-def test_external_change_dialog(app): ...                # Recharger / Écraser / Annuler, each with its effect
+def test_external_change_dialog(app): ...                # Recharger / Ecraser / Annuler, each with its effect
 def test_resize_window_relayout(app): ...                # 1280x720 and 2560x1440: map takes the rest, text size unchanged
 def test_settings_file_untouched(app): ...               # OptionsManager.save never called
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.**
-  - Fenêtre avec bordure, curseur visible, `set_canvas(None)`, correction de couleur neutre, sans DLSS.
-    `OptionsManager.load()` ne sert qu'à reprendre touches et volumes du joueur ; ne jamais appeler
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.**
+  - Fenetre avec bordure, curseur visible, `set_canvas(None)`, correction de couleur neutre, sans DLSS.
+    `OptionsManager.load()` ne sert qu'a reprendre touches et volumes du joueur ; ne jamais appeler
     `init()` ni `save()`.
-  - Disposition : barre du haut 44 px, panneau gauche 300 px, panneau droit 320 px, problèmes 28 px (dépliable).
-  - Le modèle est poussé dans `AssetsRegistry` par `set_memory`. « tiles » → modifie la grille du `Level` et
+  - Disposition : barre du haut 44 px, panneau gauche 300 px, panneau droit 320 px, problemes 28 px (depliable).
+  - Le modele est pousse dans `AssetsRegistry` par `set_memory`. « tiles » → modifie la grille du `Level` et
     appelle `update_tiles` ; tout autre changement → recharge le `Level` (`nav=False`).
-  - Fonds : caméra de jeu 1920x1080 centrée sur la vue et bornée par `clamp_camera` si `zoom >= 1`, sinon
-    caméra de la vue elle-même, bornée aussi.
+  - Fonds : camera de jeu 1920x1080 centree sur la vue et bornee par `clamp_camera` si `zoom >= 1`, sinon
+    camera de la vue elle-meme, bornee aussi.
   - Barre du haut : Nouveau, Ouvrir, Enregistrer, Enregistrer sous, Dupliquer, ↶, ↷, grille, collisions,
-    cadre du jeu, ▶ Jouer. Titre de fenêtre : « Éditeur Shift – Tuto-1 * ».
-  - À l'ouverture d'une carte partagée : « Cette carte est aussi utilisée par temp. », avec « En faire une
+    cadre du jeu, ▶ Jouer. Titre de fenetre : « Editeur Shift – Tuto-1 * ».
+  - A l'ouverture d'une carte partagee : « Cette carte est aussi utilisee par temp. », avec « En faire une
     copie » et « Continuer ».
-  - `run_frame` entoure la mise à jour et le dessin d'un `try/except Exception`. L'image commencée est
-    toujours terminée. Trois erreurs de suite au même endroit ferment proprement, après récupération.
-- [ ] **Step 4: Vérifier**, puis suite complète. Lancer `python editor.py`, ouvrir Tuto-1, regarder une capture.
-- [ ] **Step 5: Commit** — « Éditeur : fenêtre, ouverture et navigation dans la carte ».
+  - `run_frame` entoure la mise a jour et le dessin d'un `try/except Exception`. L'image commencee est
+    toujours terminee. Trois erreurs de suite au meme endroit ferment proprement, apres recuperation.
+- [ ] **Step 4: Verifier**, puis suite complete. Lancer `python editor.py`, ouvrir Tuto-1, regarder une capture.
+- [ ] **Step 5: Commit** — « Editeur : fenetre, ouverture et navigation dans la carte ».
 
-### Task 11: Outils de décor
+### Task 11: Outils de decor
 
 **Files:**
 - Create: `editor/tools.py`, `editor/panels.py`
@@ -619,7 +619,7 @@ class ToolBox:
 def tile_palette(ui, rect, tileset: TilesetData, box: ToolBox) -> None: ...
 ```
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
 def test_stroke_is_one_undo(model): ...          # press, 40 drags, release -> one undo restores the grid
@@ -636,15 +636,15 @@ def test_palette_marks_solid_tiles(app): ...
 def test_paint_frame_budget(app): ...            # 300x100: median frame while painting < 16 ms (vsync off)
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Raccourcis B, R, F, E, I, S, J (d'après le caractère), affichés dans les infobulles.
-  Clic droit : pipette. Bouton du milieu ou Espace + glisser : déplacement de la vue. Palette : vignettes de
-  48 px tirées de l'image du tileset, avec un liseré et l'infobulle « Solide » pour les tuiles solides.
-  Icônes d'`assets/Editor/`.
-- [ ] **Step 4: Vérifier**, puis suite complète. Peindre à la main dans une copie de niveau, regarder une capture.
-- [ ] **Step 5: Commit** — « Éditeur : pinceau, remplissage, sélection et palette ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Raccourcis B, R, F, E, I, S, J (d'apres le caractere), affiches dans les infobulles.
+  Clic droit : pipette. Bouton du milieu ou Espace + glisser : deplacement de la vue. Palette : vignettes de
+  48 px tirees de l'image du tileset, avec un lisere et l'infobulle « Solide » pour les tuiles solides.
+  Icones d'`assets/Editor/`.
+- [ ] **Step 4: Verifier**, puis suite complete. Peindre a la main dans une copie de niveau, regarder une capture.
+- [ ] **Step 5: Commit** — « Editeur : pinceau, remplissage, selection et palette ».
 
-### Task 12: Fonds, réglages du niveau et imports
+### Task 12: Fonds, reglages du niveau et imports
 
 **Files:**
 - Modify: `editor/panels.py`, `editor/dialogs.py`, `editor/app.py`
@@ -656,7 +656,7 @@ def test_paint_frame_budget(app): ...            # 300x100: median frame while p
 - Produces: `backgrounds_panel(app, rect)`, `level_panel(app, rect)`, `problems_bar(app, rect)`,
   `resize_dialog(app)`, `sound_picker(app, rect, category: str, current: str) -> str | None`.
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
 def test_import_background_image(app): ...       # ask_file -> png outside the project: copied to assets/parallax/, path relative with "/", drawn
@@ -671,13 +671,13 @@ def test_import_and_listen_music(app): ...       # copied to assets/audio/bgm/, 
 def test_problem_click_centers_view(app): ...
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Une image est ouverte (`cv2.imdecode`) avant d'être copiée. Un fichier déposé sur le
-  panneau des fonds est importé aussi. La liste des sons commence par « Aucun » (valeur `""`).
-  L'écoute s'arrête en quittant le panneau et avant « Jouer ». Les problèmes sont recalculés
-  0,3 s après la dernière modification.
-- [ ] **Step 4: Vérifier**, puis suite complète.
-- [ ] **Step 5: Commit** — « Éditeur : fonds, réglages du niveau et imports ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Une image est ouverte (`cv2.imdecode`) avant d'etre copiee. Un fichier depose sur le
+  panneau des fonds est importe aussi. La liste des sons commence par « Aucun » (valeur `""`).
+  L'ecoute s'arrete en quittant le panneau et avant « Jouer ». Les problemes sont recalcules
+  0,3 s apres la derniere modification.
+- [ ] **Step 4: Verifier**, puis suite complete.
+- [ ] **Step 5: Commit** — « Editeur : fonds, reglages du niveau et imports ».
 
 ### Task 13: Jouer
 
@@ -699,7 +699,7 @@ class PlayMode:
     def stop(self, error: str | None = None) -> None: ...
 ```
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
 def test_play_uses_unsaved_edits(app): ...        # paint a floor without saving: the player lands on it
@@ -713,15 +713,15 @@ def test_play_twice(app): ...                     # the second run starts from t
 def test_escape_does_not_leak_to_editor(app): ... # the key that stops play cancels nothing in the editor
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** Afficher une image « Préparation du niveau… » avant `load()`, qui peut durer
-  quelques secondes (graphe de navigation). `EventManager.update` n'est appelé que par `LevelSession`. Échap est
-  lu sur la touche elle-même, quels que soient les réglages. En quittant, l'éditeur recharge son
-  `Level` avec `nav=False`, car le moteur et les caches ont servi à la partie.
-- [ ] **Step 4: Vérifier**, puis suite complète. Jouer Tuto-1 à la main depuis l'éditeur.
-- [ ] **Step 5: Commit** — « Éditeur : jouer le niveau en cours ».
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** Afficher une image « Preparation du niveau… » avant `load()`, qui peut durer
+  quelques secondes (graphe de navigation). `EventManager.update` n'est appele que par `LevelSession`. Echap est
+  lu sur la touche elle-meme, quels que soient les reglages. En quittant, l'editeur recharge son
+  `Level` avec `nav=False`, car le moteur et les caches ont servi a la partie.
+- [ ] **Step 4: Verifier**, puis suite complete. Jouer Tuto-1 a la main depuis l'editeur.
+- [ ] **Step 5: Commit** — « Editeur : jouer le niveau en cours ».
 
-### Task 14: Récupération, lancement et parcours complet
+### Task 14: Recuperation, lancement et parcours complet
 
 **Files:**
 - Create: `editor/recovery.py`, `Editeur.bat`
@@ -740,7 +740,7 @@ class Recovery:
     def clear(self) -> None: ...                                   # after a save or a clean exit
 ```
 
-- [ ] **Step 1: Écrire les tests**
+- [ ] **Step 1: Ecrire les tests**
 
 ```python
 def test_written_after_60s_when_dirty(...): ...    # nothing at 59 s; nothing when clean; never under assets/
@@ -753,11 +753,11 @@ def test_journey(app):
     save -> close -> reopen -> play 60 ticks: the player stands on the floor. Only through injected input."""
 ```
 
-- [ ] **Step 2: Vérifier l'échec.**
-- [ ] **Step 3: Implémenter.** `Editeur.bat` se place dans son dossier (`cd /d "%~dp0"`), lance
-  `.venv\Scripts\python.exe editor.py`, et garde la console ouverte avec un message en français si l'éditeur
-  s'arrête sur une erreur ou si `.venv` manque. README : une section « Éditeur de niveaux », en anglais
+- [ ] **Step 2: Verifier l'echec.**
+- [ ] **Step 3: Implementer.** `Editeur.bat` se place dans son dossier (`cd /d "%~dp0"`), lance
+  `.venv\Scripts\python.exe editor.py`, et garde la console ouverte avec un message en francais si l'editeur
+  s'arrete sur une erreur ou si `.venv` manque. README : une section « Editeur de niveaux », en anglais
   comme le reste : lancement, raccourcis, « Jouer ».
-- [ ] **Step 4: Vérifier** — suite complète, puis double-clic réel sur `Editeur.bat` ; captures aux tailles
-  1280x720 et 1920x1080 montrées à Franck.
-- [ ] **Step 5: Commit** — « Éditeur : récupération, lancement et parcours complet ».
+- [ ] **Step 4: Verifier** — suite complete, puis double-clic reel sur `Editeur.bat` ; captures aux tailles
+  1280x720 et 1920x1080 montrees a Franck.
+- [ ] **Step 5: Commit** — « Editeur : recuperation, lancement et parcours complet ».

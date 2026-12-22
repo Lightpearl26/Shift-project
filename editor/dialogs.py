@@ -142,7 +142,7 @@ class NameDialog(Dialog):
 class NewLevel(Dialog):
     """Creates a level."""
     title = "Nouveau niveau"
-    buttons = ("Créer", "Annuler")
+    buttons = ("Creer", "Annuler")
     size = (460, 330)
 
     def __init__(self, app: EditorApp) -> None:
@@ -219,7 +219,7 @@ class Resize(Dialog):
     title = "Changer la taille"
     buttons = ("Changer la taille", "Annuler")
     size = (560, 440)
-    SIDES = (("left", "À gauche"), ("top", "En haut"), ("right", "À droite"), ("bottom", "En bas"))
+    SIDES = (("left", "A gauche"), ("top", "En haut"), ("right", "A droite"), ("bottom", "En bas"))
 
     def __init__(self) -> None:
         super().__init__()
@@ -239,7 +239,7 @@ class Resize(Dialog):
         width += self.sides["left"] + self.sides["right"]
         height += self.sides["top"] + self.sides["bottom"]
         line, area = cut_top(area, LINE)
-        app.ui.label(line, f"Nouvelle taille : {width} x {height} tuiles. Un nombre négatif retire.",
+        app.ui.label(line, f"Nouvelle taille : {width} x {height} tuiles. Un nombre negatif retire.",
                      color=theme.DIM)
         app.ui.paragraph(area, self.warning(app), color=theme.WARNING)
 
@@ -247,11 +247,11 @@ class Resize(Dialog):
         """What the user should know before going on."""
         texts = []
         if self.lost:
-            texts.append(f"Tuiles du décor effacées : {self.lost}.")
+            texts.append(f"Tuiles du decor effacees : {self.lost}.")
         moved = self.sides["left"] or self.sides["top"]
         fixed = app.model.fixed_entities() if moved and app.model.painted is app.model.map else ()
         if fixed:
-            texts.append("Le comportement de ces entités vise des points fixes, qui ne suivront pas : "
+            texts.append("Le comportement de ces entites vise des points fixes, qui ne suivront pas : "
                          f"{', '.join(fixed)}.")
         return "\n".join(texts)
 
@@ -296,13 +296,13 @@ class ImportSprite(Dialog):
                                  hi=max(width, height), unit=unit, integer=True)
             if value is not None:
                 self.sheet[key], self.error = value, ""
-        field, area = _field(app, area, "Durée")
+        field, area = _field(app, area, "Duree")
         value = number_field(ui, "sprite:frame_duration", cut_left(field, 220)[0], self.duration, lo=0.02,
                              hi=10, step=0.05, unit="s par image")
         if value is not None:
             self.duration = round(value, 3)
         ui.paragraph(area, "Une ligne par mouvement (repos, marche, chute, saut…), une colonne par image. "
-                           "S'il manque des lignes, la première sert.", color=theme.DIM)
+                           "S'il manque des lignes, la premiere sert.", color=theme.DIM)
 
     def _draw_preview(self, ui: Ui, place: Rect) -> None:
         """The image, with the limits of each of its parts."""

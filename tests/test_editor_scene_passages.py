@@ -25,7 +25,7 @@ from .test_editor_entity_panels import _click
 from .test_editor_scene import branches, stage, two_ways     # noqa: F401 (fixtures)
 
 pytestmark = pytest.mark.gpu
-ON = "La scène continue"
+ON = "La scene continue"
 
 
 def said(app) -> list[tuple]:
@@ -62,7 +62,7 @@ def shown(app, start: str) -> bool:
 
 
 def link(app) -> dict:
-    """What the first dialog of « Début » does with its answers."""
+    """What the first dialog of « Debut » does with its answers."""
     return app.model.cinematic("evasion")["passages"][0]["tracks"][0]["keys"][0].get("answers", {})
 
 
@@ -101,7 +101,7 @@ def test_make_a_passage_for_an_answer(stage) -> None:      # noqa: F811
     assert app.scene.shown == "Oui"
     assert link(app) == {"Oui": "Oui"} and shown(app, "passage:Oui")
     app.undo()
-    assert app.scene.shown == "Début" and link(app) == {} and not app.model.dirty
+    assert app.scene.shown == "Debut" and link(app) == {} and not app.model.dirty
 
 
 def test_link_to_a_passage_that_exists_then_none(branches) -> None:       # noqa: F811
@@ -142,11 +142,11 @@ def test_pasting_an_answer_whose_passage_is_not_there(branches) -> None:        
     app.scene.paste_keys()
     pasted = [key for track in edits.tracks(app.scene.data) if track["kind"] == "dialog" for key in track["keys"]]
     assert [key["dialog"] for key in pasted] == ["question"] and "answers" not in pasted[0]
-    assert "réponses" in app.message and not app.message_error
+    assert "reponses" in app.message and not app.message_error
 
 
 def test_an_answer_that_is_gone_can_be_unlinked(stage) -> None:         # noqa: F811
-    app = stage(scenes={"evasion": scene(passages=[passage("Début", asks(2, Oui="Aider", Peut="Aider")),
+    app = stage(scenes={"evasion": scene(passages=[passage("Debut", asks(2, Oui="Aider", Peut="Aider")),
                                                    passage("Aider")])})
     select_dialog(app)
     _click(app, "answer:lost:0")
@@ -161,15 +161,15 @@ def test_a_dialog_with_a_choice_ends_with_a_mark(branches) -> None:      # noqa:
 def test_what_comes_after_a_passage(branches) -> None:   # noqa: F811
     app = branches(others=["suite"])
     _click(app, "passage:Aider")
-    assert [text for text, _ in options(app, "passage:next")] == ["Rendre la main", "Passages", "Début",
-                                                                  "Cinématiques", "suite", "Aller au niveau", *levels(app)]
+    assert [text for text, _ in options(app, "passage:next")] == ["Rendre la main", "Passages", "Debut",
+                                                                  "Cinematiques", "suite", "Aller au niveau", *levels(app)]
     app.drive.click_on("passage:next")
     app.drive.frame()
     pick(app, "passage:next", "suite")
     assert app.model.cinematic("evasion")["passages"][1]["next"] == {"cinematic": "suite"}
-    assert app.model.cinematic_uses("suite") == ["la cinématique « evasion »"]
-    pick(app, "passage:next", "Début")
-    assert app.model.cinematic("evasion")["passages"][1]["next"] == {"passage": "Début"}
+    assert app.model.cinematic_uses("suite") == ["la cinematique « evasion »"]
+    pick(app, "passage:next", "Debut")
+    assert app.model.cinematic("evasion")["passages"][1]["next"] == {"passage": "Debut"}
     pick(app, "passage:next", "Rendre la main")
     assert "next" not in app.model.cinematic("evasion")["passages"][1]
 
@@ -189,7 +189,7 @@ def test_rename_a_passage(branches) -> None:        # noqa: F811
     _click(app, "passage:Aider")
     app.scene.move_cursor(1)
     app.drive.frame()
-    fill(app, "passage:name", "Début")
+    fill(app, "passage:name", "Debut")
     assert app.message_error and app.scene.shown == "Aider"
     fill(app, "passage:name", "Secours")
     assert (app.scene.shown, app.scene.cursor) == ("Secours", 1) and link(app) == {"Oui": "Secours"}
@@ -204,15 +204,15 @@ def test_remove_a_passage_asks_when_something_leads_to_it(branches) -> None:    
     assert "Oui" in app.dialog.text
     app.drive.click_on("dialog:0")
     app.drive.frame(2)
-    assert app.scene.shown == "Début" and not shown(app, "passage:name") and link(app) == {}
+    assert app.scene.shown == "Debut" and not shown(app, "passage:name") and link(app) == {}
 
 
 def test_remove_a_passage_nothing_leads_to(stage) -> None:       # noqa: F811
-    app = stage(scenes={"evasion": scene(passages=[passage("Début"), passage("Perdu")])})
+    app = stage(scenes={"evasion": scene(passages=[passage("Debut"), passage("Perdu")])})
     assert app.scene.lost == {"Perdu"} and "! Perdu" in [text for text, _ in said(app)]
     _click(app, "passage:Perdu")
     _click(app, "passage:remove")
-    assert app.dialog is None and [p["name"] for p in app.model.cinematic("evasion")["passages"]] == ["Début"]
+    assert app.dialog is None and [p["name"] for p in app.model.cinematic("evasion")["passages"]] == ["Debut"]
 
 
 def test_the_first_passage_cannot_be_removed(branches) -> None:         # noqa: F811
@@ -225,13 +225,13 @@ def test_choose_the_way_with_the_mouse(two_ways) -> None:        # noqa: F811
     app = two_ways()
     assert "passage:way" not in app.drive.rects
     _click(app, "passage:Fin")
-    pick(app, "passage:way", "Vu après : Début → Fuir")
+    pick(app, "passage:way", "Vu apres : Debut → Fuir")
     assert app.scene.way == 1 and not app.model.dirty
 
 
 def test_every_tab_can_be_reached(stage) -> None:   # noqa: F811
     names = [f"Un passage au nom assez long {i}" for i in range(12)]
-    app = stage(scenes={"evasion": scene(passages=[passage("Début"), *map(passage, names)])})
+    app = stage(scenes={"evasion": scene(passages=[passage("Debut"), *map(passage, names)])})
     row = app.drive.rects["passages"]
     app.drive.move(*row.center)
     app.drive.scroll(-100)
@@ -240,10 +240,10 @@ def test_every_tab_can_be_reached(stage) -> None:   # noqa: F811
     assert last.right <= row.right
     _click(app, f"passage:{names[-1]}")
     assert app.scene.shown == names[-1]
-    app.scene.show_passage("Début")
+    app.scene.show_passage("Debut")
     app.drive.frame(2)
-    assert app.drive.rects["passage:Début"].x >= row.x
-    assert edits.passage_of(app.scene.whole, "Début") is app.scene.data
+    assert app.drive.rects["passage:Debut"].x >= row.x
+    assert edits.passage_of(app.scene.whole, "Debut") is app.scene.data
 
 
 # ----- Other levels ----- #
@@ -272,7 +272,7 @@ def test_going_to_a_level(stage) -> None:           # noqa: F811
 def test_a_scene_of_another_level_can_follow(stage) -> None:        # noqa: F811
     app = stage(more=cave(scenes={"souvenir": SOUVENIR}))
     texts = [text for text, _ in options(app, "passage:next")]
-    assert texts[:4] == ["Rendre la main", "Cinématiques d'autres niveaux", "souvenir (Grotte)", "Aller au niveau"]
+    assert texts[:4] == ["Rendre la main", "Cinematiques d'autres niveaux", "souvenir (Grotte)", "Aller au niveau"]
     app.drive.click_on("passage:next")
     app.drive.frame()
     pick(app, "passage:next", "souvenir (Grotte)")
@@ -285,7 +285,7 @@ def test_starting_with_a_scene_of_another_level(stage) -> None:     # noqa: F811
     app.open_tab("scenery")
     app.drive.frame()
     assert [text for text, _ in options(app, "start_scene")] == [
-        "Aucune", "evasion", "souvenir (Grotte)", "Nouvelle cinématique…"]
+        "Aucune", "evasion", "souvenir (Grotte)", "Nouvelle cinematique…"]
     app.drive.click_on("start_scene")
     app.drive.frame()
     pick(app, "start_scene", "souvenir (Grotte)")

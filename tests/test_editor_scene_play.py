@@ -69,7 +69,7 @@ def test_play_on_the_spot(stage, heard, monkeypatch) -> None:  # noqa: F811
     assert app.scene.cursor == 2 and app.scene.talk.active
     app.drive.key(keys.SPACE)
     app.drive.key(keys.SPACE)
-    assert app.scene.talk.active and app.scene.talk._lines == ["Sors-moi de là !"]
+    assert app.scene.talk.active and app.scene.talk._lines == ["Sors-moi de la !"]
     x, y = app.viewport.rect.center
     app.drive.click(x, y)
     app.drive.click(x, y)
@@ -259,7 +259,7 @@ def test_answer_with_the_keyboard(branches) -> None:   # noqa: F811
     app.drive.key(keys.SPACE)
     wait(app, 0.2)
     assert app.scene.talk.answers == ["Non"]
-    assert app.scene.shown == "Début" and app.scene.playing and app.scene.cursor > 2
+    assert app.scene.shown == "Debut" and app.scene.playing and app.scene.cursor > 2
 
 
 def test_a_click_beside_the_answers_does_not_answer(branches) -> None:         # noqa: F811
@@ -290,27 +290,27 @@ def test_rewind_goes_back_to_where_play_started(two_ways) -> None:     # noqa: F
     app = playing_to_choice(two_ways())
     app.drive.click(*answer_on_map(app, "Oui"))
     app.scene.rewind()
-    assert app.scene.shown == "Début" and app.scene.cursor == 0
+    assert app.scene.shown == "Debut" and app.scene.cursor == 0
     app.scene.show_passage("Fin")
     app.scene.rewind()
     assert app.scene.shown == "Fin"
 
 
 def test_passages_in_a_loop_go_on(stage) -> None:      # noqa: F811
-    app = stage(scenes={"evasion": scene(passages=[passage("Début", length=1, next={"passage": "Tour"}),
-                                                   passage("Tour", length=1, next={"passage": "Début"})])})
+    app = stage(scenes={"evasion": scene(passages=[passage("Debut", length=1, next={"passage": "Tour"}),
+                                                   passage("Tour", length=1, next={"passage": "Debut"})])})
     app.scene.play()
     seen = []
     for _ in range(70):
         app.scene.update(0.05)
         seen.append(app.scene.shown)
     assert app.scene.playing and [name for name, last in zip(seen, [None, *seen]) if name != last] == [
-        "Début", "Tour", "Début", "Tour"]
+        "Debut", "Tour", "Debut", "Tour"]
 
 
 def test_sounds_at_the_start_of_the_next_passage(stage, heard) -> None:        # noqa: F811
     app = stage(scenes={"evasion": scene(passages=[
-        passage("Début", length=1, next={"passage": "Suite"}),
+        passage("Debut", length=1, next={"passage": "Suite"}),
         passage("Suite", {"kind": "sound", "keys": [{"t": 0, "se": "gate"}]})])})
     app.scene.play()
     wait(app, 1.5)
@@ -323,7 +323,7 @@ def test_a_scene_that_follows_is_announced(branches) -> None:  # noqa: F811
     app.scene.edit("x", lambda data: edits.set_next(data, ("cinematic", "suite")))
     app.scene.play()
     wait(app, 4.5)
-    assert not app.scene.playing and app.message == "La cinématique « suite » prend la suite."
+    assert not app.scene.playing and app.message == "La cinematique « suite » prend la suite."
 
 
 def test_the_editor_and_the_game_show_the_same(stage, monkeypatch) -> None:    # noqa: F811
@@ -505,7 +505,7 @@ def test_a_flashback_that_could_not_be_played_is_said(stage, damage) -> None:   
     app.play.stop()
     problem, = app.play_problems
     assert not problem.blocking and problem.scene == ("souvenir", 0)
-    assert problem.message == ("La cinématique « souvenir » n'a pas pu se jouer pendant la partie : ouvrez son niveau "
+    assert problem.message == ("La cinematique « souvenir » n'a pas pu se jouer pendant la partie : ouvrez son niveau "
                                "pour voir ce qui manque.")
 
 

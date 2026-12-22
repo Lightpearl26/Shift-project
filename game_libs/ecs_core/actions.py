@@ -7,7 +7,7 @@ ________________________________________________________________________________
 ECS libs Actions
 version : 1.0
 ____________________________________________________________________________________________________
-Contient les actions d'entités pour le système ECS
+Contient les actions d'entites pour le systeme ECS
 ____________________________________________________________________________________________________
 (c) Lafiteau Franck
 """
@@ -32,7 +32,7 @@ def idle_action(*args, **kwargs):
     """Do Nothing"""
 
 
-# Action de poussée de bloc
+# Action de poussee de bloc
 @register_action("push_block")
 def push_block_action(eid, engine, level, dt, **kwargs):
     """
@@ -49,7 +49,7 @@ def push_block_action(eid, engine, level, dt, **kwargs):
         block_state.remove_flag("MOVING")
         return
 
-    # On prend la première collision latérale détectée
+    # On prend la premiere collision laterale detectee
     for _, directions in block_collision.collided_entities:
         left, right, _, _ = directions
         if left or right:

@@ -2,24 +2,24 @@
 
 ## 📖 Description
 
-Le **DisplayManager** gère tout ce qui concerne l'affichage et la fenêtre du jeu : création de la fenêtre, gestion du mode plein écran, VSync, FPS, captures d'écran, et plus encore.
+Le **DisplayManager** gere tout ce qui concerne l'affichage et la fenetre du jeu : creation de la fenetre, gestion du mode plein ecran, VSync, FPS, captures d'ecran, et plus encore.
 
 **Voir aussi :**
 - [📚 Managers.md](Managers.md) - Vue d'ensemble des managers
-- [⚙️ OptionsManager.md](OptionsManager.md) - Paramètres d'affichage
-- [📖 Scenes.md](Scenes.md) - Utilisation dans les scènes
-- [README.md](README.md) - Plan de navigation générale
+- [⚙️ OptionsManager.md](OptionsManager.md) - Parametres d'affichage
+- [📖 Scenes.md](Scenes.md) - Utilisation dans les scenes
+- [README.md](README.md) - Plan de navigation generale
 
 ---
 
-## 🎯 Caractéristiques principales
+## 🎯 Caracteristiques principales
 
-- Gestion de la fenêtre et de sa surface d'affichage
-- Support du mode plein écran
+- Gestion de la fenetre et de sa surface d'affichage
+- Support du mode plein ecran
 - Gestion du VSync (synchronisation verticale)
 - Limitation du framerate (FPS)
 - Calcul automatique du delta time
-- Captures d'écran
+- Captures d'ecran
 - Gestion du curseur
 
 ---
@@ -28,15 +28,15 @@ Le **DisplayManager** gère tout ce qui concerne l'affichage et la fenêtre du j
 
 ### init()
 
-Initialise la fenêtre de jeu avec les paramètres souhaités.
+Initialise la fenetre de jeu avec les parametres souhaites.
 
 ```python
 from game_libs.managers.display import DisplayManager
 
-# Initialisation avec paramètres par défaut (depuis config)
+# Initialisation avec parametres par defaut (depuis config)
 DisplayManager.init()
 
-# Initialisation personnalisée
+# Initialisation personnalisee
 DisplayManager.init(
     width=1920,
     height=1080,
@@ -46,21 +46,21 @@ DisplayManager.init(
 )
 ```
 
-**Paramètres :**
+**Parametres :**
 
-- `width` : Largeur de la fenêtre (défaut : valeur dans config)
-- `height` : Hauteur de la fenêtre (défaut : valeur dans config)
-- `caption` : Titre de la fenêtre
-- `fullscreen` : Démarrer en plein écran
-- `flags` : Flags pygame supplémentaires (ex: `pygame.RESIZABLE`)
+- `width` : Largeur de la fenetre (defaut : valeur dans config)
+- `height` : Hauteur de la fenetre (defaut : valeur dans config)
+- `caption` : Titre de la fenetre
+- `fullscreen` : Demarrer en plein ecran
+- `flags` : Flags pygame supplementaires (ex: `pygame.RESIZABLE`)
 
 ---
 
-## 🖼️ Accès à la surface d'affichage
+## 🖼️ Acces a la surface d'affichage
 
 ### get_surface()
 
-Récupère la surface principale pour effectuer le rendu.
+Recupere la surface principale pour effectuer le rendu.
 
 ```python
 surface = DisplayManager.get_surface()
@@ -73,11 +73,11 @@ def render():
     DisplayManager.flip()
 ```
 
-**⚠️ Important :** Lève une `RuntimeError` si le DisplayManager n'est pas initialisé.
+**⚠️ Important :** Leve une `RuntimeError` si le DisplayManager n'est pas initialise.
 
 ---
 
-## 📏 Informations sur la fenêtre
+## 📏 Informations sur la fenetre
 
 ### Dimensions
 
@@ -88,24 +88,24 @@ width = DisplayManager.get_width()
 # Obtenir la hauteur
 height = DisplayManager.get_height()
 
-# Obtenir les deux en même temps
+# Obtenir les deux en meme temps
 width, height = DisplayManager.get_size()
 ```
 
-### État du plein écran
+### Etat du plein ecran
 
 ```python
-# Vérifier si en plein écran
+# Verifier si en plein ecran
 is_fullscreen = DisplayManager.is_fullscreen()
 
-# Basculer entre fenêtré et plein écran
+# Basculer entre fenetre et plein ecran
 DisplayManager.toggle_fullscreen()
 ```
 
 **Exemple d'utilisation :**
 
 ```python
-# Touche F11 pour basculer le plein écran
+# Touche F11 pour basculer le plein ecran
 def handle_input(event):
     if event.type == pygame.KEYDOWN:
         if event.key == pygame.K_F11:
@@ -118,13 +118,13 @@ def handle_input(event):
 
 ### tick()
 
-Gère le timing et calcule le delta time. **À appeler une fois par frame au début de la boucle.**
+Gere le timing et calcule le delta time. **A appeler une fois par frame au debut de la boucle.**
 
 ```python
 # Boucle de jeu basique
 running = True
 while running:
-    DisplayManager.tick()  # Met à jour le delta time et gère le FPS cap
+    DisplayManager.tick()  # Met a jour le delta time et gere le FPS cap
     dt = DisplayManager.get_delta_time()
     
     # Logique de jeu avec dt
@@ -135,7 +135,7 @@ while running:
 
 ### get_delta_time()
 
-Retourne le temps écoulé depuis la dernière frame en secondes.
+Retourne le temps ecoule depuis la derniere frame en secondes.
 
 ```python
 dt = DisplayManager.get_delta_time()
@@ -147,10 +147,10 @@ player_x += player_speed * dt  # pixels par seconde
 ### Gestion du FPS
 
 ```python
-# Définir une limite de FPS
-DisplayManager.set_fps_cap(60)  # Limiter à 60 FPS
+# Definir une limite de FPS
+DisplayManager.set_fps_cap(60)  # Limiter a 60 FPS
 
-# Pas de limite (attention à la consommation CPU/GPU)
+# Pas de limite (attention a la consommation CPU/GPU)
 DisplayManager.set_fps_cap(0)
 
 # Obtenir la limite actuelle
@@ -178,25 +178,25 @@ def render_fps():
 
 ## 🔄 VSync (Synchronisation verticale)
 
-Le VSync synchronise le framerate avec le taux de rafraîchissement de l'écran pour éviter le tearing.
+Le VSync synchronise le framerate avec le taux de rafraichissement de l'ecran pour eviter le tearing.
 
 ```python
 # Activer le VSync
 DisplayManager.set_vsync(True)
 
-# Désactiver le VSync
+# Desactiver le VSync
 DisplayManager.set_vsync(False)
 
-# Vérifier l'état
+# Verifier l'etat
 is_enabled = DisplayManager.is_vsync_enabled()
 ```
 
-**⚠️ Note :** Changer le VSync nécessite de recréer la fenêtre (peut causer un bref flash).
+**⚠️ Note :** Changer le VSync necessite de recreer la fenetre (peut causer un bref flash).
 
 **Recommandation :**
 
-- VSync ON + FPS cap 0 : Framerate limité par l'écran (60 Hz = 60 FPS)
-- VSync OFF + FPS cap 60 : Framerate constant à 60 FPS sans tearing potentiel
+- VSync ON + FPS cap 0 : Framerate limite par l'ecran (60 Hz = 60 FPS)
+- VSync OFF + FPS cap 60 : Framerate constant a 60 FPS sans tearing potentiel
 
 ---
 
@@ -219,46 +219,46 @@ def enter_menu():
 
 ---
 
-## 🎨 Personnalisation de la fenêtre
+## 🎨 Personnalisation de la fenetre
 
 ### Changer le titre
 
 ```python
-# Changer le titre de la fenêtre
-DisplayManager.set_caption("Chapitre 2 : La forêt mystérieuse")
+# Changer le titre de la fenetre
+DisplayManager.set_caption("Chapitre 2 : La foret mysterieuse")
 
-# Dynamique selon l'état du jeu
+# Dynamique selon l'etat du jeu
 def update_title(level_name):
     DisplayManager.set_caption(f"Mon Jeu - {level_name}")
 ```
 
-### Définir l'icône
+### Definir l'icone
 
 ```python
-# Définir l'icône de la fenêtre
+# Definir l'icone de la fenetre
 DisplayManager.set_icon("assets/icon.png")
 
-# L'icône est automatiquement chargée depuis config.ICON_PATH lors de init()
+# L'icone est automatiquement chargee depuis config.ICON_PATH lors de init()
 ```
 
 ---
 
-## 📸 Captures d'écran
+## 📸 Captures d'ecran
 
 ### save_screenshot()
 
-Sauvegarde l'état actuel de l'écran en PNG.
+Sauvegarde l'etat actuel de l'ecran en PNG.
 
 ```python
 # Nom automatique avec timestamp
 DisplayManager.save_screenshot()
-# Crée : cache/screenshots/screenshot_20260114_153045.png
+# Cree : cache/screenshots/screenshot_20260114_153045.png
 
-# Nom personnalisé
+# Nom personnalise
 DisplayManager.save_screenshot("victoire_niveau_1.png")
 ```
 
-**Configuration :** Le dossier de destination est défini par `config.SCREENSHOTS_FOLDER`.
+**Configuration :** Le dossier de destination est defini par `config.SCREENSHOTS_FOLDER`.
 
 **Exemple d'utilisation :**
 
@@ -268,7 +268,7 @@ def handle_input(event):
     if event.type == pygame.KEYDOWN:
         if event.key == pygame.K_F12:
             DisplayManager.save_screenshot()
-            print("Screenshot sauvegardée !")
+            print("Screenshot sauvegardee !")
 ```
 
 ---
@@ -277,7 +277,7 @@ def handle_input(event):
 
 ### flip()
 
-Met à jour l'affichage (swap des buffers). **À appeler après chaque rendu complet.**
+Met a jour l'affichage (swap des buffers). **A appeler apres chaque rendu complet.**
 
 ```python
 def render():
@@ -290,7 +290,7 @@ def render():
     draw_game_objects(surface)
     draw_ui(surface)
     
-    # Afficher à l'écran
+    # Afficher a l'ecran
     DisplayManager.flip()
 ```
 
@@ -300,10 +300,10 @@ def render():
 
 ### shutdown()
 
-Ferme proprement le DisplayManager. **À appeler avant de quitter le jeu.**
+Ferme proprement le DisplayManager. **A appeler avant de quitter le jeu.**
 
 ```python
-# À la fin du jeu
+# A la fin du jeu
 def cleanup():
     DisplayManager.shutdown()
     pygame.quit()
@@ -324,7 +324,7 @@ pygame.init()
 DisplayManager.init(
     width=1280,
     height=720,
-    caption="Mon Jeu Génial",
+    caption="Mon Jeu Genial",
     fullscreen=False
 )
 
@@ -340,7 +340,7 @@ running = True
 clock_counter = 0
 
 while running:
-    # Gestion des événements
+    # Gestion des evenements
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
@@ -350,7 +350,7 @@ while running:
             elif event.key == pygame.K_F12:
                 DisplayManager.save_screenshot()
     
-    # Mise à jour du timing
+    # Mise a jour du timing
     DisplayManager.tick()
     dt = DisplayManager.get_delta_time()
     
@@ -378,18 +378,18 @@ pygame.quit()
 
 ---
 
-## 🔧 Intégration avec OptionsManager
+## 🔧 Integration avec OptionsManager
 
-Le DisplayManager fonctionne main dans la main avec l'OptionsManager pour gérer les paramètres :
+Le DisplayManager fonctionne main dans la main avec l'OptionsManager pour gerer les parametres :
 
 ```python
 from game_libs.managers.options import OptionsManager
 from game_libs.managers.display import DisplayManager
 
-# L'OptionsManager synchronise automatiquement les paramètres
-OptionsManager.init()  # Charge et applique les options sauvegardées
+# L'OptionsManager synchronise automatiquement les parametres
+OptionsManager.init()  # Charge et applique les options sauvegardees
 
-# Changer les options (synchronisé automatiquement)
+# Changer les options (synchronise automatiquement)
 OptionsManager.set_fullscreen(True)
 OptionsManager.set_vsync(True)
 OptionsManager.set_fps_cap(144)
@@ -404,26 +404,26 @@ OptionsManager.save()
 
 1. **Ordre d'initialisation** : Appelez `pygame.init()` avant `DisplayManager.init()`
 
-2. **tick() obligatoire** : Sans appeler `tick()`, le delta time reste à 0 et le FPS n'est pas géré
+2. **tick() obligatoire** : Sans appeler `tick()`, le delta time reste a 0 et le FPS n'est pas gere
 
-3. **Recréation de fenêtre** : Les opérations suivantes recréent la fenêtre :
+3. **Recreation de fenetre** : Les operations suivantes recreent la fenetre :
    - `toggle_fullscreen()`
    - `set_vsync()`
 
-   Cela peut causer un bref flash ou perdre le contexte OpenGL si utilisé.
+   Cela peut causer un bref flash ou perdre le contexte OpenGL si utilise.
 
 4. **Performance** :
 
-   - VSync limite naturellement le FPS au taux de rafraîchissement de l'écran
+   - VSync limite naturellement le FPS au taux de rafraichissement de l'ecran
    - Sans VSync, utilisez `set_fps_cap()` pour limiter la consommation CPU/GPU
 
-5. **Screenshots** : Les screenshots sont en format PNG et incluent tout ce qui est affiché à l'écran
+5. **Screenshots** : Les screenshots sont en format PNG et incluent tout ce qui est affiche a l'ecran
 
 ---
 
-## 🐛 Débogage
+## 🐛 Debogage
 
-Activez les logs pour voir les opérations du DisplayManager :
+Activez les logs pour voir les operations du DisplayManager :
 
 ```python
 from game_libs import config
@@ -444,15 +444,15 @@ Messages de log typiques :
 
 ## 💡 Conseils d'utilisation
 
-1. **Mode plein écran** : Proposez toujours un raccourci clavier (ex: F11) pour entrer/sortir du plein écran
+1. **Mode plein ecran** : Proposez toujours un raccourci clavier (ex: F11) pour entrer/sortir du plein ecran
 
-2. **FPS cap** : Pour un jeu 2D, 60 FPS est généralement suffisant et économise de l'énergie
+2. **FPS cap** : Pour un jeu 2D, 60 FPS est generalement suffisant et economise de l'energie
 
-3. **Delta time** : Utilisez toujours le delta time pour les mouvements et animations pour assurer une fluidité constante
+3. **Delta time** : Utilisez toujours le delta time pour les mouvements et animations pour assurer une fluidite constante
 
 4. **VSync vs FPS cap** :
-   - Jeu compétitif : VSync OFF, FPS cap élevé (120-144)
+   - Jeu competitif : VSync OFF, FPS cap eleve (120-144)
    - Jeu casual : VSync ON, pas de FPS cap
-   - Économie d'énergie : VSync ON ou FPS cap 60
+   - Economie d'energie : VSync ON ou FPS cap 60
 
-5. **Debug** : Affichez le FPS pendant le développement pour détecter les problèmes de performance
+5. **Debug** : Affichez le FPS pendant le developpement pour detecter les problemes de performance

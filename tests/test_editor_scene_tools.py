@@ -194,7 +194,7 @@ def test_change_tiles_at_this_instant(play) -> None:
     assert app.scene.tool.cells == (8, 20, 9, 22) and not app.model.dirty
     _click(app, "tile:none")
     track = tracks(app)[0]
-    assert (track["kind"], track["name"]) == ("tiles", "Décor 1")
+    assert (track["kind"], track["name"]) == ("tiles", "Decor 1")
     assert track["keys"] == [{"t": 3, "cells": [[x, y, -1] for y in (20, 21, 22) for x in (8, 9)]}]
     assert app.scene.level.tilemap.grid[21][8] == -1 and app.level.tilemap.grid[21][8] == 0
     _click(app, "tile:0")

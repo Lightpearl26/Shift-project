@@ -152,7 +152,7 @@ def drag(body: Body, dt: float) -> None:
         coef = 5.0
 
     drag_factor = 1.0 - coef * config.DRAG_BASE * dt * body.mass.value
-    drag_factor = max(0.0, min(1.0, drag_factor))  # Clamp pour éviter l'inversion
+    drag_factor = max(0.0, min(1.0, drag_factor))  # Clamp pour eviter l'inversion
 
     vel.value *= drag_factor
 
@@ -246,7 +246,7 @@ def map_collide(body: Body, tilemap: TilemapData, dt: float) -> None:
     test_rect.center = hitbox.pos + d
 
     if tilemap.colliderect(test_rect):
-        # On cherche la distance maximale sans collision sur chaque axe séparément
+        # On cherche la distance maximale sans collision sur chaque axe separement
         temp_rect = hitbox.rect.copy()
         temp_rect.center = hitbox.pos
         # (the same as moving pixel by pixel until a collision, computed directly)
@@ -260,7 +260,7 @@ def map_collide(body: Body, tilemap: TilemapData, dt: float) -> None:
             temp_rect.y += step_y * tilemap.free_steps(temp_rect, "y", step_y, int(abs(dy)))
         test_rect = temp_rect
 
-        # Si toujours collision (cas extrême), on annule le mouvement
+        # Si toujours collision (cas extreme), on annule le mouvement
         if tilemap.colliderect(test_rect):
             test_rect = hitbox.rect.copy()
 

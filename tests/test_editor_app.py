@@ -186,9 +186,9 @@ def test_new_level_dialog(app) -> None:
     app.drive.frame()                   # the window grows to show the error
     app.drive.click_on("new:name")
     app.drive.ctrl("a")
-    app.drive.type("Forêt")
+    app.drive.type("Foret")
     app.drive.click_on("dialog:0")
-    assert app.dialog is None and app.model.level.name == "Forêt" and app.model.dirty
+    assert app.dialog is None and app.model.level.name == "Foret" and app.model.dirty
 
 
 @gpu

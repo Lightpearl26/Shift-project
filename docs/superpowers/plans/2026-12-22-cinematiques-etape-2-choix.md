@@ -1,136 +1,136 @@
-# Cinématiques, étape 2 (les choix) — plan d'implémentation
+# Cinematiques, etape 2 (les choix) — plan d'implementation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal :** le joueur répond à un dialogue pendant une cinématique, et sa réponse décide de la suite ; tout se crée dans
-l'éditeur.
+**Goal :** le joueur repond a un dialogue pendant une cinematique, et sa reponse decide de la suite ; tout se cree dans
+l'editeur.
 
 **Architecture :**
-1. Une scène devient un petit graphe de *passages*. `script.py` calcule un instant à partir de ce que le passage précédent
-   a laissé (`frame_at(…, before)`), toujours sans fenêtre ; `Stage` enchaîne les passages, en jeu comme dans l'éditeur.
-2. `DialogRuntime` sait montrer des réponses quand il est mené par le joueur. Mené seul (hors cinématique), il ne change pas.
-3. Dans l'éditeur, `scene.data` devient le passage affiché et `scene.whole` la scène entière : la ligne de temps, la carte et
-   les réglages existants travaillent sur le passage sans être réécrits.
+1. Une scene devient un petit graphe de *passages*. `script.py` calcule un instant a partir de ce que le passage precedent
+   a laisse (`frame_at(…, before)`), toujours sans fenetre ; `Stage` enchaine les passages, en jeu comme dans l'editeur.
+2. `DialogRuntime` sait montrer des reponses quand il est mene par le joueur. Mene seul (hors cinematique), il ne change pas.
+3. Dans l'editeur, `scene.data` devient le passage affiche et `scene.whole` la scene entiere : la ligne de temps, la carte et
+   les reglages existants travaillent sur le passage sans etre reecrits.
 
-**Tech stack :** Python 3.13, PyVkGame 0.4.1, PyAudioGame, pytest. Aucune nouvelle dépendance.
+**Tech stack :** Python 3.13, PyVkGame 0.4.1, PyAudioGame, pytest. Aucune nouvelle dependance.
 
-**Spec :** `docs/superpowers/specs/2026-12-21-cinematiques-design.md` (étape 2). Branche `editeur-niveaux`.
+**Spec :** `docs/superpowers/specs/2026-12-21-cinematiques-design.md` (etape 2). Branche `editeur-niveaux`.
 
-## Constats qui fixent le plan (vérifiés le 2026-12-22)
+## Constats qui fixent le plan (verifies le 2026-12-22)
 
-- Le format `.dlg` et `parse_dialogs` gèrent déjà les choix. Un texte placé après un choix est dit après chaque réponse qui
-  ne renvoie pas vers un autre dialogue (vérifié en l'exécutant).
-- `DialogRuntime` arrête le dialogue à un choix, avec une ligne dans le journal.
+- Le format `.dlg` et `parse_dialogs` gerent deja les choix. Un texte place apres un choix est dit apres chaque reponse qui
+  ne renvoie pas vers un autre dialogue (verifie en l'executant).
+- `DialogRuntime` arrete le dialogue a un choix, avec une ligne dans le journal.
 - `CinematicPlayer`, `SceneEditor._restage`, `scene_edits` et `scene_checks` ne connaissent que `passages[0]`. Le format,
-  `parse`, `shifted` et `named` parcourent déjà tous les passages.
-- `Stage._set_tiles` rend leur tuile aux cases qui ne sont plus demandées, et `Stage.start` oublie les personnages déjà tenus :
-  enchaîner deux passages refermerait les barreaux et laisserait un personnage tenu pour toujours.
-- `frame_at` part d'un écran clair : un passage qui suit un fondu au noir se rallumerait d'un coup.
-- Au clavier, **Haut est aussi une touche de saut** (`KEYS_JUMP` contient `KEYS_UP`), et Action n'est que `E`. À la manette, A est
-  à la fois Action et Saut. Pendant un choix, Saut doit donc être ignoré.
-- `maps_of` applique les tuiles de tous les passages à la suite : avec deux réponses, il préparerait un décor qui n'existe pas
+  `parse`, `shifted` et `named` parcourent deja tous les passages.
+- `Stage._set_tiles` rend leur tuile aux cases qui ne sont plus demandees, et `Stage.start` oublie les personnages deja tenus :
+  enchainer deux passages refermerait les barreaux et laisserait un personnage tenu pour toujours.
+- `frame_at` part d'un ecran clair : un passage qui suit un fondu au noir se rallumerait d'un coup.
+- Au clavier, **Haut est aussi une touche de saut** (`KEYS_JUMP` contient `KEYS_UP`), et Action n'est que `E`. A la manette, A est
+  a la fois Action et Saut. Pendant un choix, Saut doit donc etre ignore.
+- `maps_of` applique les tuiles de tous les passages a la suite : avec deux reponses, il preparerait un decor qui n'existe pas
   et manquerait les vrais.
-- `_Checker._said` retient un dialogue déjà vérifié, qu'il soit dit par un script ou par une scène ; or un choix n'est un
-  problème que dans le premier cas.
+- `_Checker._said` retient un dialogue deja verifie, qu'il soit dit par un script ou par une scene ; or un choix n'est un
+  probleme que dans le premier cas.
 
 ## Choix de ce plan (la spec ne tranchait pas)
 
-- **Où est noté le lien réponse → passage :** dans le point clé du dialogue, par le texte de la réponse. Il n'y a donc pas de
-  piste « Réponses » à part : on règle les réponses en cliquant le dialogue. Renommer une réponse dans l'éditeur suit dans les
-  scènes du niveau ouvert, en une seule annulation.
-- **Réponse liée :** le passage commence dès la fin du dialogue ; le reste de la ligne de temps quittée n'est pas joué.
-- **Personnage placé par un passage :** il reste tenu, à sa dernière place, jusqu'à la fin de la scène, même si le passage suivant
-  n'a pas de piste pour lui. Sinon l'acolyte partirait suivre son script au milieu d'une réponse. Caméra, noir, bandes, tuiles,
-  apparence et pose imposée restent de même.
-- **Forme modifiable d'un dialogue :** des textes, un choix au plus (des réponses, chacune avec ses textes et son renvoi), puis
-  des textes et un renvoi. Un choix dans une réponse se fait en renvoyant vers un autre dialogue. Ce qui sort de cette forme
-  reste affiché sans être modifiable, comme aujourd'hui.
-- **Plus de 4 réponses** dans un fichier : les 4 premières sont proposées, avec un avertissement dans l'éditeur.
-- **Passer la scène :** maintenir Action pendant un choix ne passe rien. Après un arrêt sur un choix, il faut relâcher Action.
-  Un dialogue illisible rencontré en passant est sauté.
-- **Vers une autre cinématique :** elle s'enchaîne sans rendre la main ni rallumer l'écran, et la caméra reste où elle est si la
-  suivante n'a pas de piste caméra. Déjà jouée ou injouable, elle est ignorée et la main est rendue comme d'habitude.
+- **Ou est note le lien reponse → passage :** dans le point cle du dialogue, par le texte de la reponse. Il n'y a donc pas de
+  piste « Reponses » a part : on regle les reponses en cliquant le dialogue. Renommer une reponse dans l'editeur suit dans les
+  scenes du niveau ouvert, en une seule annulation.
+- **Reponse liee :** le passage commence des la fin du dialogue ; le reste de la ligne de temps quittee n'est pas joue.
+- **Personnage place par un passage :** il reste tenu, a sa derniere place, jusqu'a la fin de la scene, meme si le passage suivant
+  n'a pas de piste pour lui. Sinon l'acolyte partirait suivre son script au milieu d'une reponse. Camera, noir, bandes, tuiles,
+  apparence et pose imposee restent de meme.
+- **Forme modifiable d'un dialogue :** des textes, un choix au plus (des reponses, chacune avec ses textes et son renvoi), puis
+  des textes et un renvoi. Un choix dans une reponse se fait en renvoyant vers un autre dialogue. Ce qui sort de cette forme
+  reste affiche sans etre modifiable, comme aujourd'hui.
+- **Plus de 4 reponses** dans un fichier : les 4 premieres sont proposees, avec un avertissement dans l'editeur.
+- **Passer la scene :** maintenir Action pendant un choix ne passe rien. Apres un arret sur un choix, il faut relacher Action.
+  Un dialogue illisible rencontre en passant est saute.
+- **Vers une autre cinematique :** elle s'enchaine sans rendre la main ni rallumer l'ecran, et la camera reste ou elle est si la
+  suivante n'a pas de piste camera. Deja jouee ou injouable, elle est ignoree et la main est rendue comme d'habitude.
 - **Annulation :** annuler un changement fait dans un autre passage affiche ce passage.
-- **Reste à l'étape 3 :** aller à un autre niveau, scène à part, touche Action sur une entité, zoom.
+- **Reste a l'etape 3 :** aller a un autre niveau, scene a part, touche Action sur une entite, zoom.
 
 ## Global Constraints
 
-- Windows, Python 3.13, pas de nouvelle dépendance, pas de pygame. `pyvkgame` n'est importé ni dans `cinematic`, `dialog`,
+- Windows, Python 3.13, pas de nouvelle dependance, pas de pygame. `pyvkgame` n'est importe ni dans `cinematic`, `dialog`,
   `level`, `ecs_core`, ni dans `editor/` sauf `app.py`, `play.py` et `viewport.py`.
-- `script.py`, `speech.py`, `scene_model.py`, `scene_edits.py`, `scene_checks.py` et `validation.py` n'importent ni fenêtre, ni GPU, ni
+- `script.py`, `speech.py`, `scene_model.py`, `scene_edits.py`, `scene_checks.py` et `validation.py` n'importent ni fenetre, ni GPU, ni
   `game_libs.ui`.
-- Les scènes de l'étape 1 et les dialogues actuels restent valides et se jouent à l'identique. Clés ajoutées, facultatives :
-  `next` (passage), `answers` (point clé d'un dialogue). Un document non modifié n'est pas réécrit.
-- Hors d'une cinématique, rien ne change : les textes avancent seuls et un choix arrête le dialogue.
-- Une scène sans choix n'a qu'un passage, et l'éditeur n'en parle pas.
-- Aucune scène, même abîmée, n'empêche de reprendre la main.
-- Valeurs de la spec : 4 réponses au plus ; touches ignorées 0,3 s à l'apparition du choix ; Haut et Bas choisissent, Action
-  valide ; passer = maintenir Action 1,5 s ; retour de caméra 0,5 s.
-- Interface en français, sans nom interne. Code, docstrings et commentaires en anglais, avec l'en-tête du projet. Commits en
-  français, par chemin, terminés par la ligne `Co-Authored-By` de la session.
-- Un geste ou un réglage vaut une annulation.
-- Les tests n'écrivent jamais dans `assets/` ni `cache/` : `tmp_path` ou les fixtures existantes.
-- **Jamais committés :** `game.py`, `display.py`, `entity_renderer.py`, `gfx.py`, `test_gameplay_scaling.py` (autre session),
-  `example.ai`, `…-bilan.md` et les nouveaux sons de `assets/audio/` (Franck). Aucune tâche n'a besoin d'y toucher.
-- Suite complète : `.venv/Scripts/python.exe -m pytest -q -m gpu` et `-m "not gpu"`, découpée en parties lancées ensemble.
-  Référence : 1354 tests verts.
+- Les scenes de l'etape 1 et les dialogues actuels restent valides et se jouent a l'identique. Cles ajoutees, facultatives :
+  `next` (passage), `answers` (point cle d'un dialogue). Un document non modifie n'est pas reecrit.
+- Hors d'une cinematique, rien ne change : les textes avancent seuls et un choix arrete le dialogue.
+- Une scene sans choix n'a qu'un passage, et l'editeur n'en parle pas.
+- Aucune scene, meme abimee, n'empeche de reprendre la main.
+- Valeurs de la spec : 4 reponses au plus ; touches ignorees 0,3 s a l'apparition du choix ; Haut et Bas choisissent, Action
+  valide ; passer = maintenir Action 1,5 s ; retour de camera 0,5 s.
+- Interface en francais, sans nom interne. Code, docstrings et commentaires en anglais, avec l'en-tete du projet. Commits en
+  francais, par chemin, termines par la ligne `Co-Authored-By` de la session.
+- Un geste ou un reglage vaut une annulation.
+- Les tests n'ecrivent jamais dans `assets/` ni `cache/` : `tmp_path` ou les fixtures existantes.
+- **Jamais committes :** `game.py`, `display.py`, `entity_renderer.py`, `gfx.py`, `test_gameplay_scaling.py` (autre session),
+  `example.ai`, `…-bilan.md` et les nouveaux sons de `assets/audio/` (Franck). Aucune tache n'a besoin d'y toucher.
+- Suite complete : `.venv/Scripts/python.exe -m pytest -q -m gpu` et `-m "not gpu"`, decoupee en parties lancees ensemble.
+  Reference : 1354 tests verts.
 
 ## Review Focus
 
-1. Un joueur qui martèle Action ou Saut quand le choix apparaît : il ne répond pas sans l'avoir voulu (Tâche 3).
-2. Des passages qui tournent en rond sans choix : maintenir Action termine la scène au lieu de figer le jeu (Tâche 4).
-3. « Non » qui ramène à la question : la scène se rejoue autant de fois qu'il faut, et les personnages repartent de là où ils
-   sont (Tâches 2 et 4).
-4. Une réponse renommée, supprimée ou présente dans deux choix d'un même dialogue : le lien suit, ou l'éditeur le dit
-   (Tâches 6 et 10).
-5. Une réponse très longue, ou 4 réponses en 1280x720 : lisibles, sans couvrir le nom de celui qui parle (Tâches 3 et 11).
+1. Un joueur qui martele Action ou Saut quand le choix apparait : il ne repond pas sans l'avoir voulu (Tache 3).
+2. Des passages qui tournent en rond sans choix : maintenir Action termine la scene au lieu de figer le jeu (Tache 4).
+3. « Non » qui ramene a la question : la scene se rejoue autant de fois qu'il faut, et les personnages repartent de la ou ils
+   sont (Taches 2 et 4).
+4. Une reponse renommee, supprimee ou presente dans deux choix d'un meme dialogue : le lien suit, ou l'editeur le dit
+   (Taches 6 et 10).
+5. Une reponse tres longue, ou 4 reponses en 1280x720 : lisibles, sans couvrir le nom de celui qui parle (Taches 3 et 11).
 
 ## Fichiers
 
-| Fichier | Rôle dans cette étape |
+| Fichier | Role dans cette etape |
 |---|---|
-| `game_libs/cinematic/script.py` | format, état hérité, chemins entre passages |
-| `game_libs/cinematic/stage.py` | enchaîner les passages ; décors préparés par chemin |
-| `game_libs/cinematic/player.py`, `game_libs/level_session.py` | réponses, passer, cinématique suivante |
-| `game_libs/dialog/runtime.py` | réponses en jeu |
+| `game_libs/cinematic/script.py` | format, etat herite, chemins entre passages |
+| `game_libs/cinematic/stage.py` | enchainer les passages ; decors prepares par chemin |
+| `game_libs/cinematic/player.py`, `game_libs/level_session.py` | reponses, passer, cinematique suivante |
+| `game_libs/dialog/runtime.py` | reponses en jeu |
 | `editor/speech.py`, `speech_editor.py`, `speech_panels.py` | choix dans un dialogue |
-| `editor/scene_edits.py`, `scene_model.py`, `scene_editor.py` | passage affiché, liens |
-| `editor/scene_passages.py` (nouveau) | onglets, chemin montré, réglages du passage |
-| `editor/scene_settings.py`, `timeline.py` | suite de chaque réponse |
-| `editor/scene_checks.py`, `validation.py` | problèmes |
+| `editor/scene_edits.py`, `scene_model.py`, `scene_editor.py` | passage affiche, liens |
+| `editor/scene_passages.py` (nouveau) | onglets, chemin montre, reglages du passage |
+| `editor/scene_settings.py`, `timeline.py` | suite de chaque reponse |
+| `editor/scene_checks.py`, `validation.py` | problemes |
 
 ---
 
-### Task 1: Format et état hérité
+### Task 1: Format et etat herite
 
 **Files:** Modify `game_libs/cinematic/script.py`. Test `tests/test_cinematic_script.py`, `tests/helpers_scene.py`.
 
 **Interfaces — produces:**
 - `Passage.next: tuple[str, str] | None = None` : `("passage", nom)` ou `("cinematic", nom)`. JSON : `"next": {"passage": "Oui"}`.
-- Point clé d'un dialogue : `{"t": 2, "dialog": "evasion", "answers": {"Oui": "Aider"}}` → `key.values["answers"]`.
+- Point cle d'un dialogue : `{"t": 2, "dialog": "evasion", "answers": {"Oui": "Aider"}}` → `key.values["answers"]`.
 - `Cinematic.passage(name: str) -> Passage`.
-- `Actor.pose: str | None = None` : l'animation imposée ; `Actor.anim` reste celle à montrer.
+- `Actor.pose: str | None = None` : l'animation imposee ; `Actor.anim` reste celle a montrer.
 - `frame_at(passage, t, bases, before: Frame | None = None) -> Frame`.
-- `links(passage) -> list[tuple[float, str]]` : (instant où on le quitte, passage atteint), réponses puis `next`, sans doublon.
-- `Way = tuple[tuple[str, float], ...]` ; `ways(cinematic, name, limit=20) -> list[Way]` : passages traversés avant `name`, chacun avec
-  l'instant où on le quitte, sans repasser deux fois au même ; le plus court d'abord ; `[()]` pour le premier passage ; `[]` si
-  rien n'y mène.
+- `links(passage) -> list[tuple[float, str]]` : (instant ou on le quitte, passage atteint), reponses puis `next`, sans doublon.
+- `Way = tuple[tuple[str, float], ...]` ; `ways(cinematic, name, limit=20) -> list[Way]` : passages traverses avant `name`, chacun avec
+  l'instant ou on le quitte, sans repasser deux fois au meme ; le plus court d'abord ; `[()]` pour le premier passage ; `[]` si
+  rien n'y mene.
 - `helpers_scene.scene(..., passages: list[dict] | None = None)` et `passage(name, *tracks, length=4, next=None) -> dict`.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def branching() -> Cinematic:
     say = {"kind": "dialog", "keys": [{"t": 2, "dialog": "d", "answers": {"Oui": "Aider", "Non": "Fuir"}}]}
-    return parse("s", scene(passages=[passage("Début", say), passage("Aider", next={"passage": "Fin"}),
+    return parse("s", scene(passages=[passage("Debut", say), passage("Aider", next={"passage": "Fin"}),
                                       passage("Fuir", next={"passage": "Fin"}), passage("Fin"), passage("Perdu")]))
 
 
 def test_ways() -> None:
     s = branching()
-    assert ways(s, "Début") == [()]
-    assert ways(s, "Aider") == [(("Début", 2),)]
-    assert ways(s, "Fin") == [(("Début", 2), ("Aider", 4)), (("Début", 2), ("Fuir", 4))]
+    assert ways(s, "Debut") == [()]
+    assert ways(s, "Aider") == [(("Debut", 2),)]
+    assert ways(s, "Fin") == [(("Debut", 2), ("Aider", 4)), (("Debut", 2), ("Fuir", 4))]
     assert ways(s, "Perdu") == []
 
 
@@ -179,26 +179,26 @@ def test_a_pose_is_given_up_when_asked() -> None:
     assert [frame_at(free, t, {}, left).actors["e1"].anim for t in (0, 1)] == ["crouch", "idle"]
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_cinematic_script.py -q` → échecs : `passage`, `ways` introuvables.
-- [ ] **Step 3 : implémenter.** `parse` refuse deux passages du même nom et un lien vers un passage absent (« elle mène au passage
-  « Z », introuvable »). Un acteur hérité garde position, regard, pose, présence et apparence ; sans pose, son `anim` est `idle`. Un
+- [ ] **Step 2 :** `pytest tests/test_cinematic_script.py -q` → echecs : `passage`, `ways` introuvables.
+- [ ] **Step 3 : implementer.** `parse` refuse deux passages du meme nom et un lien vers un passage absent (« elle mene au passage
+  « Z », introuvable »). Un acteur herite garde position, regard, pose, presence et apparence ; sans pose, son `anim` est `idle`. Un
   passage sans `before` donne exactement l'image d'aujourd'hui.
-- [ ] **Step 4 :** même commande → tout passe, anciens tests compris.
-- [ ] **Step 5 :** commit « Cinématiques : passages et suites dans le format ».
+- [ ] **Step 4 :** meme commande → tout passe, anciens tests compris.
+- [ ] **Step 5 :** commit « Cinematiques : passages et suites dans le format ».
 
 ---
 
-### Task 2: Enchaîner les passages sur le niveau
+### Task 2: Enchainer les passages sur le niveau
 
 **Files:** Modify `game_libs/cinematic/stage.py`. Test `tests/test_cinematic_stage.py`.
 
 **Interfaces**
 - Consumes : `frame_at(…, before)`, `ways`, `Cinematic.passage`.
-- Produces : `Stage.start(passage)` peut être rappelé sans `release()` : il continue depuis la dernière image montrée ;
-  `Stage.follow(way: Way) -> None` : joue d'un coup un chemin, pour l'éditeur ; `rewind()` revient à l'état d'avant le premier
+- Produces : `Stage.start(passage)` peut etre rappele sans `release()` : il continue depuis la derniere image montree ;
+  `Stage.follow(way: Way) -> None` : joue d'un coup un chemin, pour l'editeur ; `rewind()` revient a l'etat d'avant le premier
   passage.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def two(session, *second) -> Stage:
@@ -258,42 +258,42 @@ def test_maps_of_each_answer() -> None:
     say = {"kind": "dialog", "keys": [{"t": 0, "dialog": "d", "answers": {"Oui": "A", "Non": "B"}}]}
     parts = [passage(name, {"kind": "tiles", "name": "x", "keys": [{"t": 0, "cells": cells}]})
              for name, cells in zip("AB", halves)]
-    session = open_prison(IDLE, start="evasion", scenes={"evasion": scene(passages=[passage("Début", say), *parts])})
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": scene(passages=[passage("Debut", say), *parts])})
     opened = [{(x, y) for x, y, _ in BARS if tilemap.grid[y][x] == -1} for tilemap in maps_of(session.level)]
     assert opened == [{(x, y) for x, y, _ in half} for half in halves]
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_cinematic_stage.py -q` → échecs : personnage lâché ou barreaux refermés.
-- [ ] **Step 3 : implémenter.** `_cast` garde la première fiche de chaque personnage de la scène. `maps_of` : une suite de tuiles par
-  chemin complet (chemin jusqu'à un passage dont aucun lien ne mène à un passage encore inconnu du chemin), combinée comme
-  aujourd'hui avec les autres scènes, 24 décors au plus par niveau ; au-delà, une ligne dans le journal.
+- [ ] **Step 2 :** `pytest tests/test_cinematic_stage.py -q` → echecs : personnage lache ou barreaux refermes.
+- [ ] **Step 3 : implementer.** `_cast` garde la premiere fiche de chaque personnage de la scene. `maps_of` : une suite de tuiles par
+  chemin complet (chemin jusqu'a un passage dont aucun lien ne mene a un passage encore inconnu du chemin), combinee comme
+  aujourd'hui avec les autres scenes, 24 decors au plus par niveau ; au-dela, une ligne dans le journal.
 - [ ] **Step 4 :** `pytest tests/test_cinematic_stage.py tests/test_cinematic_play.py tests/test_navigation.py -q` → tout passe.
-- [ ] **Step 5 :** commit « Cinématiques : un passage commence où le précédent finit ».
+- [ ] **Step 5 :** commit « Cinematiques : un passage commence ou le precedent finit ».
 
 ---
 
-### Task 3: Réponses dans la boîte de dialogue
+### Task 3: Reponses dans la boite de dialogue
 
 **Files:** Modify `game_libs/dialog/runtime.py`. Test `tests/test_dialog_manual.py`.
 
-**Interfaces — produces (`DialogRuntime`, seulement après `start()`) :**
-- `choosing: bool` : la question est écrite et les réponses sont montrées. `options: list[str]` (4 au plus). `selected: int`.
-- `answers: list[str]` : réponses données depuis `start()`, dans l'ordre.
-- `press()` valide la réponse choisie quand `choosing`, sinon comme aujourd'hui.
-- `move(step: int)` : change de réponse, en boucle ; sans effet hors d'un choix.
-- `skip() -> bool` : va au prochain choix (rend `True`) ou à la fin (rend `False`), sans temps d'attente.
-- `answer_at(point, size) -> int | None` : réponse sous un point de l'écran, pour l'éditeur.
+**Interfaces — produces (`DialogRuntime`, seulement apres `start()`) :**
+- `choosing: bool` : la question est ecrite et les reponses sont montrees. `options: list[str]` (4 au plus). `selected: int`.
+- `answers: list[str]` : reponses donnees depuis `start()`, dans l'ordre.
+- `press()` valide la reponse choisie quand `choosing`, sinon comme aujourd'hui.
+- `move(step: int)` : change de reponse, en boucle ; sans effet hors d'un choix.
+- `skip() -> bool` : va au prochain choix (rend `True`) ou a la fin (rend `False`), sans temps d'attente.
+- `answer_at(point, size) -> int | None` : reponse sous un point de l'ecran, pour l'editeur.
 - `CHOICE_DELAY = 0.3`, `MAX_ANSWERS = 4`.
 
-- [ ] **Step 1 : tests qui échouent.** `ask` démarre, par `start()`, un dialogue « Tu viens ? » (Oui → « Vite ! », Non → rien, « Peut-être »
-  → renvoi vers lui-même) suivi du texte « Fin. ».
+- [ ] **Step 1 : tests qui echouent.** `ask` demarre, par `start()`, un dialogue « Tu viens ? » (Oui → « Vite ! », Non → rien, « Peut-etre »
+  → renvoi vers lui-meme) suivi du texte « Fin. ».
 
 ```python
 def test_answers_show_once_the_question_is_written(ask) -> None:
     talk = ask()
     assert not talk.choosing
     talk.press()
-    assert talk.choosing and talk.options == ["Oui", "Non", "Peut-être"] and talk.selected == 0
+    assert talk.choosing and talk.options == ["Oui", "Non", "Peut-etre"] and talk.selected == 0
 
 
 def test_presses_are_ignored_at_first(ask) -> None:
@@ -323,7 +323,7 @@ def test_an_answer_may_ask_again(ask) -> None:
     talk = choosing(ask())
     talk.move(-1)
     talk.press()
-    assert talk._lines == ["Tu viens ?"] and not talk.choosing and talk.answers == ["Peut-être"]
+    assert talk._lines == ["Tu viens ?"] and not talk.choosing and talk.answers == ["Peut-etre"]
 
 
 def test_skip_stops_at_a_choice(ask) -> None:
@@ -355,30 +355,30 @@ def test_answers_fit(ask_long, size) -> None:
     assert [ask_long.answer_at(p.center, size) for p in places] == [0, 1, 2, 3]
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_dialog_manual.py -q` → échecs : `choosing` introuvable.
-- [ ] **Step 3 : implémenter**, avec `answer_places(size) -> list[Rect]`. Les réponses sont alignées à droite de la boîte, au-dessus du nom, larges
-  de 60 % de la boîte au plus, passant à la ligne au besoin ; la réponse choisie est encadrée et précédée d'un triangle dessiné.
-  Un choix sans réponse se comporte comme un texte. `skip()` s'arrête après 200 textes.
+- [ ] **Step 2 :** `pytest tests/test_dialog_manual.py -q` → echecs : `choosing` introuvable.
+- [ ] **Step 3 : implementer**, avec `answer_places(size) -> list[Rect]`. Les reponses sont alignees a droite de la boite, au-dessus du nom, larges
+  de 60 % de la boite au plus, passant a la ligne au besoin ; la reponse choisie est encadree et precedee d'un triangle dessine.
+  Un choix sans reponse se comporte comme un texte. `skip()` s'arrete apres 200 textes.
 - [ ] **Step 4 :** `pytest tests/test_dialog_manual.py tests/test_dialog_play.py -q` → tout passe.
-- [ ] **Step 5 :** commit « Dialogues : réponses du joueur ».
+- [ ] **Step 5 :** commit « Dialogues : reponses du joueur ».
 
 ---
 
-### Task 4: Répondre pendant une scène
+### Task 4: Repondre pendant une scene
 
 **Files:** Modify `game_libs/cinematic/player.py`, `game_libs/level_session.py`. Test `tests/test_cinematic_play.py`, `tests/helpers_scene.py`.
 
 **Interfaces**
-- Consumes : Tâches 1 à 3.
-- Produces : `CinematicPlayer(session, name, by, carry: tuple[float, float] | None = None)` (noir et bandes laissés par la scène
-  précédente) ; `CinematicPlayer.following: str | None` (cinématique demandée à la fin) ; `CinematicPlayer.passage: Passage`.
-- `helpers_scene.choice_scene() -> dict` : « Début » (dialogue « question » à 2 s, `Oui` → « Aider », `Non` sans suite, point clé de `e1`
-  à 3 s en x = 700) et « Aider » (`e1` va en x = 900 en 1 s, barreaux ouverts à 1 s, musique « run », noir 100 % à 2 s).
-- `helpers_scene.answer(session, hands, text)` : relâche tout, attend le choix, passe le délai, va sur la réponse, valide.
-- `helpers_scene.hold(session, hands, seconds)` : relâche Action un pas (sinon elle ne compte pas), puis la maintient, et la
-  laisse enfoncée.
+- Consumes : Taches 1 a 3.
+- Produces : `CinematicPlayer(session, name, by, carry: tuple[float, float] | None = None)` (noir et bandes laisses par la scene
+  precedente) ; `CinematicPlayer.following: str | None` (cinematique demandee a la fin) ; `CinematicPlayer.passage: Passage`.
+- `helpers_scene.choice_scene() -> dict` : « Debut » (dialogue « question » a 2 s, `Oui` → « Aider », `Non` sans suite, point cle de `e1`
+  a 3 s en x = 700) et « Aider » (`e1` va en x = 900 en 1 s, barreaux ouverts a 1 s, musique « run », noir 100 % a 2 s).
+- `helpers_scene.answer(session, hands, text)` : relache tout, attend le choix, passe le delai, va sur la reponse, valide.
+- `helpers_scene.hold(session, hands, seconds)` : relache Action un pas (sinon elle ne compte pas), puis la maintient, et la
+  laisse enfoncee.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def test_an_answer_leads_to_its_passage(hands) -> None:
@@ -394,7 +394,7 @@ def test_an_answer_without_passage_goes_on(hands) -> None:
     session = open_prison(IDLE, start="evasion", scenes={"evasion": choice_scene()})
     answer(session, hands, "Non")
     run(session, 1.2)
-    assert session.cinematic.passage.name == "Début" and pos(session, "e1")[0] == 700 and not opened(session)
+    assert session.cinematic.passage.name == "Debut" and pos(session, "e1")[0] == 700 and not opened(session)
 
 
 def test_jump_does_not_answer_but_up_chooses(hands) -> None:
@@ -424,7 +424,7 @@ def test_skipping_waits_for_the_answer_and_ends_the_same(hands, reply, when) -> 
 
 def test_the_last_answer_with_a_passage_wins(hands) -> None:
     """Two choices in one dialog: the first leads to « A », the second to « B », then to nothing."""
-    for replies, expected in ((("a", "b"), "B"), (("a", "rien"), "A"), (("rien", "rien"), "Début")):
+    for replies, expected in ((("a", "b"), "B"), (("a", "rien"), "A"), (("rien", "rien"), "Debut")):
         session = two_choices()
         for reply in replies:
             answer(session, hands, reply)
@@ -433,12 +433,12 @@ def test_the_last_answer_with_a_passage_wins(hands) -> None:
 
 
 def test_asking_again(hands) -> None:
-    """« Non » leads back to « Début »."""
+    """« Non » leads back to « Debut »."""
     session = open_prison(IDLE, start="evasion", scenes={"evasion": again_scene()})
     for _ in range(3):
         answer(session, hands, "Non")
         run(session, DT)
-        assert session.cinematic.passage.name == "Début" and session.cinematic.t < 0.2
+        assert session.cinematic.passage.name == "Debut" and session.cinematic.t < 0.2
     answer(session, hands, "Oui")
     finish(session, hands)
     assert session.cinematic is None and not session.engine.held
@@ -478,17 +478,17 @@ def test_a_scene_that_cannot_follow_gives_the_hand_back(hands, name) -> None:
     assert session.cinematic is None and not session.engine.held
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_cinematic_play.py -q` → échecs : le dialogue s'arrête au choix.
-- [ ] **Step 3 : implémenter.** `Haut`/`Bas` ne comptent qu'à l'état `PRESSED`. `_finish` devient : jusqu'à la fin ou au prochain choix, faire
-  passer chaque dialogue par `skip()`, appliquer la dernière musique, suivre `next` ; un passage revu sans choix depuis le début
-  du saut termine la scène. `LevelSession._step` remplace dans le même pas un lecteur qui a un `following` jouable (règles
-  « déjà jouée » et « peut se rejouer » inchangées), et sinon le laisse revenir comme aujourd'hui.
+- [ ] **Step 2 :** `pytest tests/test_cinematic_play.py -q` → echecs : le dialogue s'arrete au choix.
+- [ ] **Step 3 : implementer.** `Haut`/`Bas` ne comptent qu'a l'etat `PRESSED`. `_finish` devient : jusqu'a la fin ou au prochain choix, faire
+  passer chaque dialogue par `skip()`, appliquer la derniere musique, suivre `next` ; un passage revu sans choix depuis le debut
+  du saut termine la scene. `LevelSession._step` remplace dans le meme pas un lecteur qui a un `following` jouable (regles
+  « deja jouee » et « peut se rejouer » inchangees), et sinon le laisse revenir comme aujourd'hui.
 - [ ] **Step 4 :** `pytest tests/test_cinematic_play.py tests/test_level_session.py tests/test_scenes_smoke.py -q` → tout passe.
-- [ ] **Step 5 :** commit « Cinématiques : répondre, et suivre sa réponse ».
+- [ ] **Step 5 :** commit « Cinematiques : repondre, et suivre sa reponse ».
 
 ---
 
-### Task 5: Un choix dans un dialogue de l'éditeur (sans fenêtre)
+### Task 5: Un choix dans un dialogue de l'editeur (sans fenetre)
 
 **Files:** Modify `editor/speech.py`. Test `tests/test_editor_speech.py`.
 
@@ -511,13 +511,13 @@ class Choice:
     speakers: list[str]
 ```
 
-- `Speech.choice: Choice | None = None` ; `paragraphs`/`speakers` = avant le choix ; `goto` = tout à la fin. `blocks` reste réservé à ce qui
+- `Speech.choice: Choice | None = None` ; `paragraphs`/`speakers` = avant le choix ; `goto` = tout a la fin. `blocks` reste reserve a ce qui
   n'est pas modifiable.
-- `following(speech) -> list[str]` : dialogues vers lesquels il mène, réponses comprises. Remplace `gotos(...)` dans `SpeechEditor.tied()`.
-- `answers_of(name, find) -> list[str]` : réponses que le dialogue peut proposer, renvois compris, sans doublon, dans l'ordre.
+- `following(speech) -> list[str]` : dialogues vers lesquels il mene, reponses comprises. Remplace `gotos(...)` dans `SpeechEditor.tied()`.
+- `answers_of(name, find) -> list[str]` : reponses que le dialogue peut proposer, renvois compris, sans doublon, dans l'ordre.
 - `loops(name, find)` : vrai seulement s'il existe un tour complet sans choix.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def test_main_can_be_changed() -> None:
@@ -545,7 +545,7 @@ def test_an_answer_the_language_cannot_say(text) -> None:
 
 
 def test_two_answers_with_the_same_text() -> None:
-    with pytest.raises(Unwritable, match="même"):
+    with pytest.raises(Unwritable, match="meme"):
         write([asked("Oui", "Oui")])
 
 
@@ -558,29 +558,29 @@ def test_a_question_asked_again_is_not_endless() -> None:
     assert not loops("a", find_in(ASKED_AGAIN)) and loops("rond", find_in(ROUND))
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_editor_speech.py -q` → échecs : `choice` introuvable.
-- [ ] **Step 3 : implémenter.** Un choix sans question s'écrit sans `<paragraph>`.
-- [ ] **Step 4 :** même commande → tout passe.
-- [ ] **Step 5 :** commit « Éditeur : un choix dans un dialogue ».
+- [ ] **Step 2 :** `pytest tests/test_editor_speech.py -q` → echecs : `choice` introuvable.
+- [ ] **Step 3 : implementer.** Un choix sans question s'ecrit sans `<paragraph>`.
+- [ ] **Step 4 :** meme commande → tout passe.
+- [ ] **Step 5 :** commit « Editeur : un choix dans un dialogue ».
 
 ---
 
-### Task 6: Modifier un choix dans l'éditeur
+### Task 6: Modifier un choix dans l'editeur
 
 **Files:** Modify `editor/speech_editor.py`, `editor/speech_panels.py`, `editor/scene_model.py`. Test `tests/test_editor_speech_panels.py`,
 `tests/test_editor_scene_model.py`.
 
 **Interfaces**
-- Consumes : Tâche 5, `DialogRuntime` de la Tâche 3.
-- Produces : `EditorModel.rename_answer(dialogs: set[str], old: str, new: str) -> None` : dans les scènes de `scenes_here()`, change la clé
-  `answers` des points clés disant un de ces dialogues ; à appeler entre `history.begin` et `history.end`.
-- Un texte se désigne par `Place = tuple[str | int, int]` : `("before", i)`, `("question", 0)`, `(réponse, i)`, `("after", i)`. `paragraph` et `typing` de
+- Consumes : Tache 5, `DialogRuntime` de la Tache 3.
+- Produces : `EditorModel.rename_answer(dialogs: set[str], old: str, new: str) -> None` : dans les scenes de `scenes_here()`, change la cle
+  `answers` des points cles disant un de ces dialogues ; a appeler entre `history.begin` et `history.end`.
+- Un texte se designe par `Place = tuple[str | int, int]` : `("before", i)`, `("question", 0)`, `(reponse, i)`, `("after", i)`. `paragraph` et `typing` de
   `SpeechEditor` deviennent des `Place` ; `set_paragraph`, `move_paragraph`, `remove_paragraph`, `set_speaker` et
   `add_paragraph(part)` les prennent.
 - `SpeechEditor` : `add_choice()`, `remove_choice()`, `add_answer()`, `set_answer(i, texte)`, `move_answer(i, pas)`, `remove_answer(i)`,
   `set_answer_goto(i, nom)`.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def test_make_a_choice_with_the_mouse(speech) -> None:
@@ -600,13 +600,13 @@ def test_each_change_is_one_undo(speech) -> None: ...      # add_choice, set_ans
 
 def test_no_more_than_four_answers(speech) -> None:
     app = speech(FOUR)
-    assert not enabled(app, "speech:answer:add") and "4 réponses au plus" in tooltip(app, "speech:answer:add")
+    assert not enabled(app, "speech:answer:add") and "4 reponses au plus" in tooltip(app, "speech:answer:add")
 
 
 def test_removing_the_choice_keeps_the_texts_after_it(speech) -> None:
     app = speech(WITH_TEXT_AFTER)
     app.speech.remove_choice()
-    assert app.speech.speech.paragraphs == ["Avant", "Après"] and app.speech.speech.choice is None
+    assert app.speech.speech.paragraphs == ["Avant", "Apres"] and app.speech.speech.choice is None
 
 
 def test_renaming_an_answer_follows_in_the_scenes(speech_and_scene) -> None:
@@ -632,35 +632,35 @@ def test_the_preview_plays_the_choice(speech) -> None:
 ```
 
   `test_each_change_is_one_undo` parcourt les cinq actions : chacune change le texte du document, et une seule annulation le rend identique.
-- [ ] **Step 2 :** `pytest tests/test_editor_speech_panels.py tests/test_editor_scene_model.py -q` → échecs : bouton `speech:choice` absent.
-- [ ] **Step 3 : implémenter.** « Ajouter un choix » met « Oui » et « Non ». Les textes d'une réponse sont en retrait sous elle, puis « Puis »
-  (« La suite » par défaut, ou un dialogue). « Lire » avance seul sauf au choix, qui attend un clic ; il utilise donc `start()` et
-  `press()` au rythme de `start_autorun`. Sous le choix : « Le joueur ne peut répondre que pendant une cinématique. »
-- [ ] **Step 4 :** même commande, plus `tests/test_editor_speech.py` → tout passe. Regarder une capture en 1280x720 et 1920x1080.
-- [ ] **Step 5 :** commit « Éditeur : créer un choix ».
+- [ ] **Step 2 :** `pytest tests/test_editor_speech_panels.py tests/test_editor_scene_model.py -q` → echecs : bouton `speech:choice` absent.
+- [ ] **Step 3 : implementer.** « Ajouter un choix » met « Oui » et « Non ». Les textes d'une reponse sont en retrait sous elle, puis « Puis »
+  (« La suite » par defaut, ou un dialogue). « Lire » avance seul sauf au choix, qui attend un clic ; il utilise donc `start()` et
+  `press()` au rythme de `start_autorun`. Sous le choix : « Le joueur ne peut repondre que pendant une cinematique. »
+- [ ] **Step 4 :** meme commande, plus `tests/test_editor_speech.py` → tout passe. Regarder une capture en 1280x720 et 1920x1080.
+- [ ] **Step 5 :** commit « Editeur : creer un choix ».
 
 ---
 
-### Task 7: Le passage affiché
+### Task 7: Le passage affiche
 
 **Files:** Modify `editor/scene_edits.py`, `editor/scene_model.py`, `editor/scene_editor.py`, `editor/scene_panels.py`. Test
 `tests/test_editor_scene_edits.py`, `tests/test_editor_scene.py`, `tests/test_editor_scene_model.py`.
 
 **Interfaces — produces:**
-- `scene_edits` : toutes les fonctions qui prenaient une scène prennent un *passage* (`{"name", "length", "tracks", "next"?}`), sauf
-  `new_scene`, `tidy` (tous les passages) et `shifted`. Nouvelles, sur la scène entière : `passage_of(whole, name) -> dict`,
-  `add_passage(whole, name=None) -> str` (« Passage 2 »… s'il n'est pas nommé), `rename_passage(whole, old, new)` (liens compris),
-  `remove_passage(whole, name)` (liens retirés), `link_answer(passage, track, t, answer, target: str | None)`,
+- `scene_edits` : toutes les fonctions qui prenaient une scene prennent un *passage* (`{"name", "length", "tracks", "next"?}`), sauf
+  `new_scene`, `tidy` (tous les passages) et `shifted`. Nouvelles, sur la scene entiere : `passage_of(whole, name) -> dict`,
+  `add_passage(whole, name=None) -> str` (« Passage 2 »… s'il n'est pas nomme), `rename_passage(whole, old, new)` (liens compris),
+  `remove_passage(whole, name)` (liens retires), `link_answer(passage, track, t, answer, target: str | None)`,
   `set_next(passage, target: tuple[str, str] | None)`.
-- `SceneEditor.whole: dict | None`, `SceneEditor.data` : le passage affiché ; `SceneEditor.shown: str` son nom.
-- `edit(label, action, rank=None)` et `try_out(...)` donnent le passage à l'action ; `edit_scene(label, action)` donne la scène.
+- `SceneEditor.whole: dict | None`, `SceneEditor.data` : le passage affiche ; `SceneEditor.shown: str` son nom.
+- `edit(label, action, rank=None)` et `try_out(...)` donnent le passage a l'action ; `edit_scene(label, action)` donne la scene.
 - `show_passage(name)`, `ways: list[Way]`, `way: int`, `choose_way(i)`.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def test_changes_go_to_the_passage_shown(branches) -> None:
-    app = branches()                            # « Début » (Oui -> Aider), « Aider »
+    app = branches()                            # « Debut » (Oui -> Aider), « Aider »
     app.scene.show_passage("Aider")
     app.scene.add_track("sound")
     whole = app.model.cinematic("evasion")
@@ -695,7 +695,7 @@ def test_undo_shows_the_passage_it_changes(branches) -> None:
     app = branches()
     app.scene.show_passage("Aider")
     app.scene.add_track("sound")
-    app.scene.show_passage("Début")
+    app.scene.show_passage("Debut")
     app.undo()
     assert app.scene.shown == "Aider" and len(app.scene.data["tracks"]) == 1
 
@@ -705,7 +705,7 @@ def test_undo_of_the_passage_shown(branches) -> None:
     app.scene.edit_scene("Ajouter un passage", lambda whole: edits.add_passage(whole, "Neuf"))
     app.scene.show_passage("Neuf")
     app.undo()
-    assert app.scene.shown == "Début" and not app.message_error
+    assert app.scene.shown == "Debut" and not app.message_error
 
 
 def test_rename_and_remove_follow_the_links() -> None:
@@ -716,27 +716,27 @@ def test_rename_and_remove_follow_the_links() -> None:
     assert whole["passages"][0]["tracks"][0]["keys"][0].get("answers", {}) == {} and len(whole["passages"]) == 1
 ```
 
-- [ ] **Step 2 :** lancer les trois fichiers → échecs : `show_passage` introuvable.
-- [ ] **Step 3 : implémenter.** `_restage` : `stage.follow(way)` puis `start(passage)`, les pistes cassées des passages traversés étant laissées de
-  côté elles aussi. Le chemin retenu est oublié s'il n'existe plus. `scene:replay` passe par `edit_scene`. Changer de passage vide la
-  sélection et remet le curseur à 0. Adapter les tests existants qui passaient une scène à `edits`, sans changer ce qu'ils vérifient.
+- [ ] **Step 2 :** lancer les trois fichiers → echecs : `show_passage` introuvable.
+- [ ] **Step 3 : implementer.** `_restage` : `stage.follow(way)` puis `start(passage)`, les pistes cassees des passages traverses etant laissees de
+  cote elles aussi. Le chemin retenu est oublie s'il n'existe plus. `scene:replay` passe par `edit_scene`. Changer de passage vide la
+  selection et remet le curseur a 0. Adapter les tests existants qui passaient une scene a `edits`, sans changer ce qu'ils verifient.
 - [ ] **Step 4 :** `pytest tests/test_editor_scene*.py tests/test_editor_timeline.py -q` → tout passe.
-- [ ] **Step 5 :** commit « Éditeur : passages d'une cinématique ».
+- [ ] **Step 5 :** commit « Editeur : passages d'une cinematique ».
 
 ---
 
-### Task 8: Onglets, suites et réponses à l'écran
+### Task 8: Onglets, suites et reponses a l'ecran
 
 **Files:** Create `editor/scene_passages.py`. Modify `editor/scene_settings.py`, `editor/scene_panels.py`, `editor/timeline.py`, `editor/app.py`. Test
 `tests/test_editor_scene_passages.py`.
 
 **Interfaces**
-- Consumes : Tâches 5 et 7.
-- Produces : `passage_tabs(app, rect) -> Rect` (rend la place restante, et `rect` inchangé quand il n'y a qu'un passage),
-  `passage_lines(app, lines)` (réglages : nom, « À la fin », « Supprimer ce passage… »), `answers_lines(panel)` (dans les réglages d'un
+- Consumes : Taches 5 et 7.
+- Produces : `passage_tabs(app, rect) -> Rect` (rend la place restante, et `rect` inchange quand il n'y a qu'un passage),
+  `passage_lines(app, lines)` (reglages : nom, « A la fin », « Supprimer ce passage… »), `answers_lines(panel)` (dans les reglages d'un
   dialogue). Identifiants : `passage:<nom>`, `passage:way`, `passage:name`, `passage:next`, `passage:remove`, `answer:<i>:to`.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def test_a_scene_without_choice_does_not_speak_of_passages(stage) -> None:
@@ -748,12 +748,12 @@ def test_a_scene_without_choice_does_not_speak_of_passages(stage) -> None:
 def test_make_a_passage_for_an_answer(stage) -> None:
     app = stage(scenes={"evasion": asking()})   # says « question », no answer linked yet
     select_dialog(app)
-    assert panel_answers(app) == [("Oui", "La scène continue"), ("Non", "La scène continue")]
+    assert panel_answers(app) == [("Oui", "La scene continue"), ("Non", "La scene continue")]
     pick(app, "answer:0:to", "Nouveau passage")
     assert app.scene.shown == "Oui"             # named after the answer, and shown
     assert link(app) == {"Oui": "Oui"} and shown(app, "passage:Oui")
     app.undo()
-    assert app.scene.shown == "Début" and link(app) == {} and not app.model.dirty
+    assert app.scene.shown == "Debut" and link(app) == {} and not app.model.dirty
 
 
 def test_link_to_a_passage_that_exists_then_none(branches) -> None:
@@ -761,14 +761,14 @@ def test_link_to_a_passage_that_exists_then_none(branches) -> None:
     select_dialog(app)
     pick(app, "answer:1:to", "Aider")
     assert link(app) == {"Oui": "Aider", "Non": "Aider"}
-    pick(app, "answer:1:to", "La scène continue")
+    pick(app, "answer:1:to", "La scene continue")
     assert link(app) == {"Oui": "Aider"}
 
 
 def test_what_comes_after_a_passage(branches) -> None:
     app = branches(others=["suite"])
     app.drive.click_on("passage:Aider")
-    assert options(app, "passage:next") == ["Rendre la main", "Passages", "Début", "Cinématiques", "suite"]
+    assert options(app, "passage:next") == ["Rendre la main", "Passages", "Debut", "Cinematiques", "suite"]
     pick(app, "passage:next", "suite")
     assert app.model.cinematic("evasion")["passages"][1]["next"] == {"cinematic": "suite"}
 
@@ -776,7 +776,7 @@ def test_what_comes_after_a_passage(branches) -> None:
 def test_rename_a_passage(branches) -> None:
     app = branches()
     app.drive.click_on("passage:Aider")
-    fill(app, "passage:name", "Début")
+    fill(app, "passage:name", "Debut")
     assert app.message_error and app.scene.shown == "Aider"
     fill(app, "passage:name", "Secours")
     assert app.scene.shown == "Secours" and link_from_start(app) == {"Oui": "Secours"}
@@ -788,7 +788,7 @@ def test_remove_a_passage_asks_when_something_leads_to_it(branches) -> None:
     app.drive.click_on("passage:remove")
     assert "Oui" in app.dialog.text
     app.drive.click_on("dialog:0")
-    assert app.scene.shown == "Début" and not shown(app, "passage:")
+    assert app.scene.shown == "Debut" and not shown(app, "passage:")
 
 
 def test_the_first_passage_cannot_be_removed(branches) -> None:
@@ -804,25 +804,25 @@ def test_changing_the_dialog_forgets_its_answers(branches) -> None:
     assert link(app) == {}
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_editor_scene_passages.py -q` → échecs : module absent.
-- [ ] **Step 3 : implémenter.** Les onglets sont sur une rangée au-dessus de la ligne de temps, le premier passage d'abord ; la rangée défile à
-  la molette. À droite, « Vu après : Début → Aider » n'apparaît que s'il y a plusieurs chemins. Un passage que rien n'atteint porte
-  « ! » et l'infobulle « Aucune réponse n'y mène ». Une liaison vers une réponse disparue est listée avec un bouton ×. Sur la ligne de
-  temps, le bloc d'un dialogue à choix se termine par « ? ». `cinematic_uses` compte aussi les scènes qui mènent à une autre.
-- [ ] **Step 4 :** même commande, plus `tests/test_editor_scene_model.py tests/test_editor_timeline.py` → tout passe. Captures en 1280x720 et
+- [ ] **Step 2 :** `pytest tests/test_editor_scene_passages.py -q` → echecs : module absent.
+- [ ] **Step 3 : implementer.** Les onglets sont sur une rangee au-dessus de la ligne de temps, le premier passage d'abord ; la rangee defile a
+  la molette. A droite, « Vu apres : Debut → Aider » n'apparait que s'il y a plusieurs chemins. Un passage que rien n'atteint porte
+  « ! » et l'infobulle « Aucune reponse n'y mene ». Une liaison vers une reponse disparue est listee avec un bouton ×. Sur la ligne de
+  temps, le bloc d'un dialogue a choix se termine par « ? ». `cinematic_uses` compte aussi les scenes qui menent a une autre.
+- [ ] **Step 4 :** meme commande, plus `tests/test_editor_scene_model.py tests/test_editor_timeline.py` → tout passe. Captures en 1280x720 et
   1920x1080 avec 1, 3 et 8 passages.
-- [ ] **Step 5 :** commit « Éditeur : suite de chaque réponse ».
+- [ ] **Step 5 :** commit « Editeur : suite de chaque reponse ».
 
 ---
 
-### Task 9: Jouer un choix dans l'éditeur
+### Task 9: Jouer un choix dans l'editeur
 
 **Files:** Modify `editor/scene_editor.py`, `editor/viewport.py`. Test `tests/test_editor_scene_play.py`.
 
 **Interfaces — consumes :** `DialogRuntime.move/answer_at/answers`, `show_passage`, `Viewport.game_place`. **Produces :**
-`Viewport.game_pixel(screen) -> tuple[float, float] | None` : point de l'écran du jeu sous la souris.
+`Viewport.game_pixel(screen) -> tuple[float, float] | None` : point de l'ecran du jeu sous la souris.
 
-- [ ] **Step 1 : tests qui échouent**
+- [ ] **Step 1 : tests qui echouent**
 
 ```python
 def test_answer_with_the_mouse_shows_its_passage(branches) -> None:
@@ -837,7 +837,7 @@ def test_answer_with_the_keyboard(branches) -> None:
     app.drive.key(keys.DOWN)
     app.drive.key(keys.SPACE)
     wait(app, 0.2)
-    assert app.scene.shown == "Début" and app.scene.playing and app.scene.cursor > 2
+    assert app.scene.shown == "Debut" and app.scene.playing and app.scene.cursor > 2
 
 
 def test_a_click_beside_the_answers_does_not_answer(branches) -> None:
@@ -866,7 +866,7 @@ def test_rewind_goes_back_to_where_play_started(branches) -> None:
     app = playing_to_choice(branches())
     app.drive.click(*answer_on_map(app, "Oui"))
     app.scene.rewind()
-    assert app.scene.shown == "Début" and app.scene.cursor == 0
+    assert app.scene.shown == "Debut" and app.scene.cursor == 0
 
 
 def test_the_editor_and_the_game_show_the_same(branches, hands) -> None:
@@ -874,32 +874,32 @@ def test_the_editor_and_the_game_show_the_same(branches, hands) -> None:
     assert in_the_editor(branches(), "Aider", 1.0) == in_the_game(hands, "Oui", 1.0)
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_editor_scene_play.py -q` → échecs : le dialogue s'arrête au choix.
-- [ ] **Step 3 : implémenter.** Le chemin montré pour le passage atteint est celui qui vient d'être joué ; après plus d'un tour, le plus court. Une fin
-  vers une autre cinématique arrête la lecture avec le message « La cinématique « suite » prend la suite. »
-- [ ] **Step 4 :** même commande → tout passe.
-- [ ] **Step 5 :** commit « Éditeur : répondre en jouant une scène ».
+- [ ] **Step 2 :** `pytest tests/test_editor_scene_play.py -q` → echecs : le dialogue s'arrete au choix.
+- [ ] **Step 3 : implementer.** Le chemin montre pour le passage atteint est celui qui vient d'etre joue ; apres plus d'un tour, le plus court. Une fin
+  vers une autre cinematique arrete la lecture avec le message « La cinematique « suite » prend la suite. »
+- [ ] **Step 4 :** meme commande → tout passe.
+- [ ] **Step 5 :** commit « Editeur : repondre en jouant une scene ».
 
 ---
 
-### Task 10: Problèmes signalés
+### Task 10: Problemes signales
 
 **Files:** Modify `editor/scene_checks.py`, `editor/validation.py`, `editor/app.py`. Test `tests/test_editor_validation.py`.
 
 **Interfaces — consumes :** `ways`, `frame_at(…, before)`, `answers_of`, `following`. **Produces :** `Problem.passage: str = ""`, qu'un clic ouvre.
 
-| Problème | Texte | Bloquant |
+| Probleme | Texte | Bloquant |
 |---|---|---|
-| cinématique suivante absente | « La cinématique « evasion » mène à « suite », introuvable. » | oui |
-| cinématique suivante d'un autre niveau | « … mène à « suite », qui se passe dans un autre niveau : elle ne se jouera pas. » | non |
-| passage jamais atteint | « Aucune réponse ne mène au passage « Perdu » de la cinématique « evasion ». » | non |
-| réponse sans suite | « La réponse « Non » n'a pas de suite alors que d'autres en ont une : la scène continuera. » | non |
-| lien vers une réponse disparue | « La réponse « Oui » n'existe plus dans le dialogue « question ». » | non |
+| cinematique suivante absente | « La cinematique « evasion » mene a « suite », introuvable. » | oui |
+| cinematique suivante d'un autre niveau | « … mene a « suite », qui se passe dans un autre niveau : elle ne se jouera pas. » | non |
+| passage jamais atteint | « Aucune reponse ne mene au passage « Perdu » de la cinematique « evasion ». » | non |
+| reponse sans suite | « La reponse « Non » n'a pas de suite alors que d'autres en ont une : la scene continuera. » | non |
+| lien vers une reponse disparue | « La reponse « Oui » n'existe plus dans le dialogue « question ». » | non |
 | passages sans fin | « Les passages « A » et « B » se suivent sans fin. » | non |
-| scènes sans fin | « Les cinématiques « a » et « b » se relancent sans fin. » (toutes « peut se rejouer ») | non |
-| plus de 4 réponses | « Le dialogue « question » propose 5 réponses : seules les 4 premières s'affichent. » | non |
+| scenes sans fin | « Les cinematiques « a » et « b » se relancent sans fin. » (toutes « peut se rejouer ») | non |
+| plus de 4 reponses | « Le dialogue « question » propose 5 reponses : seules les 4 premieres s'affichent. » | non |
 
-- [ ] **Step 1 : tests qui échouent** : un test par ligne du tableau (texte exact, bloquant ou non, passage), et :
+- [ ] **Step 1 : tests qui echouent** : un test par ligne du tableau (texte exact, bloquant ou non, passage), et :
 
 ```python
 def test_a_choice_is_a_problem_only_outside_scenes(staged) -> None:
@@ -923,35 +923,35 @@ def test_the_end_is_that_of_the_last_passages(staged) -> None:
     assert staged(black_then_clear()) == []
 ```
 
-- [ ] **Step 2 :** `pytest tests/test_editor_validation.py -q` → échecs attendus sur les nouveaux tests seulement.
-- [ ] **Step 3 : implémenter.** Chaque passage est vérifié pour chacun de ses chemins, un même problème n'étant dit qu'une fois. « Finit au noir » et
-  « le joueur est absent à la fin » ne valent que pour un passage dont la fin rend la main.
-- [ ] **Step 4 :** même commande → tout passe. Mesurer `check()` : 20 scènes de 4 passages, 10 pistes, 10 points → 100 ms au plus.
-- [ ] **Step 5 :** commit « Éditeur : problèmes des choix et des passages ».
+- [ ] **Step 2 :** `pytest tests/test_editor_validation.py -q` → echecs attendus sur les nouveaux tests seulement.
+- [ ] **Step 3 : implementer.** Chaque passage est verifie pour chacun de ses chemins, un meme probleme n'etant dit qu'une fois. « Finit au noir » et
+  « le joueur est absent a la fin » ne valent que pour un passage dont la fin rend la main.
+- [ ] **Step 4 :** meme commande → tout passe. Mesurer `check()` : 20 scenes de 4 passages, 10 pistes, 10 points → 100 ms au plus.
+- [ ] **Step 5 :** commit « Editeur : problemes des choix et des passages ».
 
 ---
 
-### Task 11: Parcours complet, fluidité, mode d'emploi
+### Task 11: Parcours complet, fluidite, mode d'emploi
 
 **Files:** Modify `README.md`, `tests/test_editor_scene_journey.py`.
 
-- [ ] **Step 1 : parcours, à la souris et au clavier,** depuis un niveau vide : la scène de la prison, où l'acolyte demande « Je te sors de là ? ».
+- [ ] **Step 1 : parcours, a la souris et au clavier,** depuis un niveau vide : la scene de la prison, ou l'acolyte demande « Je te sors de la ? ».
   « Oui » ouvre les barreaux et il part devant ; « Pas encore » le fait patienter, puis repose la question. Enregistrer, rouvrir,
-  jouer avec F5 : répondre « Pas encore » puis « Oui », et vérifier barreaux ouverts, main rendue, acolyte qui suit le héros. Le même
-  test refait la scène en la passant avec Action et doit finir dans le même état.
-- [ ] **Step 2 : fluidité :** 8 passages de 10 personnages et 50 points, dernier passage affiché : déplacer le curseur, modifier un point et jouer
-  tiennent chacun en 16 ms (médiane), comme `test_a_long_scene_stays_fluid`.
-- [ ] **Step 3 :** lancer les deux → s'ils échouent, corriger le code, pas la limite.
-- [ ] **Step 4 : README**, à la suite de « Making a scene » : ajouter un choix à un dialogue, donner une suite à une réponse, revenir à la
-  question, enchaîner une autre cinématique, touches en jeu (Haut/Bas, Action).
-- [ ] **Step 5 :** suite complète → aucun échec. Captures du choix en jeu, en 1280x720 et 1920x1080, avec et sans nom.
-- [ ] **Step 6 :** commit « Cinématiques : parcours des choix, mode d'emploi ».
+  jouer avec F5 : repondre « Pas encore » puis « Oui », et verifier barreaux ouverts, main rendue, acolyte qui suit le heros. Le meme
+  test refait la scene en la passant avec Action et doit finir dans le meme etat.
+- [ ] **Step 2 : fluidite :** 8 passages de 10 personnages et 50 points, dernier passage affiche : deplacer le curseur, modifier un point et jouer
+  tiennent chacun en 16 ms (mediane), comme `test_a_long_scene_stays_fluid`.
+- [ ] **Step 3 :** lancer les deux → s'ils echouent, corriger le code, pas la limite.
+- [ ] **Step 4 : README**, a la suite de « Making a scene » : ajouter un choix a un dialogue, donner une suite a une reponse, revenir a la
+  question, enchainer une autre cinematique, touches en jeu (Haut/Bas, Action).
+- [ ] **Step 5 :** suite complete → aucun echec. Captures du choix en jeu, en 1280x720 et 1920x1080, avec et sans nom.
+- [ ] **Step 6 :** commit « Cinematiques : parcours des choix, mode d'emploi ».
 
 ---
 
-## Vérification finale
+## Verification finale
 
-- `git diff --stat <départ> HEAD` ne contient aucun fichier de la liste « Jamais committés ».
-- Les scènes de l'étape 1 donnent la même image : `tests/test_cinematic_script.py`, `test_cinematic_stage.py` et `test_cinematic_play.py` de
-  l'étape 1 passent sans que leurs attentes aient changé.
-- À dire à Franck, faute de pouvoir le vérifier ici : rendu avec ses vraies images, sons à l'oreille, manette.
+- `git diff --stat <depart> HEAD` ne contient aucun fichier de la liste « Jamais committes ».
+- Les scenes de l'etape 1 donnent la meme image : `tests/test_cinematic_script.py`, `test_cinematic_stage.py` et `test_cinematic_play.py` de
+  l'etape 1 passent sans que leurs attentes aient change.
+- A dire a Franck, faute de pouvoir le verifier ici : rendu avec ses vraies images, sons a l'oreille, manette.

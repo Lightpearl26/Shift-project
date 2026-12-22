@@ -54,7 +54,7 @@ class ScriptActions:
         _not_a_template(name)
         key, current = (kind, name), self.text(kind, name)
         if base is not None and current != base:
-            raise ExternalChange(f"« {name} » a été modifié en dehors de l'éditeur : le voici tel qu'il est "
+            raise ExternalChange(f"« {name} » a ete modifie en dehors de l'editeur : le voici tel qu'il est "
                                  "maintenant. Refaites votre changement.")
         if current == text:
             return
@@ -69,7 +69,7 @@ class ScriptActions:
             raise StorageError(reason)
         if self.storage.exists(kind, name):
             what = "Un dialogue" if kind == "dialog" else "Un comportement"
-            raise StorageError(f"{what} porte déjà le nom « {name} ».")
+            raise StorageError(f"{what} porte deja le nom « {name} ».")
         self.storage.write(kind, name, {"text": text})
 
     def delete_text(self, kind: str, name: str) -> None:
@@ -81,7 +81,7 @@ class ScriptActions:
             else:
                 used = [*self.script_uses(name, saved), *map(self._type_name, self.script_types(name, saved))]
             if used:
-                raise StorageError(f"Encore utilisé dans : {', '.join(used)}." + (
+                raise StorageError(f"Encore utilise dans : {', '.join(used)}." + (
                     " Enregistrez d'abord le niveau." if saved else ""))
         self.storage.delete(kind, name)
         self.documents.pop((kind, name), None)
@@ -141,7 +141,7 @@ class ScriptActions:
             if other.casefold() != name.casefold() and re.search(rf'<goto\s+"{re.escape(name)}"', data["text"], re.I):
                 found.append(f"le dialogue « {other} »")
         said = re.compile(rf'"dialog": "{re.escape(name)}"', re.I)
-        found += [f"la cinématique « {scene} »" for scene, data in self._all("cinematic", saved)
+        found += [f"la cinematique « {scene} »" for scene, data in self._all("cinematic", saved)
                   if said.search(dumps(data, ensure_ascii=False))]
         return list(dict.fromkeys(found))
 
@@ -157,7 +157,7 @@ class ScriptActions:
             settings = re.findall(rf"^\s+(\w+):\s*{asked}\b", scripts.get(script, {"text": ""})["text"], re.M)
             if any(str(args.get(key)).casefold() == name.casefold() for key in settings):
                 found.append(f"le niveau « {where} »" if kind == "level"
-                             else f"le type d'entité « {self._type_name(where)} »")
+                             else f"le type d'entite « {self._type_name(where)} »")
         return list(dict.fromkeys(found))
 
     def _type_name(self, name: str) -> str:
@@ -171,7 +171,7 @@ class ScriptActions:
 def check_text(name: str, data: dict) -> None:
     """A script or a dialog has the expected shape."""
     if not isinstance(data, dict) or not isinstance(data.get("text"), str):
-        raise StorageError(f"« {name} » est abîmé : ce n'est pas du texte.")
+        raise StorageError(f"« {name} » est abime : ce n'est pas du texte.")
 
 
 def _same_name(name: str, other: str | None) -> bool:
@@ -181,7 +181,7 @@ def _same_name(name: str, other: str | None) -> bool:
 
 def _not_a_template(name: str) -> None:
     if name.startswith(TEMPLATES):
-        raise StorageError("Les modèles ne se modifient pas : modifiez-en une copie.")
+        raise StorageError("Les modeles ne se modifient pas : modifiez-en une copie.")
 
 
 def _component(blueprint: dict, overrides: object) -> tuple[str, dict] | None:

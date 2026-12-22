@@ -215,7 +215,7 @@ def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
     drive.click_on("speech:evasion:evasion:0")
     drive.type("Recule, j'ouvre !")
     click(app, "speech:add")
-    fill(app, "speech:evasion:evasion:1:speaker", "Léo")
+    fill(app, "speech:evasion:evasion:1:speaker", "Leo")
     drive.click_on("speech:evasion:evasion:1")
     drive.type("Enfin !")
     click(app, "tab:scenes")
@@ -237,7 +237,7 @@ def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
     made = {("cinematic", "evasion"): app.model.cinematic("evasion"), ("level", "Prison"): app.model.level.data,
             ("tilemap", "Prison"): app.model.map.data}
     speech = app.model.text("dialog", "evasion")
-    assert '<paragraph "Mia">' in speech and '<paragraph "Léo">' in speech
+    assert '<paragraph "Mia">' in speech and '<paragraph "Leo">' in speech
     app.open_level("Tests")
     drive.frame()
     app.open_level("Prison")
@@ -259,7 +259,7 @@ def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
     assert played.t == 2 and played.black == 0 and (friend.pos.x, played.dialog._speaker) == (arrives, "Mia")
     hold(window, session, keys.D, 0.5)          # the hero does not answer
     assert hero.pos.x == INSIDE and session.level.tilemap.grid[FLOOR - 1][BAR] == 0
-    for speaker in ("Mia", "Léo"):
+    for speaker in ("Mia", "Leo"):
         assert played.dialog.active and played.dialog._speaker == speaker
         run(session, 0.5)
         hold(window, session, keys.SPACE, 0.1)
@@ -293,7 +293,7 @@ def test_the_prison_with_a_choice(app, window) -> None:
     drive.type("Psst !")
     click(app, "speech:choice")
     fill(app, "speech:evasion:evasion:question:0:speaker", "Mia")
-    fill_text(app, "speech:evasion:evasion:question:0", "Je te sors de là ?")
+    fill_text(app, "speech:evasion:evasion:question:0", "Je te sors de la ?")
     fill(app, "speech:answer:0", "Oui")
     fill(app, "speech:answer:1", "Pas encore")
     click(app, "tab:scenes")
@@ -432,7 +432,7 @@ def test_a_lever_a_memory_and_the_way_out(stage, window) -> None:      # noqa: F
     click(app, "tab:scenes")
     click(app, "new_scene")
     name(app, "souvenir")
-    add_track(app, "Caméra")
+    add_track(app, "Camera")
     go_to(app, 1)
     fill(app, "track:zoom", "200")
     drive.ctrl("s")

@@ -31,9 +31,9 @@ HERO, COMPANION = (144, FLOOR_Y), (1200, FLOOR_Y)
 CAVE_HERO = (600, FLOOR_Y)
 BARS = [[8, y, -1] for y in range(1, 24)]           # cells removed when the bars open
 FOLLOW = "page:\n    condition: True\n    commands:\n        move_to player\n"
-SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voilà enfin !\n    </paragraph>\n'
-          '    <paragraph>\n        Sors-moi de là !\n    </paragraph>\n</dialog>\n')
-QUESTION = ('<dialog "question">\n    <choice>\n        <paragraph "Acolyte">\n            Je te sors de là ?\n'
+SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voila enfin !\n    </paragraph>\n'
+          '    <paragraph>\n        Sors-moi de la !\n    </paragraph>\n</dialog>\n')
+QUESTION = ('<dialog "question">\n    <choice>\n        <paragraph "Acolyte">\n            Je te sors de la ?\n'
             '        </paragraph>\n        <option "Oui">\n        </option>\n        <option "Non">\n'
             '        </option>\n    </choice>\n</dialog>\n')
 
@@ -60,7 +60,7 @@ def entity(x: float, y: float, id: str = "", script: str | None = "follow", kind
 
 def scene(*tracks: dict, length: float = 4, level: str = "Prison", passages: list[dict] | None = None, **more) -> dict:
     """Data of a scene: of one passage holding the tracks, or of these passages."""
-    return {"level": level, **more, "passages": passages or [passage("Début", *tracks, length=length)]}
+    return {"level": level, **more, "passages": passages or [passage("Debut", *tracks, length=length)]}
 
 
 def passage(name: str, *tracks: dict, length: float = 4, next: dict | None = None) -> dict:
@@ -90,9 +90,9 @@ def evasion() -> dict:
 
 
 def choice_scene() -> dict:
-    """« Début » asks « question » at 2 s; « Oui » leads to « Aider », where the bars open."""
+    """« Debut » asks « question » at 2 s; « Oui » leads to « Aider », where the bars open."""
     return scene(passages=[
-        passage("Début", asks(2, Oui="Aider"),
+        passage("Debut", asks(2, Oui="Aider"),
                 actor("e1", {"t": 0, "pos": [500, FLOOR_Y]}, {"t": 3, "pos": [700, FLOOR_Y], "ease": "step"})),
         passage("Aider", actor("e1", {"t": 0, "pos": None}, {"t": 1, "pos": [900, FLOOR_Y]}),
                 {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 1, "cells": BARS}]},

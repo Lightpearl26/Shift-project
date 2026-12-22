@@ -43,8 +43,8 @@ SHAKE: float = 4            # pixels the mouse may move during a click
 RADIUS: int = 6             # of a key
 SCALES: tuple[float, float] = (10, 1000)    # pixels per second
 MARKS: tuple[float, ...] = (0.1, 0.5, 1, 5, 10, 30, 60, 300)        # seconds between two numbers
-LABELS: dict[str, str] = {"camera": "Caméra", "dialog": "Dialogues", "sound": "Sons", "screen": "Image",
-                          "tiles": "Décor"}
+LABELS: dict[str, str] = {"camera": "Camera", "dialog": "Dialogues", "sound": "Sons", "screen": "Image",
+                          "tiles": "Decor"}
 
 
 def seconds(t: float) -> str:
@@ -133,13 +133,13 @@ class Timeline:
         add, rect = cut_right(rect, 120)
         everything, rect = cut_right(cut_right(rect, 6)[1], 90)
         scene.draw_controls(cut_right(rect, 6)[1])
-        if ui.button("timeline:all", everything, "Tout voir", tooltip="Montrer la scène du début à la fin"):
+        if ui.button("timeline:all", everything, "Tout voir", tooltip="Montrer la scene du debut a la fin"):
             self.show_all()
         options = self.additions()
         index = dropdown(ui, "timeline:add", add, [label for label, _ in options], -1,
                          titles=[i for i, (_, action) in enumerate(options) if action is None])
         ui.label(pad(add, 4), "+ Piste")
-        ui.tooltip("timeline:add", add, "Ce que la scène doit contrôler. Déplacer un personnage sur la carte "
+        ui.tooltip("timeline:add", add, "Ce que la scene doit controler. Deplacer un personnage sur la carte "
                                         "ajoute aussi sa piste.")
         if index is not None and options[index][1] is not None:
             options[index][1]()
@@ -158,7 +158,7 @@ class Timeline:
             gfx.draw_rect((end + 1, rect.y, 8, rect.h), theme.WARNING if self._gesture == "end" else theme.IMAGE)
             gfx.draw_rect((round(self.x_at(scene.cursor)) - 5, rect.y, 11, rect.h - 8), theme.ACCENT)
         ui.tooltip("timeline:end", Rect(end - 1, rect.y, 12, rect.h) if contains(rect, (end + 4, rect.y + 2))
-                   else Rect(rect.x, rect.y, 0, 0), "Fin de la scène : glissez-la pour changer la durée")
+                   else Rect(rect.x, rect.y, 0, 0), "Fin de la scene : glissez-la pour changer la duree")
 
     def _draw_names(self, rect: Rect) -> None:
         ui, scene = self.app.ui, self.scene
@@ -353,10 +353,10 @@ class Timeline:
             self._show_one()
         elif gesture == "end" and moved:
             end = self._end_at(x)
-            scene.edit("Changer la durée de la scène", lambda data: edits.set_length(data, end))
+            scene.edit("Changer la duree de la scene", lambda data: edits.set_length(data, end))
         elif gesture == "keys" and moved:
             dt = self._shift(x)
-            label = "Déplacer des points clés" if len(points) > 1 else "Déplacer un point clé"
+            label = "Deplacer des points cles" if len(points) > 1 else "Deplacer un point cle"
             scene.edit(label, lambda data: self._choose(edits.move_keys(data, points, dt)))
 
     def _show_one(self) -> None:

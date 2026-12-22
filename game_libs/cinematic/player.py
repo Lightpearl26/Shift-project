@@ -64,7 +64,7 @@ class CinematicPlayer:
         """
         scene = AssetsRegistry.load_cinematic(name)
         if scene.level != session.level.name:
-            raise CinematicError(f"La cinématique « {name} » se passe dans le niveau « {scene.level} ».")
+            raise CinematicError(f"La cinematique « {name} » se passe dans le niveau « {scene.level} ».")
         self.name: str = name
         self.replay: bool = scene.replay
         self.active: bool = True

@@ -42,8 +42,8 @@ WEIGHTS: tuple[int, int] = (1, 1000)    # kg
 SPEEDS: tuple[int, int] = (0, 1000)     # pixels per second
 FAR: int = 100000                       # largest number of a behaviour
 WEIGHT_HELP: str = "Plus lourd, il saute moins haut. La vitesse ne change pas."
-TYPE_WEIGHT_HELP: str = (WEIGHT_HELP + " Dans les autres niveaux, les entités dont la vitesse a été réglée "
-                         "à part iront plus ou moins vite.")
+TYPE_WEIGHT_HELP: str = (WEIGHT_HELP + " Dans les autres niveaux, les entites dont la vitesse a ete reglee "
+                         "a part iront plus ou moins vite.")
 
 
 # ----- Targets ----- #
@@ -211,8 +211,8 @@ def entity_panel(app: EditorApp, rect: Rect) -> None:
         scrolled(app, rect, lambda lines: _entity_lines(app, lines, chosen[0]))
         return
     lines = Lines(app, rect)
-    app.ui.label(lines.line(), f"{len(chosen)} entités", color=theme.ACCENT)
-    lines.text("Choisissez-en une seule pour la régler.")
+    app.ui.label(lines.line(), f"{len(chosen)} entites", color=theme.ACCENT)
+    lines.text("Choisissez-en une seule pour la regler.")
     _buttons(app, lines)
 
 
@@ -231,11 +231,11 @@ def _entity_lines(app: EditorApp, lines: Lines, index: int) -> None:
     try:
         app.model.blueprint(target.type_name)
     except StorageError as e:
-        lines.text(f"{e} Choisissez un autre type, ou supprimez l'entité.", theme.ERROR)
+        lines.text(f"{e} Choisissez un autre type, ou supprimez l'entite.", theme.ERROR)
         _buttons(app, lines)
         return
     if ui.button("edit_type", lines.line(), "Modifier le type…",
-                 tooltip="Changer toutes les entités de ce type à la fois"):
+                 tooltip="Changer toutes les entites de ce type a la fois"):
         app.select_type(target.type_name)
         return
     settings_rows(app, lines, target)
@@ -268,7 +268,7 @@ def type_panel(app: EditorApp, rect: Rect) -> None:
 
 def _type_lines(app: EditorApp, lines: Lines, target: _Type) -> None:
     ui, name, key = app.ui, target.type_name, target.key
-    ui.label(lines.line(), "Type d'entité", color=theme.ACCENT)
+    ui.label(lines.line(), "Type d'entite", color=theme.ACCENT)
     label = text_field(ui, f"{key}:label", lines.field("Nom")[0], app.type_label(name))
     if label is not None:
         app.model.edit_type(name, {"label": label.strip()}, "Changer le nom du type")
@@ -276,19 +276,19 @@ def _type_lines(app: EditorApp, lines: Lines, target: _Type) -> None:
     if name == "player":
         lines.text("Tout changement concerne le joueur dans tous les niveaux.")
     elif not app.uses:
-        lines.text("Aucune entité ne l'utilise.")
+        lines.text("Aucune entite ne l'utilise.")
     else:
         number = sum(app.uses.values())
         many, places = number > 1, ", ".join(app.uses)
-        lines.text(f"{number} entité{'s' if many else ''} l'utilise{'nt' if many else ''} ({places}) : "
-                   f"elle{'s' if many else ''} changer{'ont' if many else 'a'} aussi, sauf ce qui a été "
-                   "réglé à part.")
+        lines.text(f"{number} entite{'s' if many else ''} l'utilise{'nt' if many else ''} ({places}) : "
+                   f"elle{'s' if many else ''} changer{'ont' if many else 'a'} aussi, sauf ce qui a ete "
+                   "regle a part.")
     settings_rows(app, lines, target)
-    if ui.button(f"{key}:copy", lines.line(), "Nouveau type à partir de celui-ci…"):
+    if ui.button(f"{key}:copy", lines.line(), "Nouveau type a partir de celui-ci…"):
         app.ask_new_type(name)
     if name != "player" and ui.button(
             f"{key}:delete", lines.line(), "Supprimer le type", enabled=not app.uses,
-            tooltip=f"Utilisé dans : {', '.join(app.uses)}." if app.uses else ""):
+            tooltip=f"Utilise dans : {', '.join(app.uses)}." if app.uses else ""):
         app.ask_delete_type(name)
 
 
@@ -303,8 +303,8 @@ def settings_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     if target.type_name != "player":
         _behaviour_rows(app, lines, target)
     shown = app.ui.state.get("advanced", False)
-    if app.ui.button("advanced", lines.line(), "Avancé", icon="▾" if shown else "▶",
-                     tooltip="Ce que l'éditeur ne règle pas"):
+    if app.ui.button("advanced", lines.line(), "Avance", icon="▾" if shown else "▶",
+                     tooltip="Ce que l'editeur ne regle pas"):
         app.ui.state["advanced"] = not shown
     if shown:
         for text in advanced(target.base, target.overrides) or ["Rien d'autre."]:
@@ -355,7 +355,7 @@ def _body_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     if sheet is not None and (sheet.frame_width, sheet.frame_height) != (width, height):
         if ui.button(f"{key}:fit", lines.line(),
                      f"Taille de l'image ({sheet.frame_width} x {sheet.frame_height})",
-                     tooltip="Donner à l'entité la taille de son image"):
+                     tooltip="Donner a l'entite la taille de son image"):
             target.set_size(sheet.frame_width, sheet.frame_height)
 
     place, button = lines.field("Poids")
@@ -393,7 +393,7 @@ def _capability_rows(app: EditorApp, lines: Lines, target: _Type) -> None:
 def behaviours(app: EditorApp) -> list[tuple[str | None, str]]:
     """(script, text) of the behaviours to choose from; "" for a title."""
     templates = sorted(app.templates.items(), key=lambda item: item[1].casefold())
-    return [(None, "Immobile"), ("", "Modèles"), *templates, ("", "Comportements du projet"),
+    return [(None, "Immobile"), ("", "Modeles"), *templates, ("", "Comportements du projet"),
             *((name, name) for name in app.scripts)]
 
 
@@ -401,9 +401,9 @@ def _behaviour_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     ui, own = app.ui, isinstance(target, _Entity)
     if "behaviour" not in capabilities(target.base):
         if own:
-            lines.text("Ce type d'entité n'a pas de comportement.")
+            lines.text("Ce type d'entite n'a pas de comportement.")
             if ui.button(f"{target.key}:new_type", lines.line(), "Lui en donner un…",
-                         tooltip="Créer un type semblable, qui peut avoir un comportement"):
+                         tooltip="Creer un type semblable, qui peut avoir un comportement"):
                 app.ask_new_type(target.type_name, for_entity=target.index)
         return
     script, args = target.behaviour()
@@ -440,7 +440,7 @@ def _behaviour_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     pairs = {x: (y, label) for x, y, label in points(text)}
     seconds = {y for y, _ in pairs.values()}
     if not settings:
-        lines.text("Ce comportement n'a pas de réglage.")
+        lines.text("Ce comportement n'a pas de reglage.")
     for name, setting in settings.items():
         if name in pairs:
             y, label = pairs[name]
@@ -467,7 +467,7 @@ def _point_row(app: EditorApp, lines: Lines, target: Target, pair: tuple[Setting
                      selected=tool.pointing == names, tooltip="Montrer l'endroit sur la carte"):
             tool.pointing = None if tool.pointing == names else names
             if tool.pointing:
-                app.notify("Cliquez sur la carte à l'endroit voulu. Échap : renoncer.")
+                app.notify("Cliquez sur la carte a l'endroit voulu. Echap : renoncer.")
 
 
 def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting, value: object) -> None:
@@ -492,7 +492,7 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
             new = sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
         else:
             new = text_field(ui, id, lines.line(), "" if value is None else str(value),
-                             placeholder="À remplir")
+                             placeholder="A remplir")
     if new is not None:
         target.set_arguments({setting.name: new})
 
@@ -503,7 +503,7 @@ def _number(app: EditorApp, id: str, rect: Rect, setting: Setting, value: object
     if setting.accepts(value):
         return number_field(app.ui, id, rect, value, lo=-FAR, hi=FAR, integer=whole,
                             step=1 if whole else 0.5)
-    typed = text_field(app.ui, id, rect, "", placeholder="À remplir", error="Donnez une valeur.")
+    typed = text_field(app.ui, id, rect, "", placeholder="A remplir", error="Donnez une valeur.")
     try:
         number = float((typed or "").replace(",", ".").replace(" ", ""))
     except ValueError:

@@ -39,8 +39,8 @@ NUMBER: int = 34            # width of the ranks
 EDGE: int = 36              # dragging this close to a border scrolls
 UNKNOWN: str = "Autres"
 COLORS: dict[str, tuple[int, int, int]] = {
-    "Déplacement": (90, 170, 255), "Temps": (190, 150, 255), "Paroles et sons": (255, 170, 90),
-    "Mémoire": (110, 220, 170), "Choix": (255, 210, 90), ADVANCED: (150, 140, 166), UNKNOWN: (255, 120, 110)}
+    "Deplacement": (90, 170, 255), "Temps": (190, 150, 255), "Paroles et sons": (255, 170, 90),
+    "Memoire": (110, 220, 170), "Choix": (255, 210, 90), ADVANCED: (150, 140, 166), UNKNOWN: (255, 120, 110)}
 CATEGORY: dict[str, str] = {phrase.name: phrase.category for phrase in COMMANDS}
 
 
@@ -76,7 +76,7 @@ def palette(app: EditorApp, rect: Rect) -> None:
                 continue
             if i == len(entries) + 1:
                 if ui.button("add:situation", row, text, icon="+",
-                             tooltip="Des actions différentes quand une condition est vraie"):
+                             tooltip="Des actions differentes quand une condition est vraie"):
                     blocks.add_situation()
             elif text == ADVANCED:
                 shown = bool(ui.state.get("blocks:advanced"))
@@ -103,7 +103,7 @@ def script_view(app: EditorApp, rect: Rect) -> None:
     ui.panel(rect)
     head, body = cut_top(pad(rect, theme.GAP), theme.ROW)
     close, head = cut_right(head, 90)
-    if ui.button("blocks:close", close, "Fermer", tooltip="Revenir à la carte (Échap)"):
+    if ui.button("blocks:close", close, "Fermer", tooltip="Revenir a la carte (Echap)"):
         blocks.close()
         return
     if blocks.script is not None:
@@ -112,7 +112,7 @@ def script_view(app: EditorApp, rect: Rect) -> None:
                      tooltip="Le fichier tel que le jeu le lit"):
             blocks.show_text = not blocks.show_text
     number = sum(blocks.users.values())
-    users = f"{number} entité{'s' if number > 1 else ''}" if number else "inutilisé"
+    users = f"{number} entite{'s' if number > 1 else ''}" if number else "inutilise"
     ui.label(cut_right(head, theme.GAP)[1], f"{blocks.name} — {users}", color=theme.ACCENT)
     body = cut_top(body, theme.GAP)[1]
     if blocks.script is None or blocks.show_text:
@@ -188,7 +188,7 @@ def _draw_row(app: EditorApp, script: Script, row: Row, rect: Rect) -> None:
     id = f"{row.kind}:{'.'.join(map(str, row.path))}"
     chosen, rank = blocks.path == row.path, row.path[-1]
     if row.kind == "situation":
-        for step, icon, tip in ((1, "↓", "Descendre"), (-1, "↑", "Monter : la première situation vraie l'emporte")):
+        for step, icon, tip in ((1, "↓", "Descendre"), (-1, "↑", "Monter : la premiere situation vraie l'emporte")):
             button, rect = cut_right(rect, ROW)
             if ui.button(f"{id}:{'down' if step > 0 else 'up'}", pad(button, 2), "", icon=icon, tooltip=tip,
                          enabled=0 <= rank + step < len(script.situations)):

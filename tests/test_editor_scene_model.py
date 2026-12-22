@@ -52,7 +52,7 @@ def test_create_change_undo_save_open(model, tmp_path) -> None:
     model.listeners.append(lambda change: seen.append(change.kind))
     before = model.cinematic("evasion")
     assert before == new_scene("Tests")
-    data = {**before, "note": "à moi"}
+    data = {**before, "note": "a moi"}
     model.set_cinematic("evasion", data, "Noter")
     change(model)
     assert seen == ["cinematic"] * 2 and model.dirty
@@ -64,7 +64,7 @@ def test_create_change_undo_save_open(model, tmp_path) -> None:
     text = scene_file(model).read_text(encoding="utf-8")
     assert '                {"t": 0, "pos": null},\n' in text and json.loads(text) == after
     model.open_level("Tests")
-    assert model.cinematic("evasion") == after and after["note"] == "à moi"
+    assert model.cinematic("evasion") == after and after["note"] == "a moi"
 
 
 def test_names(model) -> None:
@@ -82,10 +82,10 @@ def test_nothing_changed_nothing_written(model) -> None:
 
 
 def test_a_scene_that_cannot_be_read_is_refused(model) -> None:
-    with pytest.raises(StorageError, match="abîmée"):
+    with pytest.raises(StorageError, match="abimee"):
         model.set_cinematic("evasion", {"level": "Tests", "passages": []}, "Casser")
     scene_file(model).write_text('{"level": 3}', encoding="utf-8")
-    with pytest.raises(StorageError, match="abîmée"):
+    with pytest.raises(StorageError, match="abimee"):
         model.cinematic("evasion")
 
 
@@ -140,7 +140,7 @@ def test_enlarging_the_map_moves_its_scenes(model) -> None:
 
 
 def change_all() -> list[dict]:
-    return [{"name": "Début", "length": 5, "tracks": [
+    return [{"name": "Debut", "length": 5, "tracks": [
         {"kind": "camera", "keys": [{"t": 0, "pos": None}, {"t": 1, "pos": [100, 200]}]},
         {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 0, "cells": [[3, 4, -1]]}]}]}]
 
@@ -185,7 +185,7 @@ def test_a_dialog_said_by_a_scene_is_used(model) -> None:
     start = data["passages"][0]
     put(start, add_track(start, "dialog"), 1, {"dialog": "Main"})
     model.set_cinematic("evasion", data, "Dire")
-    assert "la cinématique « evasion »" in model.dialog_uses("Main")
+    assert "la cinematique « evasion »" in model.dialog_uses("Main")
 
 
 # ----- Files ----- #
@@ -213,7 +213,7 @@ def test_recovered_after_a_crash(model, tmp_path) -> None:
     again.restore(model)
     assert model.cinematic("evasion") == after and model.dirty
     model.documents[("cinematic", "evasion")].data["passages"] = []
-    with pytest.raises(StorageError, match="abîmée"):
+    with pytest.raises(StorageError, match="abimee"):
         EditorModel.check_documents(list(model.documents.values()))
 
 

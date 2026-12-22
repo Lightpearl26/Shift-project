@@ -174,12 +174,12 @@ class BlockEditor:
             self.add(payload[1], slot)
         elif payload[0] == "block":
             source = payload[1]
-            self.edit("Déplacer une action", lambda script: edits.move(script, source, slot) or source)
+            self.edit("Deplacer une action", lambda script: edits.move(script, source, slot) or source)
 
     def move_situation(self, rank: int, step: int) -> None:
         """Move a situation up (-1) or down (1)."""
         target = rank - 1 if step < 0 else rank + 2
-        self.edit("Déplacer une situation", lambda script: edits.move(script, (rank,), (target,)))
+        self.edit("Deplacer une situation", lambda script: edits.move(script, (rank,), (target,)))
 
     def remove(self) -> None:
         """Remove what is chosen."""
@@ -243,11 +243,11 @@ class BlockEditor:
         """Show the map until the user clicks on it, then call then(x, y)."""
         app = self.app
         if app.level is None:
-            app.notify("Ce niveau ne peut pas être affiché : tapez les deux nombres.", error=True)
+            app.notify("Ce niveau ne peut pas etre affiche : tapez les deux nombres.", error=True)
             return
         app.edit_map(app.model.map.name)
         self.picking = then
-        app.notify("Cliquez sur la carte à l'endroit voulu. Échap : renoncer.")
+        app.notify("Cliquez sur la carte a l'endroit voulu. Echap : renoncer.")
 
     def _place(self) -> tuple[int, int]:
         """The point under the mouse, as it would be kept."""

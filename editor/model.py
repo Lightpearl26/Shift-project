@@ -240,7 +240,7 @@ class EditorModel(EntityActions, ScriptActions, SceneActions):
         for kind in kinds:
             if self.storage.exists(kind, name):
                 what = "Un niveau" if kind == "level" else "Une carte"
-                raise StorageError(f"{what} porte déjà le nom « {name} ».")
+                raise StorageError(f"{what} porte deja le nom « {name} ».")
 
     def _rename_map(self, name: str) -> None:
         """The map opened becomes a new one: the file it was read from is left as it is."""
@@ -330,7 +330,7 @@ class EditorModel(EntityActions, ScriptActions, SceneActions):
         new_size = [width + left + right, height + top + bottom]
         _check_size(*new_size)
         if (left or top) and self._other_players(doc.name):
-            raise StorageError("D'autres niveaux utilisent cette carte : leurs éléments ne suivraient "
+            raise StorageError("D'autres niveaux utilisent cette carte : leurs elements ne suivraient "
                                "pas. Faites d'abord une copie de la carte pour ce niveau.")
         old = {key: doc.data[key] for key in ("size", "tiles")}
         # the size declared rules, even when the rows of the file do not match it
@@ -451,8 +451,8 @@ class EditorModel(EntityActions, ScriptActions, SceneActions):
         if entry["type"] == "tilemap":
             name = entry["name"]
             if self.reaches(name, self.map.name):
-                raise StorageError(f"« {name} » ne peut pas servir de fond à cette carte : c'est elle, "
-                                   "ou elle l'affiche déjà.")
+                raise StorageError(f"« {name} » ne peut pas servir de fond a cette carte : c'est elle, "
+                                   "ou elle l'affiche deja.")
             if ("tilemap", name) not in self.documents:
                 self.documents[("tilemap", name)] = self._read_map(name)
         self._set_backgrounds("Ajouter un fond", lambda layers: layers.insert(index, entry))
@@ -463,7 +463,7 @@ class EditorModel(EntityActions, ScriptActions, SceneActions):
 
     def move_background(self, index: int, to: int) -> None:
         """Move a background to another place of the list."""
-        self._set_backgrounds("Déplacer un fond", lambda layers: layers.insert(to, layers.pop(index)))
+        self._set_backgrounds("Deplacer un fond", lambda layers: layers.insert(to, layers.pop(index)))
 
     def _set_backgrounds(self, label: str, action: Callable[[list], object]) -> None:
         doc, layers = self.map, self.map.data["parallax"]
@@ -499,7 +499,7 @@ def _no_scene(level: dict) -> dict:
 
 def _check_level(name: str, data: dict) -> None:
     if not _readable(data):
-        raise StorageError(f"Le niveau « {name} » est abîmé : éléments illisibles.")
+        raise StorageError(f"Le niveau « {name} » est abime : elements illisibles.")
 
 
 def _check_map(name: str, data: dict) -> None:
@@ -510,9 +510,9 @@ def _check_map(name: str, data: dict) -> None:
             and isinstance(tiles, list)
             and all(isinstance(row, list) and all(type(t) is int for t in row) for row in tiles)
             and isinstance(data.get("tileset"), str)):
-        raise StorageError(f"La carte « {name} » est abîmée : taille ou tuiles illisibles.")
+        raise StorageError(f"La carte « {name} » est abimee : taille ou tuiles illisibles.")
     if not (isinstance(layers, list) and all(isinstance(layer, dict) for layer in layers)):
-        raise StorageError(f"La carte « {name} » est abîmée : fonds illisibles.")
+        raise StorageError(f"La carte « {name} » est abimee : fonds illisibles.")
 
 
 def tile_size(tileset: dict) -> int:
@@ -546,7 +546,7 @@ def _readable(level: dict) -> bool:
 
 def _check_size(width: int, height: int) -> None:
     if not (1 <= width <= MAX_SIZE and 1 <= height <= MAX_SIZE):
-        raise StorageError(f"Une carte fait de 1 à {MAX_SIZE} tuiles de côté.")
+        raise StorageError(f"Une carte fait de 1 a {MAX_SIZE} tuiles de cote.")
 
 
 def _shift(point: dict, x: str, y: str, dx: int, dy: int) -> None:

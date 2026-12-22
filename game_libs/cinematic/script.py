@@ -121,7 +121,7 @@ def parse(name: str, data: object) -> Cinematic:
     """The scene written in a file. CinematicError when the file is damaged."""
     def check(ok: bool, what: str) -> None:
         if not ok:
-            raise CinematicError(f"La cinématique « {name} » est abîmée : {what}.")
+            raise CinematicError(f"La cinematique « {name} » est abimee : {what}.")
 
     check(isinstance(data, dict), "contenu inattendu")
     check(isinstance(data.get("level"), str) and bool(data["level"]), "elle n'indique pas son niveau")
@@ -129,16 +129,16 @@ def parse(name: str, data: object) -> Cinematic:
     check(isinstance(passages, list) and bool(passages), "elle ne contient aucun passage")
     found = tuple(_passage(passage, check) for passage in passages)
     names = [passage.name for passage in found]
-    check(len(set(names)) == len(names), "deux passages portent le même nom")
+    check(len(set(names)) == len(names), "deux passages portent le meme nom")
     for _, target in (link for passage in found for link in links(passage)):
-        check(target in names, f"elle mène au passage « {target} », introuvable")
+        check(target in names, f"elle mene au passage « {target} », introuvable")
     return Cinematic(name, data["level"], data.get("replay") is True, found)
 
 
 def _passage(data: object, check: Callable[[bool, str], None]) -> Passage:
     check(isinstance(data, dict), "passage illisible")
     length, tracks = data.get("length"), data.get("tracks", [])
-    check(_number(length) and 0 < length <= MAX_LENGTH, "durée illisible")
+    check(_number(length) and 0 < length <= MAX_LENGTH, "duree illisible")
     check(isinstance(tracks, list), "pistes illisibles")
     read = tuple(_track(track, check) for track in tracks)
     last = max((key.t for track in read for key in track.keys), default=0)
@@ -153,14 +153,14 @@ def _track(data: object, check: Callable[[bool, str], None]) -> Track:
     kind, keys = data["kind"], data.get("keys", [])
     target = data.get({"entity": "entity", "tiles": "name"}.get(kind, ""), "")
     check(isinstance(target, str) and (kind != "entity" or bool(target)), "personnage d'une piste illisible")
-    check(isinstance(keys, list), "points clés illisibles")
+    check(isinstance(keys, list), "points cles illisibles")
     return Track(kind, target, tuple(sorted((_key(kind, key, check) for key in keys), key=lambda key: key.t)))
 
 
 def _key(kind: str, data: object, check: Callable[[bool, str], None]) -> Key:
     check(isinstance(data, dict) and _number(data.get("t")) and 0 <= data["t"] <= MAX_LENGTH,
-          "instant d'un point clé illisible")
-    where = f"point clé à {data['t']:g} s illisible"
+          "instant d'un point cle illisible")
+    where = f"point cle a {data['t']:g} s illisible"
     ease = data.get("ease", "linear")
     check(ease in EASES, where)
     rules, needed = _RULES[kind]

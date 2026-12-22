@@ -1,5 +1,5 @@
 {
-    "label": "Bloc à pousser",
+    "label": "Bloc a pousser",
     "sprite": "cave_bricks",
     "components": [
         "Hitbox",

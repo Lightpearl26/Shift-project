@@ -367,7 +367,7 @@ def test_scripts_of_the_project_mean_the_same() -> None:
     patrol, trigger = read("patrol"), read("dialog_trigger")
     assert [c["cmd"] for c in patrol["pages"][0]["commands"]] == ["move_to", "wait", "move_to", "wait"]
     assert patrol["args"]["wait_time"] == {"type": "float", "default": "1.0",
-                                           "doc": "Durée d'attente entre les déplacements"}
+                                           "doc": "Duree d'attente entre les deplacements"}
     outer, = trigger["pages"][0]["commands"]
     inner, = outer["kargs"]["then"]
     assert inner["kargs"]["then"] == [IDLE]

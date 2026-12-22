@@ -32,7 +32,7 @@ _CAPABILITIES: dict[str, tuple[str, str, dict]] = {
     "jump": ("Peut sauter", "Jump", {}),
     "stick": ("S'accroche aux murs", "WallSticking", {}),
     "behaviour": ("A un comportement", "AI", {}),
-    "push": ("Peut être poussé", "EntityAction", {"action_name": "push_block"}),
+    "push": ("Peut etre pousse", "EntityAction", {"action_name": "push_block"}),
 }
 CAPABILITIES: dict[str, str] = {name: label for name, (label, *_) in _CAPABILITIES.items()}
 # values an entity has when neither it nor its type say them

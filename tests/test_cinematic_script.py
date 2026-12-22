@@ -23,7 +23,7 @@ BASES = {"e1": (10.0, 20.0), "camera": (500.0, 400.0)}
 
 
 def passage(*tracks: dict, length: float = 5):
-    data = {"level": "Prison", "passages": [{"name": "Début", "length": length, "tracks": list(tracks)}]}
+    data = {"level": "Prison", "passages": [{"name": "Debut", "length": length, "tracks": list(tracks)}]}
     return parse("evasion", data).passages[0]
 
 
@@ -185,15 +185,15 @@ def test_loaded_by_the_registry(tmp_path, monkeypatch) -> None:
 # ----- Passages ----- #
 def branching() -> Cinematic:
     say = {"kind": "dialog", "keys": [{"t": 2, "dialog": "d", "answers": {"Oui": "Aider", "Non": "Fuir"}}]}
-    return parse("s", h.scene(passages=[h.passage("Début", say), h.passage("Aider", next={"passage": "Fin"}),
+    return parse("s", h.scene(passages=[h.passage("Debut", say), h.passage("Aider", next={"passage": "Fin"}),
                                       h.passage("Fuir", next={"passage": "Fin"}), h.passage("Fin"), h.passage("Perdu")]))
 
 
 def test_ways() -> None:
     s = branching()
-    assert ways(s, "Début") == [()]
-    assert ways(s, "Aider") == [(("Début", 2),)]
-    assert ways(s, "Fin") == [(("Début", 2), ("Aider", 4)), (("Début", 2), ("Fuir", 4))]
+    assert ways(s, "Debut") == [()]
+    assert ways(s, "Aider") == [(("Debut", 2),)]
+    assert ways(s, "Fin") == [(("Debut", 2), ("Aider", 4)), (("Debut", 2), ("Fuir", 4))]
     assert ways(s, "Perdu") == []
 
 

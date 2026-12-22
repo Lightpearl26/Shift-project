@@ -43,8 +43,8 @@ IMPORTS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 KIND_NAMES: dict[str, str] = {
     "level": "Le niveau", "tilemap": "La carte", "tileset": "Le jeu de tuiles",
-    "blueprint": "Le type d'entité", "spritesheet": "L'apparence", "ai_script": "Le comportement",
-    "dialog": "Le dialogue", "cinematic": "La cinématique",
+    "blueprint": "Le type d'entite", "spritesheet": "L'apparence", "ai_script": "Le comportement",
+    "dialog": "Le dialogue", "cinematic": "La cinematique",
 }
 TEMPLATES: str = "templates/"        # behaviours delivered with the editor, in a folder of their own
 MAX_NAME: int = 100
@@ -114,11 +114,11 @@ class Storage:
             text = raw.decode("utf-8").replace("\r\n", "\n")
             data = loads(text) if path.suffix == ".json" else {"text": text}
         except UnicodeDecodeError:
-            raise StorageError(f"{what} : fichier abîmé, ce n'est pas du texte.") from None
+            raise StorageError(f"{what} : fichier abime, ce n'est pas du texte.") from None
         except JSONDecodeError as e:
-            raise StorageError(f"{what} : fichier abîmé à la ligne {e.lineno}.") from None
+            raise StorageError(f"{what} : fichier abime a la ligne {e.lineno}.") from None
         if not isinstance(data, dict):
-            raise StorageError(f"{what} : fichier abîmé, contenu inattendu.")
+            raise StorageError(f"{what} : fichier abime, contenu inattendu.")
         self._seen[_key(path)] = _hash(raw)
         return data
 
@@ -193,7 +193,7 @@ class Storage:
                 raise StorageError(f"{KIND_NAMES[kind]} « {name} » : lecture impossible "
                                    f"({e.strerror}).") from e
         if changed:
-            raise ExternalChange(f"{', '.join(changed)} : modifié en dehors de l'éditeur.")
+            raise ExternalChange(f"{', '.join(changed)} : modifie en dehors de l'editeur.")
 
     def seen(self, kind: str, name: str) -> str | None:
         """Hash of a file as it was last read or written here."""
@@ -261,7 +261,7 @@ class Storage:
         folder, extensions = IMPORTS["sprites"]
         source, folder = Path(source), self.root / folder
         if source.suffix.lower() not in extensions:
-            raise StorageError(f"« {source.name} » n'est pas dans un format accepté "
+            raise StorageError(f"« {source.name} » n'est pas dans un format accepte "
                                f"({', '.join(extensions)}).")
         taken = {p.stem.casefold() for p in (folder.iterdir() if folder.is_dir() else ())}
         name, number = source.stem, 1
@@ -275,7 +275,7 @@ class Storage:
         try:
             replace_file(image, source.read_bytes())
         except OSError as e:
-            raise StorageError(f"« {source.name} » n'a pas pu être importé : {e.strerror}.") from e
+            raise StorageError(f"« {source.name} » n'a pas pu etre importe : {e.strerror}.") from e
         try:
             self.write("spritesheet", name, {"name": name, "image": image.name, **sheet})
         except BaseException:
@@ -292,7 +292,7 @@ class Storage:
         folder, extensions = IMPORTS[category]
         source = Path(source)
         if source.suffix.lower() not in extensions:
-            raise StorageError(f"« {source.name} » n'est pas dans un format accepté "
+            raise StorageError(f"« {source.name} » n'est pas dans un format accepte "
                                f"({', '.join(extensions)}).")
         try:
             raw = source.read_bytes()
@@ -312,7 +312,7 @@ class Storage:
                     return f"{folder}/{other.name}"
                 number += 1
         except OSError as e:
-            raise StorageError(f"« {source.name} » n'a pas pu être importé : {e.strerror}.") from e
+            raise StorageError(f"« {source.name} » n'a pas pu etre importe : {e.strerror}.") from e
 
 
 # ----- Helpers ----- #
@@ -320,7 +320,7 @@ def sheet_problem(width: int, height: int, sheet: dict) -> str | None:
     """Why an image of this size cannot be cut that way, or None."""
     w, h, count = sheet["frame_width"], sheet["frame_height"], sheet["animation_nb_frames"]
     if w < 1 or h < 1 or count < 1:
-        return "La taille et le nombre d'images doivent être supérieurs à zéro."
+        return "La taille et le nombre d'images doivent etre superieurs a zero."
     if w > width or h > height:
         return f"Une image de {w} x {h} ne tient pas dans le fichier, qui fait {width} x {height} pixels."
     if w * count > width:
@@ -334,13 +334,13 @@ def check_name(name: str) -> str | None:
     if not name.strip():
         return "Donnez un nom."
     if len(name) > MAX_NAME:
-        return f"Le nom est trop long ({MAX_NAME} caractères au plus)."
+        return f"Le nom est trop long ({MAX_NAME} caracteres au plus)."
     if any(c in FORBIDDEN or not c.isprintable() for c in name):
         return f"Le nom ne peut pas contenir {' '.join(FORBIDDEN)}"
     if name != name.strip() or name.endswith("."):
         return "Le nom ne peut ni commencer ni finir par une espace, ni finir par un point."
     if name.split(".")[0].strip().upper() in RESERVED:
-        return f"« {name} » est réservé par Windows."
+        return f"« {name} » est reserve par Windows."
     return None
 
 

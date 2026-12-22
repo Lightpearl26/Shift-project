@@ -175,7 +175,7 @@ def test_points_without_value_block_the_game(level) -> None:    # noqa: F811
     assert level.model.behaviour(PATROL) == ("templates/garde", {"distance": 200, "pause": 1.0})
     found = [p for p in check(level.model) if p.entity == PATROL]
     assert [(p.blocking, p.message) for p in found] == [
-        (True, "Donnez une valeur à « Point A » pour « Patrouilleur ».")]
+        (True, "Donnez une valeur a « Point A » pour « Patrouilleur ».")]
     assert level.model.fixed_entities() == []               # nothing to leave behind yet
     _click(level, "entity:2:point:point_a_x")
     level.drive.click(*level.drive.screen(700, 300))
@@ -215,7 +215,7 @@ def test_edit_shared_script(level) -> None:                 # noqa: F811
     level.model.add_entity("TestAI", 100, 100)
     _select(level, PATROL)
     _edit(level)
-    assert level.dialog.text == ("2 entités l'utilisent (Tests), ainsi que le type « Patrouilleur ».")
+    assert level.dialog.text == ("2 entites l'utilisent (Tests), ainsi que le type « Patrouilleur ».")
     assert level.dialog.buttons == ("Pour toutes", "Pour celle-ci seulement", "Annuler")
     _click(level, "dialog:0")
     assert level.blocks.name == "patrol" and level.dialog is None

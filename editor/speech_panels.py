@@ -62,7 +62,7 @@ def speech_view(app: EditorApp, rect: Rect) -> None:
     ui.panel(rect)
     area = pad(rect, theme.GAP)
     if editor.file is None:
-        ui.label(area, "Choisissez un dialogue dans la liste, ou créez-en un.", color=theme.DIM, align="center")
+        ui.label(area, "Choisissez un dialogue dans la liste, ou creez-en un.", color=theme.DIM, align="center")
         return
     head, area = cut_top(area, theme.ROW + theme.GAP)
     ui.label(cut_top(head, theme.ROW)[0], editor.name, color=theme.ACCENT)
@@ -105,7 +105,7 @@ class _Page:
         self._add_text("speech:add", "before")
         if self.speech.choice is None:
             if self.ui.button("speech:choice", cut_left(lines.line(), 200)[0], "Ajouter un choix", icon="+",
-                              tooltip="Le joueur répond à une question, pendant une cinématique"):
+                              tooltip="Le joueur repond a une question, pendant une cinematique"):
                 self.action = editor.add_choice
         else:
             self._choice()
@@ -113,7 +113,7 @@ class _Page:
         if following is not None:
             self.action = lambda: editor.set_goto(following or None)
         if editor.endless:
-            lines.text("Ces dialogues se suivent en boucle : ils ne s'arrêteront jamais.", theme.WARNING)
+            lines.text("Ces dialogues se suivent en boucle : ils ne s'arreteront jamais.", theme.WARNING)
 
     # ----- Texts ----- #
     def _buttons(self, id: str, head: Rect, what: str, rank: int, count: int, move: Callable[[int], None],
@@ -159,9 +159,9 @@ class _Page:
             self.action = lambda: editor.set_paragraph(place, changed)
         if editor.overflows(typed):
             warning = lines.line()
-            ui.label(warning, f"Ce texte dépasse : {MAX_LINES} lignes au plus.", color=theme.WARNING)
-            ui.tooltip(f"{id}:overflow", warning, "Coupez-le en deux textes : la boîte du jeu ne montre que "
-                                                  "ses premières lignes.")
+            ui.label(warning, f"Ce texte depasse : {MAX_LINES} lignes au plus.", color=theme.WARNING)
+            ui.tooltip(f"{id}:overflow", warning, "Coupez-le en deux textes : la boite du jeu ne montre que "
+                                                  "ses premieres lignes.")
 
     def _add_text(self, id: str, part: Part, label: str = "Ajouter un texte") -> None:
         if self.ui.button(id, cut_left(self.lines.line(), 200)[0], label, icon="+"):
@@ -182,27 +182,27 @@ class _Page:
     def _choice(self) -> None:
         editor, lines, choice, whole = self.editor, self.lines, self.speech.choice, self.lines.area
         button, head = cut_right(lines.line(gap=2), theme.ROW)
-        if self.ui.button("speech:choice:remove", button, "", icon="×", tooltip="Supprimer le choix et ses réponses"):
+        if self.ui.button("speech:choice:remove", button, "", icon="×", tooltip="Supprimer le choix et ses reponses"):
             self.action = editor.remove_choice
         self._text(("question", 0), head, "Question", choice.question, choice.speaker)
-        lines.text("Le joueur ne peut répondre que pendant une cinématique.")
+        lines.text("Le joueur ne peut repondre que pendant une cinematique.")
         for i, answer in enumerate(choice.answers):
             self._answer(i, answer, len(choice.answers))
             lines.area = whole
-        if self.ui.button("speech:answer:add", cut_left(lines.line(), 200)[0], "Ajouter une réponse", icon="+",
-                          enabled=len(choice.answers) < MAX_ANSWERS, tooltip=f"{MAX_ANSWERS} réponses au plus"):
+        if self.ui.button("speech:answer:add", cut_left(lines.line(), 200)[0], "Ajouter une reponse", icon="+",
+                          enabled=len(choice.answers) < MAX_ANSWERS, tooltip=f"{MAX_ANSWERS} reponses au plus"):
             self.action = editor.add_answer
         if choice.paragraphs:
-            self.ui.label(lines.line(), "Ensuite, quelle que soit la réponse :", color=theme.DIM)
+            self.ui.label(lines.line(), "Ensuite, quelle que soit la reponse :", color=theme.DIM)
         self._texts("after", "Texte")
-        self._add_text("speech:after:add", "after", "Texte après le choix")
+        self._add_text("speech:after:add", "after", "Texte apres le choix")
 
     def _answer(self, i: int, answer: Answer, count: int) -> None:
         editor, lines, id = self.editor, self.lines, f"speech:answer:{i}"
-        head = self._buttons(id, lines.line(gap=4), "cette réponse", i, count,
+        head = self._buttons(id, lines.line(gap=4), "cette reponse", i, count,
                              lambda step: editor.move_answer(i, step), lambda: editor.remove_answer(i), least=1)
         label, field = cut_left(head, 90)
-        self.ui.label(label, f"Réponse {i + 1}")
+        self.ui.label(label, f"Reponse {i + 1}")
         text = text_field(self.ui, id, field, answer.text)
         if self.ui.focus == id:
             editor.paragraph = "question", 0
@@ -210,7 +210,7 @@ class _Page:
         if text is not None and text.strip() != answer.text:
             self.action = lambda: editor.set_answer(i, text)
         if editor.answer_rows_of(answer.text) > MAX_ROWS:
-            self.ui.label(lines.line(), f"Cette réponse dépasse : {MAX_ROWS} lignes au plus.", color=theme.WARNING)
+            self.ui.label(lines.line(), f"Cette reponse depasse : {MAX_ROWS} lignes au plus.", color=theme.WARNING)
         lines.area = Rect(lines.area.x + INDENT, lines.area.y, lines.area.w - INDENT, lines.area.h)
         self._texts(i, "Texte")
         self._add_text(f"{id}:add", i)
@@ -236,8 +236,8 @@ def _read_only(app: EditorApp, rect: Rect, speech: Speech) -> None:
     choice = any(isinstance(block, ChoiceBlock) for block in speech.blocks)
     with scroll_area(ui, "speech", rect, ui.state.get("speech:height", rect.h)) as content:
         lines = Lines(app, content)
-        lines.text("Ce dialogue a plusieurs choix, ou un choix dans une réponse : il ne se modifie pas ici. Pour en faire "
-                   "autant, menez une réponse vers un autre dialogue." if choice else
+        lines.text("Ce dialogue a plusieurs choix, ou un choix dans une reponse : il ne se modifie pas ici. Pour en faire "
+                   "autant, menez une reponse vers un autre dialogue." if choice else
                    "Des textes suivent un renvoi, et le jeu ne les dit jamais : ce dialogue ne se modifie pas ici.",
                    theme.WARNING)
         for depth, text in outline(speech.blocks):
@@ -276,7 +276,7 @@ def _preview(app: EditorApp, rect: Rect, speech: Speech, scale: float) -> None:
     runtime = editor.runtime
     head, rect = cut_top(rect, theme.ROW)
     button, head = cut_right(head, 110)
-    if ui.button("speech:play", button, "Arrêter" if editor.playing else "Lire", icon="■" if editor.playing else "▶",
+    if ui.button("speech:play", button, "Arreter" if editor.playing else "Lire", icon="■" if editor.playing else "▶",
                  enabled=bool(speech.paragraphs or speech.choice), tooltip="Le dialogue entier, au rythme du jeu"):
         editor.stop() if editor.playing else editor.play()
     ui.label(head, "Dans le jeu", color=theme.DIM)
@@ -333,7 +333,7 @@ def _panel_lines(app: EditorApp, lines: Lines) -> None:
     elif editor.siblings:
         lines.text(f"Son fichier contient aussi {', '.join(f'« {name} »' for name in editor.siblings)}.")
     if editor.uses:
-        lines.text("Utilisé par :")
+        lines.text("Utilise par :")
         for use in editor.uses:
             lines.text(f"– {use}", theme.TEXT)
     else:
@@ -341,9 +341,9 @@ def _panel_lines(app: EditorApp, lines: Lines) -> None:
     if editor.speech is not None:
         tied = editor.tied()
         if ui.button("speech:duplicate", lines.line(), "Dupliquer…", enabled=not tied,
-                     tooltip="Il continue avec d'autres dialogues du même fichier." if tied else ""):
+                     tooltip="Il continue avec d'autres dialogues du meme fichier." if tied else ""):
             app.ask_duplicate_dialog()
     if whole or editor.speech is not None:
         if ui.button("speech:delete", lines.line(), "Supprimer…" if whole else "Supprimer", enabled=not editor.uses,
-                     tooltip=f"Utilisé par : {', '.join(editor.uses)}." if editor.uses else ""):
+                     tooltip=f"Utilise par : {', '.join(editor.uses)}." if editor.uses else ""):
             app.ask_delete_dialog() if whole else editor.remove()

@@ -2,7 +2,7 @@
 rem Starts the level editor.
 chcp 65001 >nul
 cd /d "%~dp0"
-title Éditeur Shift
+title Editeur Shift
 if not exist ".venv\Scripts\python.exe" (
     echo.
     echo L'environnement Python du projet ^(dossier .venv^) est introuvable.
@@ -14,8 +14,8 @@ if not exist ".venv\Scripts\python.exe" (
 ".venv\Scripts\python.exe" editor.py
 if not "%ERRORLEVEL%"=="0" (
     echo.
-    echo L'éditeur s'est arrêté à cause d'une erreur. Le détail est au-dessus et dans cache\logs.
-    echo Relancez Editeur.bat : votre travail non enregistré vous sera proposé.
+    echo L'editeur s'est arrete a cause d'une erreur. Le detail est au-dessus et dans cache\logs.
+    echo Relancez Editeur.bat : votre travail non enregistre vous sera propose.
     echo.
     pause
     exit /b 1

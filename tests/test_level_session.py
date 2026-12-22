@@ -119,7 +119,7 @@ def test_no_music_no_call(played, silent) -> None:
 def talking():
     """A level whose only entity says a dialog, then remembers that it is over."""
     _with_music("theme", "wind")
-    AssetsRegistry.set_memory("dialog", "chat", '<dialog "chat">\n    <paragraph>\n        Bonjour à vous.\n'
+    AssetsRegistry.set_memory("dialog", "chat", '<dialog "chat">\n    <paragraph>\n        Bonjour a vous.\n'
                                                 '    </paragraph>\n</dialog>\n')
     AssetsRegistry.set_memory("ai_script", "talk", "page:\n    condition: True\n    commands:\n"
                                                    "        dialog chat\n        set_variable said True\n"

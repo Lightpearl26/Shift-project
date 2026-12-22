@@ -35,9 +35,9 @@ GB = pv.GamepadButton
 STICK_THRESHOLD: float = 0.5
 _STICK = {"LEFT": (0, -1), "RIGHT": (0, 1), "UP": (1, -1), "DOWN": (1, 1)}  # axis, sign
 _KEY_LABELS: dict[int, str] = {
-    keys.UP: "Flèche haut", keys.DOWN: "Flèche bas", keys.LEFT: "Flèche gauche",
-    keys.RIGHT: "Flèche droite", keys.ESCAPE: "Échap", keys.SPACE: "Espace",
-    keys.ENTER: "Entrée", keys.TAB: "Tab", keys.BACKSPACE: "Retour arrière",
+    keys.UP: "Fleche haut", keys.DOWN: "Fleche bas", keys.LEFT: "Fleche gauche",
+    keys.RIGHT: "Fleche droite", keys.ESCAPE: "Echap", keys.SPACE: "Espace",
+    keys.ENTER: "Entree", keys.TAB: "Tab", keys.BACKSPACE: "Retour arriere",
     keys.DELETE: "Suppr", keys.LEFT_SHIFT: "Maj gauche", keys.RIGHT_SHIFT: "Maj droite",
     keys.LEFT_CONTROL: "Ctrl gauche", keys.RIGHT_CONTROL: "Ctrl droite",
     keys.LEFT_ALT: "Alt", keys.RIGHT_ALT: "Alt Gr",

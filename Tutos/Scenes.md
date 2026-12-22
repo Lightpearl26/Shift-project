@@ -1,23 +1,23 @@
-# Système de Scènes - Guide complet
+# Systeme de Scenes - Guide complet
 
 ## 📖 Description
 
-Une **scène** est une partie importante du jeu (menu, jeu principal, pause, options, etc.). Le système de scènes gère leur cycle de vie et leurs transitions.
+Une **scene** est une partie importante du jeu (menu, jeu principal, pause, options, etc.). Le systeme de scenes gere leur cycle de vie et leurs transitions.
 
 **Voir aussi :**
-- [SceneManager.md](SceneManager.md) - Gestion des changements de scène
+- [SceneManager.md](SceneManager.md) - Gestion des changements de scene
 - [Transitions.md](Transitions.md) - Effets visuels lors des changements
-- [EventManager.md](EventManager.md) - Gestion des entrées utilisateur
+- [EventManager.md](EventManager.md) - Gestion des entrees utilisateur
 
 ---
 
-## 🎯 Caractéristiques principales
+## 🎯 Caracteristiques principales
 
 - **Cycle de vie complet** : init → enter → exit
-- **Mise à jour logique** : `update(dt)` à chaque frame
-- **Rendu** : `render(surface)` à chaque frame
-- **Gestion d'entrées** : `handle_events()` pour les interactions
-- **Accès aux managers** : Audio, Events, Display, Options intégrés
+- **Mise a jour logique** : `update(dt)` a chaque frame
+- **Rendu** : `render(surface)` a chaque frame
+- **Gestion d'entrees** : `handle_events()` pour les interactions
+- **Acces aux managers** : Audio, Events, Display, Options integres
 
 ---
 
@@ -25,7 +25,7 @@ Une **scène** est une partie importante du jeu (menu, jeu principal, pause, opt
 
 ### Classe de base : BaseScene
 
-Toutes les scènes héritent de `BaseScene` :
+Toutes les scenes heritent de `BaseScene` :
 
 ```python
 from game_libs.scenes import BaseScene
@@ -34,7 +34,7 @@ class MyScene(BaseScene):
     def __init__(self):
         super().__init__("my_scene")  # Nom unique
     
-    # À implémenter :
+    # A implementer :
     def init(self): pass
     def on_enter(self): pass
     def on_exit(self): pass
@@ -43,28 +43,28 @@ class MyScene(BaseScene):
     def render(self, surface): pass
 ```
 
-### Propriétés communes
+### Proprietes communes
 
 ```python
-scene.name           # Nom unique de la scène (str)
-scene.event_manager  # Accès à EventManager
-scene.display_manager  # Accès à DisplayManager
-scene.audio_manager  # Accès à AudioManager
-scene.options_manager  # Accès à OptionsManager
+scene.name           # Nom unique de la scene (str)
+scene.event_manager  # Acces a EventManager
+scene.display_manager  # Acces a DisplayManager
+scene.audio_manager  # Acces a AudioManager
+scene.options_manager  # Acces a OptionsManager
 ```
 
 ---
 
-## 📖 Scènes existantes
+## 📖 Scenes existantes
 
 ### 1. Welcome Scene
 
 **Localisation** : `game_libs/scenes/welcome.py`
 
-**Fonction** : Écran de démarrage du jeu (logo, studios, etc.)
+**Fonction** : Ecran de demarrage du jeu (logo, studios, etc.)
 
-**Fonctionnalités :**
-- Affichage d'un écran d'accueil
+**Fonctionnalites :**
+- Affichage d'un ecran d'accueil
 - Transition automatique ou au clic
 
 **Structure** :
@@ -80,29 +80,29 @@ class WelcomeScene(BaseScene):
         pass
     
     def on_enter(self):
-        # Appelé à chaque entrée dans la scène
+        # Appele a chaque entree dans la scene
         pass
     
     def on_exit(self):
-        # Nettoyage à la sortie
+        # Nettoyage a la sortie
         pass
     
     def handle_events(self):
-        # Vérifier les entrées utilisateur
+        # Verifier les entrees utilisateur
         pass
     
     def update(self, dt):
-        # Logique de mise à jour
+        # Logique de mise a jour
         self.event_manager.update(dt)  # Important !
     
     def render(self, surface):
-        # Dessiner à l'écran
+        # Dessiner a l'ecran
         pass
 ```
 
-**Utilisée pour :**
+**Utilisee pour :**
 - Afficher un logo ou splash screen
-- Vérifier les dépendances
+- Verifier les dependances
 - Initialiser le jeu
 
 ---
@@ -113,10 +113,10 @@ class WelcomeScene(BaseScene):
 
 **Fonction** : Menu principal du jeu
 
-**Fonctionnalités :**
+**Fonctionnalites :**
 - Affichage du menu avec options
 - Navigation entre les choix
-- Démarrage du jeu
+- Demarrage du jeu
 
 **Structure** :
 ```python
@@ -135,11 +135,11 @@ class MainMenuScene(BaseScene):
         self.font = pygame.font.Font(None, 36)
     
     def on_enter(self):
-        # Démarrer la musique du menu
+        # Demarrer la musique du menu
         self.audio_manager.play_bgm("menu_theme")
     
     def on_exit(self):
-        # Arrêter la musique
+        # Arreter la musique
         self.audio_manager.stop_bgm()
     
     def handle_events(self):
@@ -151,7 +151,7 @@ class MainMenuScene(BaseScene):
         if keys.get("DOWN") == KeyState.PRESSED:
             self.selected_option = (self.selected_option + 1) % len(self.options)
         
-        # Sélection
+        # Selection
         if keys.get("ACCEPT") == KeyState.PRESSED:
             if self.selected_option == 0:  # Play
                 SceneManager.change_scene(
@@ -174,34 +174,34 @@ class MainMenuScene(BaseScene):
             surface.blit(text, (100, 100 + i * 50))
 ```
 
-**Utilisée pour :**
-- Point d'accès principal du jeu
-- Navigation vers les différentes scènes
-- Options et paramètres
+**Utilisee pour :**
+- Point d'acces principal du jeu
+- Navigation vers les differentes scenes
+- Options et parametres
 
 ---
 
-## ✨ Créer une nouvelle scène
+## ✨ Creer une nouvelle scene
 
-### 📋 Checklist complète
+### 📋 Checklist complete
 
-- [ ] Créer le fichier Python
-- [ ] Définir la classe héritant de `BaseScene`
-- [ ] Implémenter les 6 méthodes requises
+- [ ] Creer le fichier Python
+- [ ] Definir la classe heritant de `BaseScene`
+- [ ] Implementer les 6 methodes requises
 - [ ] Enregistrer dans `__init__.py`
-- [ ] Tester le changement de scène
+- [ ] Tester le changement de scene
 
-### 📝 Protocole étape par étape
+### 📝 Protocole etape par etape
 
-#### Étape 1 : Créer le fichier
+#### Etape 1 : Creer le fichier
 
-Créer un nouveau fichier dans `game_libs/scenes/` :
+Creer un nouveau fichier dans `game_libs/scenes/` :
 
 ```
 game_libs/scenes/my_scene.py
 ```
 
-#### Étape 2 : Implémenter la classe
+#### Etape 2 : Implementer la classe
 
 ```python
 # -*- coding: utf-8 -*-
@@ -209,7 +209,7 @@ game_libs/scenes/my_scene.py
 """
 game_libs.scenes.my_scene
 _________________________________________
-Description brève de votre scène
+Description breve de votre scene
 _________________________________________
 @copyright: [Votre nom] 2026
 """
@@ -225,7 +225,7 @@ if TYPE_CHECKING:
 
 class MyScene(BaseScene):
     """
-    Description détaillée de votre scène.
+    Description detaillee de votre scene.
     """
     def __init__(self) -> None:
         """Initialize the scene."""
@@ -236,35 +236,35 @@ class MyScene(BaseScene):
     
     def init(self) -> None:
         """
-        Appelé UNE SEULE FOIS au démarrage du jeu.
+        Appele UNE SEULE FOIS au demarrage du jeu.
         Charger les ressources lourdes ici.
         """
         logger.info(f"[{self.__class__.__name__}] Resources loaded")
-        # Charger images, sons, données, etc.
+        # Charger images, sons, donnees, etc.
         # self.background = load_image("background.png")
     
     def on_enter(self) -> None:
         """
-        Appelé À CHAQUE FOIS qu'on entre dans la scène.
-        Réinitialiser l'état, démarrer la musique, etc.
+        Appele A CHAQUE FOIS qu'on entre dans la scene.
+        Reinitialiser l'etat, demarrer la musique, etc.
         """
         logger.info(f"[{self.__class__.__name__}] Scene entered")
-        # Réinitialiser variables
+        # Reinitialiser variables
         # self.audio_manager.play_bgm("scene_music")
     
     def on_exit(self) -> None:
         """
-        Appelé À CHAQUE FOIS qu'on quitte la scène.
-        Nettoyer et préparer la sortie.
+        Appele A CHAQUE FOIS qu'on quitte la scene.
+        Nettoyer et preparer la sortie.
         """
         logger.info(f"[{self.__class__.__name__}] Scene exited")
-        # Arrêter la musique
+        # Arreter la musique
         # self.audio_manager.stop_bgm()
     
     def handle_events(self) -> None:
         """
-        Gérer les événements et entrées utilisateur.
-        Appelé avant update().
+        Gerer les evenements et entrees utilisateur.
+        Appele avant update().
         """
         keys = self.event_manager.get_keys()
         
@@ -274,12 +274,12 @@ class MyScene(BaseScene):
     
     def update(self, dt: float) -> None:
         """
-        Mettre à jour la logique (physique, IA, etc.).
+        Mettre a jour la logique (physique, IA, etc.).
         
         Args:
             dt (float): Delta time en secondes
         """
-        # IMPORTANT : Mettre à jour l'EventManager
+        # IMPORTANT : Mettre a jour l'EventManager
         self.event_manager.update(dt)
         
         # Votre logique ici
@@ -289,12 +289,12 @@ class MyScene(BaseScene):
     def render(self, surface: Surface) -> None:
         """
         Dessiner tout sur la surface.
-        Appelé après update().
+        Appele apres update().
         
         Args:
-            surface (Surface): Surface pygame à remplir
+            surface (Surface): Surface pygame a remplir
         """
-        # Effacer l'écran
+        # Effacer l'ecran
         surface.fill((0, 0, 0))
         
         # Dessiner
@@ -304,9 +304,9 @@ class MyScene(BaseScene):
         # self.enemies.draw(surface)
 ```
 
-#### Étape 3 : Enregistrer la scène
+#### Etape 3 : Enregistrer la scene
 
-Éditer `game_libs/scenes/__init__.py` :
+Editer `game_libs/scenes/__init__.py` :
 
 ```python
 from .base import BaseScene
@@ -322,7 +322,7 @@ __all__ = [
 ]
 ```
 
-#### Étape 4 : Tester
+#### Etape 4 : Tester
 
 ```python
 from game_libs.managers.scene import SceneManager
@@ -333,9 +333,9 @@ SceneManager.change_scene("my_scene")
 
 ---
 
-## 🔗 Intégration avec SceneManager
+## 🔗 Integration avec SceneManager
 
-### Changer vers votre scène
+### Changer vers votre scene
 
 ```python
 from game_libs.managers.scene import SceneManager
@@ -352,9 +352,9 @@ SceneManager.change_scene(
 )
 ```
 
-### Accéder aux managers
+### Acceder aux managers
 
-Depuis votre scène, vous pouvez accéder aux managers :
+Depuis votre scene, vous pouvez acceder aux managers :
 
 ```python
 def my_method(self):
@@ -378,7 +378,7 @@ def my_method(self):
 
 ## 💡 Exemples complets
 
-### Exemple 1 : Scène de gameplay simple
+### Exemple 1 : Scene de gameplay simple
 
 ```python
 from game_libs.scenes import BaseScene
@@ -399,10 +399,10 @@ class GameScene(BaseScene):
         self.player_sprite = load_image("player.png")
     
     def on_enter(self):
-        # Réinitialiser la position du joueur
+        # Reinitialiser la position du joueur
         self.player_x = 100
         self.player_y = 100
-        # Démarrer la musique
+        # Demarrer la musique
         self.audio_manager.play_bgm("gameplay_theme")
     
     def on_exit(self):
@@ -439,7 +439,7 @@ class GameScene(BaseScene):
         )
 ```
 
-### Exemple 2 : Scène de pause
+### Exemple 2 : Scene de pause
 
 ```python
 from game_libs.scenes import BaseScene
@@ -457,7 +457,7 @@ class PauseScene(BaseScene):
         self.font = pygame.font.Font(None, 48)
     
     def on_enter(self):
-        # Capturer la scène précédente pour le rendu
+        # Capturer la scene precedente pour le rendu
         # (dans un vrai jeu, vous voudriez sauvegarder un screenshot)
         pass
     
@@ -486,7 +486,7 @@ class PauseScene(BaseScene):
         self.event_manager.update(dt)
     
     def render(self, surface):
-        # Assombrir l'écran
+        # Assombrir l'ecran
         overlay = pygame.Surface(surface.get_size())
         overlay.set_alpha(150)
         overlay.fill((0, 0, 0))
@@ -504,7 +504,7 @@ class PauseScene(BaseScene):
             surface.blit(text, (self.display_manager.width//2 - 50, y))
 ```
 
-### Exemple 3 : Scène avec animations
+### Exemple 3 : Scene avec animations
 
 ```python
 from game_libs.scenes import BaseScene
@@ -523,7 +523,7 @@ class AnimatedScene(BaseScene):
     def render(self, surface):
         surface.fill((20, 20, 40))
         
-        # Calculer une position animée
+        # Calculer une position animee
         center_x = self.display_manager.width // 2
         center_y = self.display_manager.height // 2
         radius = 100
@@ -533,30 +533,30 @@ class AnimatedScene(BaseScene):
         x = center_x + math.cos(angle) * radius
         y = center_y + math.sin(angle) * radius
         
-        # Dessiner un cercle animé
+        # Dessiner un cercle anime
         pygame.draw.circle(surface, (255, 100, 100), (int(x), int(y)), 20)
 ```
 
 ---
 
-## 🔄 Cycle de vie détaillé
+## 🔄 Cycle de vie detaille
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│                 Démarrage du jeu                         │
+│                 Demarrage du jeu                         │
 │           pygame.init() → OptionsManager...              │
 │               SceneManager.init()                        │
 └────────────────────────┬─────────────────────────────────┘
                          │
                          ▼
          ┌───────────────────────────────────┐
-         │   Pour chaque scène :             │
-         │   scene.init() appelé UNE FOIS    │
+         │   Pour chaque scene :             │
+         │   scene.init() appele UNE FOIS    │
          └────────────────┬──────────────────┘
                           │
                 ▼─────────┴─────────▼
     ┌──────────────────┐     ┌─────────────────┐
-    │ Scène courante   │     │ Autres scènes   │
+    │ Scene courante   │     │ Autres scenes   │
     │ on_enter()       │     │ (en attente)    │
     └─────────┬────────┘     └─────────────────┘
               │
@@ -566,13 +566,13 @@ class AnimatedScene(BaseScene):
     │  │ 1. update(dt)              │  │
     │  │ 2. handle_events()         │  │
     │  │ 3. render(surface)         │  │
-    │  │ (répété à 60 FPS)          │  │
+    │  │ (repete a 60 FPS)          │  │
     │  └────────────────────────────┘  │
-    │   Jusqu'à change_scene()         │
+    │   Jusqu'a change_scene()         │
     └─────────┬────────────────────────┘
               │
     ┌─────────▼────────────────────────┐
-    │   Changement de scène            │
+    │   Changement de scene            │
     │   current.on_exit()              │
     │   next.on_enter()                │
     │   (transitions optionnelles)     │
@@ -581,7 +581,7 @@ class AnimatedScene(BaseScene):
               ▼
     ┌─────────────────────────────────┐
     │   Reprise de la boucle avec     │
-    │   la nouvelle scène             │
+    │   la nouvelle scene             │
     └─────────────────────────────────┘
 ```
 
@@ -594,7 +594,7 @@ class AnimatedScene(BaseScene):
 ```python
 # ❌ MAUVAIS
 def update(self, dt):
-    # Les entrées ne fonctionnent pas !
+    # Les entrees ne fonctionnent pas !
     pass
 
 # ✅ CORRECT
@@ -603,20 +603,20 @@ def update(self, dt):
     # ... votre code
 ```
 
-### 2. Ne pas enregistrer la scène
+### 2. Ne pas enregistrer la scene
 
 ```python
 # Si vous oubliez dans __init__.py :
 # AttributeError: Scene 'my_scene' not found!
 ```
 
-### 3. Utiliser le même nom pour deux scènes
+### 3. Utiliser le meme nom pour deux scenes
 
 ```python
-# ❌ MAUVAIS - deux scènes "menu"
+# ❌ MAUVAIS - deux scenes "menu"
 class MenuScene(BaseScene):
     def __init__(self):
-        super().__init__("menu")  # Déjà utilisé !
+        super().__init__("menu")  # Deja utilise !
 
 # ✅ CORRECT - noms uniques
 class MainMenuScene(BaseScene):
@@ -631,7 +631,7 @@ class OptionsMenuScene(BaseScene):
 ### 4. Charger des ressources lourdes dans on_enter()
 
 ```python
-# ❌ MAUVAIS - ralentit le changement de scène
+# ❌ MAUVAIS - ralentit le changement de scene
 def on_enter(self):
     self.map_sprite = load_huge_image("map.png")
 
@@ -645,60 +645,60 @@ def on_enter(self):
 
 ---
 
-## 🐛 Dépannage
+## 🐛 Depannage
 
-### La scène n'est pas trouvée
+### La scene n'est pas trouvee
 
 ```
 AttributeError: Scene 'my_scene' not found!
 ```
 
 **Solutions :**
-1. Vérifier que la scène est enregistrée dans `__init__.py`
-2. Vérifier que le nom passé à `super().__init__()` est correct
-3. Vérifier l'orthographe du nom dans `change_scene()`
+1. Verifier que la scene est enregistree dans `__init__.py`
+2. Verifier que le nom passe a `super().__init__()` est correct
+3. Verifier l'orthographe du nom dans `change_scene()`
 
-### Les entrées ne fonctionnent pas
-
-**Solutions :**
-1. Vérifier que `self.event_manager.update(dt)` est appelé dans `update()`
-2. Vérifier que `handle_events()` est appelé par SceneManager
-3. Vérifier la configuration de EventManager
-
-### L'écran reste noir
+### Les entrees ne fonctionnent pas
 
 **Solutions :**
-1. Vérifier que `render()` appelle `surface.fill()` ou dessine quelque chose
-2. Vérifier que `DisplayManager.flip()` est appelé
-3. Vérifier que la scène est correctement activée
+1. Verifier que `self.event_manager.update(dt)` est appele dans `update()`
+2. Verifier que `handle_events()` est appele par SceneManager
+3. Verifier la configuration de EventManager
 
-### Musique ne s'arrête pas en quittant
+### L'ecran reste noir
 
 **Solutions :**
-1. Implémenter `on_exit()` et appeler `self.audio_manager.stop_bgm()`
-2. Vérifier que `on_exit()` est appelé
+1. Verifier que `render()` appelle `surface.fill()` ou dessine quelque chose
+2. Verifier que `DisplayManager.flip()` est appele
+3. Verifier que la scene est correctement activee
+
+### Musique ne s'arrete pas en quittant
+
+**Solutions :**
+1. Implementer `on_exit()` et appeler `self.audio_manager.stop_bgm()`
+2. Verifier que `on_exit()` est appele
 
 ---
 
-## 📚 Références
+## 📚 References
 
 - [SceneManager.md](SceneManager.md) - Gestion des changements
 - [Transitions.md](Transitions.md) - Effets de transition
-- [EventManager.md](EventManager.md) - Entrées utilisateur
+- [EventManager.md](EventManager.md) - Entrees utilisateur
 - [AudioManager.md](AudioManager.md) - Gestion du son
 
 ---
 
 ## 💡 Conseils de design
 
-1. **Une scène = une partie cohérente du jeu**
+1. **Une scene = une partie coherente du jeu**
 2. **Charger les ressources lourdes dans `init()`, pas dans `on_enter()`**
 3. **Toujours appeler `event_manager.update(dt)` dans `update()`**
-4. **Utiliser des noms explicites pour les scènes**
+4. **Utiliser des noms explicites pour les scenes**
 5. **Utiliser `on_exit()` pour nettoyer (musique, timers, etc.)**
 
 ---
 
 **Version** : 1.0  
-**Dernière mise à jour** : 20 janvier 2026  
+**Derniere mise a jour** : 20 janvier 2026  
 **Auteur** : Franck Lafiteau

@@ -327,7 +327,7 @@ def test_maps_of_each_answer() -> None:
     say = {"kind": "dialog", "keys": [{"t": 0, "dialog": "d", "answers": {"Oui": "A", "Non": "B"}}]}
     parts = [passage(name, {"kind": "tiles", "name": "x", "keys": [{"t": 0, "cells": cells}]})
              for name, cells in zip("AB", halves)]
-    session = open_prison(IDLE, start="evasion", scenes={"evasion": scene(passages=[passage("Début", say), *parts])})
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": scene(passages=[passage("Debut", say), *parts])})
     parts[0]["next"] = {"cinematic": "suite"}
     opened = [{(x, y) for x, y, _ in BARS if tilemap.grid[y][x] == -1} for tilemap in maps_of(session.level)]
     assert opened == [{(x, y) for x, y, _ in half} for half in halves]

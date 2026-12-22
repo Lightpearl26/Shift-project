@@ -160,11 +160,11 @@ def same_game(before: str, after: str) -> bool:
 def test_value_becomes_a_setting() -> None:
     found = script("wait 1.0", "wait 1.0")
     before = write(found)
-    edits.make_setting(found, edits.at(found, (0, 0)), ("duration",), "Durée d'attente")
-    assert "    duree_d_attente: float = 1.0  # Durée d'attente\n" in write(found)
+    edits.make_setting(found, edits.at(found, (0, 0)), ("duration",), "Dur\u00e9e d'attente")
+    assert "    duree_d_attente: float = 1.0  # Dur\u00e9e d'attente\n" in write(found)
     assert lines(found) == ["wait $duree_d_attente", "wait 1.0"]
     assert same_game(before, write(found))
-    edits.make_setting(found, edits.at(found, (0, 1)), ("duration",), "Durée d'attente")
+    edits.make_setting(found, edits.at(found, (0, 1)), ("duration",), "Dur\u00e9e d'attente")
     assert lines(found)[1] == "wait $duree_d_attente_2"
 
 
@@ -193,7 +193,7 @@ def test_type_of_a_setting(line, name, kind, default) -> None:
 def test_condition_value_becomes_a_setting() -> None:
     found = script("if distance_to_player(<200):", "    idle")
     condition = edits.at(found, (0, 0)).condition
-    edits.make_setting(found, condition, ("distance",), "Portée")
+    edits.make_setting(found, condition, ("distance",), "Portee")
     assert lines(found)[0] == "if distance_to_player(<$portee):"
 
 

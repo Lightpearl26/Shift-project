@@ -77,7 +77,7 @@ def test_frame_from_window(exact, window, monkeypatch) -> None:
     window.inject_mouse_button(0)
     window.inject_mouse_button(0, down=False)       # a whole click inside one frame
     window.inject_scroll(0, 2)
-    window.inject_text("é")
+    window.inject_text("\u00e9")
     window.inject_key(keys.W, mods=pv.MOD_CONTROL)
     window.poll_events()
     frame = InputFrame.from_window(window, exact.renderer, 0.5)
@@ -85,7 +85,7 @@ def test_frame_from_window(exact, window, monkeypatch) -> None:
     window.poll_events()
     assert frame.mouse == (200, 100) and frame.dt == 0.5
     assert 0 in frame.pressed and 0 in frame.released and 0 not in frame.down
-    assert frame.scroll == 2 and frame.text == "é"
+    assert frame.scroll == 2 and frame.text == "\u00e9"
     assert frame.shortcut("ctrl+z")
 
 
@@ -192,7 +192,7 @@ def test_label_draws_accents_and_icons(exact) -> None:
         return d.image[:40, :60, :3].copy()
 
     missing = shot("\ue123")
-    for char in "éœÀ«":
+    for char in "\u00e9\u0153\u00c0«":
         assert not np.array_equal(shot(char), missing), char
     missing = shot("\ue123", icon=True)
     for char in "↶↷▶⚠":

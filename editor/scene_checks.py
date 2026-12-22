@@ -52,7 +52,7 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: b
         at(0).block(str(e))
         return
     if not _is_level(checker, scene.level):
-        at(0).block(f"La cinématique « {name} » se passe dans le niveau « {scene.level} », introuvable.")
+        at(0).block(f"La cinematique « {name} » se passe dans le niveau « {scene.level} », introuvable.")
         return
     played, leaves = _played_part(checker, scene)
     _rounds(checker, played, leaves, at)
@@ -68,10 +68,10 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: b
             return at(t, position, passage.name)
 
         for track in passage.tracks:
-            _track(checker, track, name, f"la cinématique « {name} »", here)
+            _track(checker, track, name, f"la cinematique « {name} »", here)
         reached = ways(played, passage.name)
         if not reached:
-            here(0).warn(f"Aucune réponse ne mène au passage « {passage.name} » de la cinématique « {name} ».")
+            here(0).warn(f"Aucune reponse ne mene au passage « {passage.name} » de la cinematique « {name} ».")
             continue
         part = played.passage(passage.name)
         _played(checker, part, name, [states.at(way) for way in reached], here, leaves[passage.name])
@@ -93,7 +93,7 @@ def _characters(checker: _Checker, scene: Cinematic, at: Callable[..., _Found]) 
                 asked.append((track.keys[0].t if track.keys else 0, track.target))
             for t, id in asked:
                 if id not in there:
-                    at(t, None, passage.name).warn(f"La cinématique « {scene.name} » utilise un personnage qui n'est plus "
+                    at(t, None, passage.name).warn(f"La cinematique « {scene.name} » utilise un personnage qui n'est plus "
                                                    f"dans le niveau « {scene.level} » : elle ne se jouera pas.")
                     return
 
@@ -138,9 +138,9 @@ def _follower(checker: _Checker, name: str, passage: Passage, at: Callable[..., 
     """The scene or the level that comes after a passage."""
     kind, follower = passage.next or ("", "")
     if kind == "level" and not _is_level(checker, follower):
-        at(passage.length).block(f"La cinématique « {name} » mène au niveau « {follower} », introuvable.")
+        at(passage.length).block(f"La cinematique « {name} » mene au niveau « {follower} », introuvable.")
     elif kind == "cinematic" and follower not in checker.names("cinematic"):
-        at(passage.length).block(f"La cinématique « {name} » mène à « {follower} », introuvable.")
+        at(passage.length).block(f"La cinematique « {name} » mene a « {follower} », introuvable.")
     elif kind == "cinematic":
         checker.next_scene(follower, used)
 
@@ -163,7 +163,7 @@ def check_levels(checker: _Checker, at: Callable[..., _Found]) -> None:
         level = _next_level(checker, level)
     if level is not None:
         ring = levels[levels.index(level):]
-        at(0).warn(f"Les niveaux {_together(ring)} se renvoient l'un à l'autre sans fin, sans rendre la main."
+        at(0).warn(f"Les niveaux {_together(ring)} se renvoient l'un a l'autre sans fin, sans rendre la main."
                    if len(ring) > 1 else f"Le niveau {_together(ring)} recommence sans fin, sans rendre la main.")
 
 
@@ -210,8 +210,8 @@ def _rounds(checker: _Checker, scene: Cinematic, leaves: dict[str, float | None]
     if frozenset(ring) not in checker.rings and scene.name in ring:
         checker.rings.add(frozenset(ring))
         said = _together(ring)
-        at(0).warn(f"Les cinématiques {said} se relancent sans fin." if len(ring) > 1 else
-                   f"La cinématique {said} se relance sans fin.")
+        at(0).warn(f"Les cinematiques {said} se relancent sans fin." if len(ring) > 1 else
+                   f"La cinematique {said} se relance sans fin.")
 
 
 def _reach(outs: dict[str, set[str]], start: str) -> set[str]:
@@ -258,7 +258,7 @@ def _played(checker: _Checker, passage: Passage, name: str, states: list[tuple[_
     elsewhere; None: at its end, where the player gets the hand if nothing follows.
     """
     until, last = passage.length if left is None else left, left is None and passage.next is None
-    said, told = f"la cinématique « {name} »", set()
+    said, told = f"la cinematique « {name} »", set()
     seen = replace(passage, tracks=tuple(track for track in passage.tracks
                                          if track.kind == "screen" or track.target == HERO))
     for bases, before in states:
@@ -268,17 +268,17 @@ def _played(checker: _Checker, passage: Passage, name: str, states: list[tuple[_
         end = frame_at(seen, passage.length, bases, before)
         if HERO in end.actors and end.actors[HERO].visible is False and "hero" not in told:
             told.add("hero")
-            at(passage.length).warn(f"Le joueur est absent à la fin de {said} : il réapparaîtra d'un coup.")
+            at(passage.length).warn(f"Le joueur est absent a la fin de {said} : il reapparaitra d'un coup.")
         if end.black >= 1 and "black" not in told:
             told.add("black")
-            at(passage.length).warn(f"La cinématique « {name} » finit au noir : l'image reviendra dès que le joueur "
+            at(passage.length).warn(f"La cinematique « {name} » finit au noir : l'image reviendra des que le joueur "
                                     "aura la main.")
 
 
 def _track(checker: _Checker, track: Track, name: str, said: str, at: Callable[..., _Found]) -> None:
     """Everything the keys of a track name exists."""
     model = checker.model
-    gone = f"La cinématique « {name} » utilise un personnage qui n'est plus dans le niveau."
+    gone = f"La cinematique « {name} » utilise un personnage qui n'est plus dans le niveau."
     if track.kind == "entity" and model.rank_of(track.target) is None:
         at(track.keys[0].t if track.keys else 0).block(gone)
         return
@@ -288,7 +288,7 @@ def _track(checker: _Checker, track: Track, name: str, said: str, at: Callable[.
             at(key.t).block(gone)
         sprite, dialog = values.get("sprite"), values.get("dialog")
         if sprite and sprite not in checker.names("spritesheet"):
-            at(key.t).block(f"La cinématique « {name} » utilise l'apparence « {sprite} », introuvable.")
+            at(key.t).block(f"La cinematique « {name} » utilise l'apparence « {sprite} », introuvable.")
         if dialog:
             checker.dialog(dialog, at(key.t))
             _links(checker, dialog, values.get("answers", {}), at(key.t))
@@ -305,10 +305,10 @@ def _links(checker: _Checker, dialog: str, linked: dict[str, str], found: _Found
         return
     for answer in linked:
         if answer not in answers:
-            found.warn(f"La réponse « {answer} » n'existe plus dans le dialogue « {dialog} ».")
+            found.warn(f"La reponse « {answer} » n'existe plus dans le dialogue « {dialog} ».")
     if any(answer in answers for answer in linked):
         for answer in filter(None, unanswered(dialog, checker.finder(dialog), set(linked))):
-            found.warn(f"La réponse « {answer} » n'a pas de suite alors que d'autres en ont une : la scène continuera.")
+            found.warn(f"La reponse « {answer} » n'a pas de suite alors que d'autres en ont une : la scene continuera.")
 
 
 # ----- Walls ----- #

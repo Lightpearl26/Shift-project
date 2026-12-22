@@ -242,12 +242,12 @@ def test_add_a_track(line) -> None:
     app = line(scene())
     app.drive.frame()
     options = app.scene.timeline.additions()
-    assert [label for label, _ in options] == ["Caméra", "Dialogues", "Sons", "Image", "Décor", "Personnages", "Joueur",
+    assert [label for label, _ in options] == ["Camera", "Dialogues", "Sons", "Image", "Decor", "Personnages", "Joueur",
                                                app.scene.who(0)]
-    for label in ("Caméra", "Décor", "Joueur", app.scene.who(0)):
+    for label in ("Camera", "Decor", "Joueur", app.scene.who(0)):
         _pick(app, "timeline:add", [name for name, _ in app.scene.timeline.additions()].index(label))
     found = [(track["kind"], edits.target_of(track)) for track in edits.tracks(app.model.cinematic("evasion")["passages"][0])]
-    assert found == [("camera", ""), ("tiles", "Décor 1"), ("entity", "player"), ("entity", "e1")]
+    assert found == [("camera", ""), ("tiles", "Decor 1"), ("entity", "player"), ("entity", "e1")]
     assert app.scene.track == 3
     _pick(app, "timeline:add", 0)
     assert len(edits.tracks(app.model.cinematic("evasion")["passages"][0])) == 4 and app.scene.track == 0

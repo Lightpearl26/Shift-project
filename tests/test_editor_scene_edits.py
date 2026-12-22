@@ -163,12 +163,12 @@ def test_rename_and_remove_follow_the_links() -> None:
     edits.rename_passage(whole, "Aider", "Secours")
     assert first_answers(whole) == {"Oui": "Secours"} and whole["passages"][0]["next"] == {"passage": "Secours"}
     edits.remove_passage(whole, "Secours")
-    assert first_answers(whole) == {} and [p["name"] for p in whole["passages"]] == ["Début"]
+    assert first_answers(whole) == {} and [p["name"] for p in whole["passages"]] == ["Debut"]
     assert "next" not in whole["passages"][0] and parse("x", whole)
 
 
 def test_a_scene_of_the_same_name_keeps_its_link() -> None:
-    whole = scene_of(passages=[passage("Début", next={"cinematic": "Aider"}), passage("Aider")])
+    whole = scene_of(passages=[passage("Debut", next={"cinematic": "Aider"}), passage("Aider")])
     edits.rename_passage(whole, "Aider", "Secours")
     edits.remove_passage(whole, "Secours")
     assert whole["passages"][0]["next"] == {"cinematic": "Aider"}
@@ -183,7 +183,7 @@ def test_names_of_new_passages() -> None:
 
 def test_links_of_a_passage() -> None:
     whole = choice_scene()
-    start = edits.passage_of(whole, "Début")
+    start = edits.passage_of(whole, "Debut")
     edits.link_answer(start, 0, 2, "Non", "Aider")
     assert first_answers(whole) == {"Oui": "Aider", "Non": "Aider"}
     edits.link_answer(start, 0, 2, "Oui", None)

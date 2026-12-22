@@ -1,16 +1,16 @@
 # 📚 Tutoriels Shift Project
 
-Bienvenue dans la documentation complète du **Shift Project** ! Ce dossier contient des guides détaillés pour tous les systèmes du jeu.
+Bienvenue dans la documentation complete du **Shift Project** ! Ce dossier contient des guides detailles pour tous les systemes du jeu.
 
 ## 🗺️ Plan de navigation
 
 ```
 Shift Project
-├── 🔧 Système de Scènes & Transitions
-│   ├── 📡 SceneManager (gestion des scènes)
-│   ├── 📖 Scenes (architecture et création)
-│   └── 🎬 Transitions (effets et création)
-├── 🔊 Managers spécialisés
+├── 🔧 Systeme de Scenes & Transitions
+│   ├── 📡 SceneManager (gestion des scenes)
+│   ├── 📖 Scenes (architecture et creation)
+│   └── 🎬 Transitions (effets et creation)
+├── 🔊 Managers specialises
 │   ├── 📚 Managers (vue d'ensemble)
 │   ├── 🔊 AudioManager
 │   ├── 🖥️  DisplayManager
@@ -20,85 +20,85 @@ Shift Project
 
 ---
 
-## 📚 Tutoriels - Système de scènes & transitions
+## 📚 Tutoriels - Systeme de scenes & transitions
 
-### [SceneManager.md](SceneManager.md) - 📡 Gestionnaire de scènes
+### [SceneManager.md](SceneManager.md) - 📡 Gestionnaire de scenes
 
-Gestion centralisée de toutes les scènes et transitions du jeu.
+Gestion centralisee de toutes les scenes et transitions du jeu.
 
 **Quand l'utiliser :**
-- Changer de scène (menu → jeu → options)
+- Changer de scene (menu → jeu → options)
 - Ajouter des transitions visuelles
-- Accéder à la scène actuelle
-- Revenir à la scène précédente
+- Acceder a la scene actuelle
+- Revenir a la scene precedente
 
 **Liens connexes :**
-- [📖 Tutoriel des scènes](Scenes.md) - Architecture et création
-- [🎬 Tutoriel des transitions](Transitions.md) - Effets et création
+- [📖 Tutoriel des scenes](Scenes.md) - Architecture et creation
+- [🎬 Tutoriel des transitions](Transitions.md) - Effets et creation
 
 ---
 
-### [Scenes.md](Scenes.md) - 📖 Système de scènes
+### [Scenes.md](Scenes.md) - 📖 Systeme de scenes
 
-Guide complet sur le système de scènes : architecture, scènes existantes, et comment créer une nouvelle scène.
+Guide complet sur le systeme de scenes : architecture, scenes existantes, et comment creer une nouvelle scene.
 
 **Sections :**
-- 📖 **Scènes existantes** : Welcome, MainMenu
-- ✨ **Créer une nouvelle scène** : protocole et checklist complète
-- 🔗 **Intégration** : comment enregistrer votre scène
-- 💡 **Exemples complets** de scènes personnalisées
+- 📖 **Scenes existantes** : Welcome, MainMenu
+- ✨ **Creer une nouvelle scene** : protocole et checklist complete
+- 🔗 **Integration** : comment enregistrer votre scene
+- 💡 **Exemples complets** de scenes personnalisees
 
 **Liens connexes :**
-- [SceneManager.md](SceneManager.md) - Gestion des changements de scène
+- [SceneManager.md](SceneManager.md) - Gestion des changements de scene
 - [Transitions.md](Transitions.md) - Transitions lors des changements
-- [EventManager.md](EventManager.md) - Gestion des entrées utilisateur
+- [EventManager.md](EventManager.md) - Gestion des entrees utilisateur
 
 ---
 
-### [Transitions.md](Transitions.md) - 🎬 Système de transitions
+### [Transitions.md](Transitions.md) - 🎬 Systeme de transitions
 
-Guide complet sur les effets de transition : types existants, fonctions d'easing, et comment créer une transition personnalisée.
+Guide complet sur les effets de transition : types existants, fonctions d'easing, et comment creer une transition personnalisee.
 
 **Sections :**
-- 🎬 **Transitions existantes** : Fade, Particules, Vidéo
-- ✨ **Créer une transition personnalisée** : protocole et templates
-- ⏱️ **Fonctions d'easing** : liste complète et exemples
-- 💡 **Exemples complets** de transitions personnalisées
+- 🎬 **Transitions existantes** : Fade, Particules, Video
+- ✨ **Creer une transition personnalisee** : protocole et templates
+- ⏱️ **Fonctions d'easing** : liste complete et exemples
+- 💡 **Exemples complets** de transitions personnalisees
 
 **Liens connexes :**
-- [SceneManager.md](SceneManager.md) - Intégration avec les changements de scène
-- [Scenes.md](Scenes.md) - Transitions entre scènes
+- [SceneManager.md](SceneManager.md) - Integration avec les changements de scene
+- [Scenes.md](Scenes.md) - Transitions entre scenes
 
 ---
 
-## 📚 Tutoriels - Managers spécialisés
+## 📚 Tutoriels - Managers specialises
 
 ### � [Managers.md](Managers.md)
 
-Vue d'ensemble du système de managers et guide rapide d'utilisation.
+Vue d'ensemble du systeme de managers et guide rapide d'utilisation.
 
 **Contient :**
-- Architecture générale des managers
+- Architecture generale des managers
 - Ordre d'initialisation
-- Vue générale de chaque manager
+- Vue generale de chaque manager
 - Conseils d'utilisation
-- Dépannage des managers
+- Depannage des managers
 
 **Liens connexes :**
-- [AudioManager.md](AudioManager.md) - Détails sur la gestion audio
-- [DisplayManager.md](DisplayManager.md) - Détails sur l'affichage
-- [EventManager.md](EventManager.md) - Détails sur les entrées
-- [OptionsManager.md](OptionsManager.md) - Détails sur les paramètres
+- [AudioManager.md](AudioManager.md) - Details sur la gestion audio
+- [DisplayManager.md](DisplayManager.md) - Details sur l'affichage
+- [EventManager.md](EventManager.md) - Details sur les entrees
+- [OptionsManager.md](OptionsManager.md) - Details sur les parametres
 
 ---
 
 ### �🔊 [AudioManager](AudioManager.md)
 
-Gestion complète du système audio du jeu.
+Gestion complete du systeme audio du jeu.
 
-**Fonctionnalités :**
+**Fonctionnalites :**
 - 4 types de sons : BGM, BGS, ME, SE
-- Gestion hiérarchique des volumes
+- Gestion hierarchique des volumes
 - Support fade-in/fade-out
 - Gestion multi-canaux
 - Chargement automatique des assets
@@ -107,38 +107,38 @@ Gestion complète du système audio du jeu.
 
 ### 🖥️ [DisplayManager](DisplayManager.md)
 
-Gestion de la fenêtre et de l'affichage du jeu.
+Gestion de la fenetre et de l'affichage du jeu.
 
-**Fonctionnalités :**
-- Création et gestion de la fenêtre
-- Mode plein écran
+**Fonctionnalites :**
+- Creation et gestion de la fenetre
+- Mode plein ecran
 - VSync et limitation de FPS
 - Calcul du delta time
-- Captures d'écran
+- Captures d'ecran
 
 ---
 
 ### 🎮 [EventManager](EventManager.md)
 
-Gestion des entrées utilisateur et du système de timers.
+Gestion des entrees utilisateur et du systeme de timers.
 
-**Fonctionnalités :**
+**Fonctionnalites :**
 - Mapping configurable des touches
 - Support des manettes
-- Détection d'états (PRESSED, HELD, RELEASED)
-- Système de timers
+- Detection d'etats (PRESSED, HELD, RELEASED)
+- Systeme de timers
 - Support multi-plateforme
 
 ---
 
 ### ⚙️ [OptionsManager](OptionsManager.md)
 
-Gestion centralisée des paramètres et options du jeu.
+Gestion centralisee des parametres et options du jeu.
 
-**Fonctionnalités :**
+**Fonctionnalites :**
 - Sauvegarde/chargement (JSON)
 - Gestion des volumes
-- Paramètres d'affichage
+- Parametres d'affichage
 - Configuration des touches
 - Synchronisation avec les autres managers
 
@@ -148,62 +148,62 @@ Gestion centralisée des paramètres et options du jeu.
 
 ### Je veux...
 
-**...comprendre l'architecture générale des managers**
-→ Allez à [Managers.md](Managers.md) section *"🏗️ Architecture des Managers"*
+**...comprendre l'architecture generale des managers**
+→ Allez a [Managers.md](Managers.md) section *"🏗️ Architecture des Managers"*
 
-**...créer une nouvelle scène**
-→ Allez à [Scenes.md](Scenes.md) section *"✨ Créer une nouvelle scène"*
+**...creer une nouvelle scene**
+→ Allez a [Scenes.md](Scenes.md) section *"✨ Creer une nouvelle scene"*
 
-**...créer un effet de transition personnalisé**
-→ Allez à [Transitions.md](Transitions.md) section *"✨ Créer une transition personnalisée"*
+**...creer un effet de transition personnalise**
+→ Allez a [Transitions.md](Transitions.md) section *"✨ Creer une transition personnalisee"*
 
-**...changer de scène avec une transition**
-→ Allez à [SceneManager.md](SceneManager.md) section *"🔄 Changer de scène"*
+**...changer de scene avec une transition**
+→ Allez a [SceneManager.md](SceneManager.md) section *"🔄 Changer de scene"*
 
-**...configurer les contrôles du joueur**
-→ Allez à [EventManager.md](EventManager.md)
+**...configurer les controles du joueur**
+→ Allez a [EventManager.md](EventManager.md)
 
-**...gérer la musique et les sons**
-→ Allez à [AudioManager.md](AudioManager.md)
+**...gerer la musique et les sons**
+→ Allez a [AudioManager.md](AudioManager.md)
 
-**...ajuster l'affichage (fenêtre, FPS)**
-→ Allez à [DisplayManager.md](DisplayManager.md)
+**...ajuster l'affichage (fenetre, FPS)**
+→ Allez a [DisplayManager.md](DisplayManager.md)
 
-**...créer un menu d'options**
-→ Allez à [OptionsManager.md](OptionsManager.md)
+**...creer un menu d'options**
+→ Allez a [OptionsManager.md](OptionsManager.md)
 
 ---
 
-## 📖 Ordre de lecture recommandé
+## 📖 Ordre de lecture recommande
 
-### Pour débuter
-1. [SceneManager.md](SceneManager.md) - Comprendre le système de base
-2. [Scenes.md](Scenes.md) - Architecture et scènes existantes
+### Pour debuter
+1. [SceneManager.md](SceneManager.md) - Comprendre le systeme de base
+2. [Scenes.md](Scenes.md) - Architecture et scenes existantes
 3. [Transitions.md](Transitions.md) - Ajouter des effets visuels
 
 ### Pour les managers
-4. [EventManager.md](EventManager.md) - Gestion des entrées
+4. [EventManager.md](EventManager.md) - Gestion des entrees
 5. [DisplayManager.md](DisplayManager.md) - Gestion de l'affichage
 6. [AudioManager.md](AudioManager.md) - Gestion du son
-7. [OptionsManager.md](OptionsManager.md) - Gestion des paramètres
+7. [OptionsManager.md](OptionsManager.md) - Gestion des parametres
 
 ---
 
-## 🔗 Références croisées
+## 🔗 References croisees
 
 ### Par concept
 
 **Gestion du cycle de vie :**
-- [Scenes.md](Scenes.md) - Cycle de vie des scènes (init, enter, exit, update, render)
-- [SceneManager.md](SceneManager.md) - Gestion des états de transition
+- [Scenes.md](Scenes.md) - Cycle de vie des scenes (init, enter, exit, update, render)
+- [SceneManager.md](SceneManager.md) - Gestion des etats de transition
 
 **Interactions utilisateur :**
-- [EventManager.md](EventManager.md) - Capturer les entrées
-- [Scenes.md](Scenes.md) - `handle_events()` dans les scènes
+- [EventManager.md](EventManager.md) - Capturer les entrees
+- [Scenes.md](Scenes.md) - `handle_events()` dans les scenes
 
 **Transitions visuelles :**
 - [Transitions.md](Transitions.md) - Tous les types de transitions
-- [SceneManager.md](SceneManager.md) - Intégration des transitions
+- [SceneManager.md](SceneManager.md) - Integration des transitions
 - [Scenes.md](Scenes.md) - Transitions lors des changements
 
 **Audio :**
@@ -211,10 +211,10 @@ Gestion centralisée des paramètres et options du jeu.
 - [OptionsManager.md](OptionsManager.md) - Gestion des volumes
 - [Scenes.md](Scenes.md) - `on_enter()`/`on_exit()` pour la musique
 
-**Paramètres du jeu :**
+**Parametres du jeu :**
 - [OptionsManager.md](OptionsManager.md) - Sauvegarde/chargement
-- [DisplayManager.md](DisplayManager.md) - Paramètres d'affichage
-- [AudioManager.md](AudioManager.md) - Paramètres audio
+- [DisplayManager.md](DisplayManager.md) - Parametres d'affichage
+- [AudioManager.md](AudioManager.md) - Parametres audio
 
 ---
 
@@ -275,55 +275,55 @@ if __name__ == "__main__":
     main()
 ```
 
-Pour plus de détails, consultez [SceneManager.md](SceneManager.md) section *"🚀 Initialisation"*.
+Pour plus de details, consultez [SceneManager.md](SceneManager.md) section *"🚀 Initialisation"*.
 
 ---
 
 ## 💡 Conseils
 
 - 📖 Lisez les sections "Description" en premier pour une vue d'ensemble
-- 💻 Testez les exemples de code au fur et à mesure
-- 🔍 Utilisez les liens pour naviguer entre concepts liés
-- ⚠️ Consultez "🐛 Dépannage" en cas de problème
+- 💻 Testez les exemples de code au fur et a mesure
+- 🔍 Utilisez les liens pour naviguer entre concepts lies
+- ⚠️ Consultez "🐛 Depannage" en cas de probleme
 
 ---
 
-## 🐛 Problèmes courants
+## 🐛 Problemes courants
 
-**La scène ne change pas**
-→ Voir [SceneManager.md](SceneManager.md#🐛-dépannage)
+**La scene ne change pas**
+→ Voir [SceneManager.md](SceneManager.md#🐛-depannage)
 
 **La transition ne s'affiche pas**
-→ Voir [Transitions.md](Transitions.md#🐛-dépannage)
+→ Voir [Transitions.md](Transitions.md#🐛-depannage)
 
-**Les touches ne répondent pas**
-→ Voir [EventManager.md](EventManager.md#🐛-dépannage)
+**Les touches ne repondent pas**
+→ Voir [EventManager.md](EventManager.md#🐛-depannage)
 
 **Pas de son**
-→ Voir [AudioManager.md](AudioManager.md#🐛-dépannage)
+→ Voir [AudioManager.md](AudioManager.md#🐛-depannage)
 
-**Fenêtre ne s'affiche pas**
-→ Voir [DisplayManager.md](DisplayManager.md#🐛-dépannage)
+**Fenetre ne s'affiche pas**
+→ Voir [DisplayManager.md](DisplayManager.md#🐛-depannage)
 
 ---
 
 ## 📝 Conventions
 
-- `CamelCase` : Classes, méthodes
+- `CamelCase` : Classes, methodes
 - `snake_case` : Variables, fonctions
 - `UPPERCASE` : Constantes
-- `"quoted"` : Noms de scènes, fichiers
-- [Lien](file.md) : Références vers autres tutoriels
+- `"quoted"` : Noms de scenes, fichiers
+- [Lien](file.md) : References vers autres tutoriels
 
 ---
 
 ## 📞 Support
 
-Pour toute question ou problème :
+Pour toute question ou probleme :
 
-1. Consultez d'abord les tutoriels détaillés
-2. Vérifiez les exemples de code fournis
-3. Activez les logs en mode DEBUG (voir [SceneManager.md](SceneManager.md#🐛-dépannage))
+1. Consultez d'abord les tutoriels detailles
+2. Verifiez les exemples de code fournis
+3. Activez les logs en mode DEBUG (voir [SceneManager.md](SceneManager.md#🐛-depannage))
 
 ---
 
@@ -334,7 +334,7 @@ Pour toute question ou problème :
 ---
 
 **Version** : 2.0  
-**Dernière mise à jour** : 20 janvier 2026  
+**Derniere mise a jour** : 20 janvier 2026  
 **Auteur** : Franck Lafiteau
 
-### Bon développement ! 🚀
+### Bon developpement ! 🚀

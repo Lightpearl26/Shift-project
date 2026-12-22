@@ -2,28 +2,28 @@
 
 ## 📖 Description
 
-Le système de **transitions** du projet Shift permet de créer des effets visuels élégants lorsqu'on passe d'une scène à une autre. Les transitions gèrent des effets comme les fondus, les dissolutions de particules, ou même la lecture de vidéos.
+Le systeme de **transitions** du projet Shift permet de creer des effets visuels elegants lorsqu'on passe d'une scene a une autre. Les transitions gerent des effets comme les fondus, les dissolutions de particules, ou meme la lecture de videos.
 
 **Voir aussi :**
-- [📡 SceneManager.md](SceneManager.md) - Intégration avec les changements de scène
-- [📖 Scenes.md](Scenes.md) - Transitions lors des changements de scène
-- [README.md](README.md) - Plan de navigation générale
+- [📡 SceneManager.md](SceneManager.md) - Integration avec les changements de scene
+- [📖 Scenes.md](Scenes.md) - Transitions lors des changements de scene
+- [README.md](README.md) - Plan de navigation generale
 
 ---
 
-## 🎯 Caractéristiques principales
+## 🎯 Caracteristiques principales
 
 - **Transitions simples** : FadeIn, FadeOut
-- **Transitions visuelles** : Dissolución par particules (droite, gauche, haut, bas)
-- **Transitions vidéo** : Lecture de fichiers vidéo
-- **Animations fluides** : Fonctions d'easing pour contrôler la vélocité
-- **Gestion du timing** : Contrôle précis de la durée et du timing
+- **Transitions visuelles** : Dissolucion par particules (droite, gauche, haut, bas)
+- **Transitions video** : Lecture de fichiers video
+- **Animations fluides** : Fonctions d'easing pour controler la velocite
+- **Gestion du timing** : Controle precis de la duree et du timing
 
 ---
 
 ## 🏗️ Architecture des transitions
 
-### Hiérarchie des classes
+### Hierarchie des classes
 
 ```
 BaseTransition
@@ -36,24 +36,24 @@ BaseTransition
     └── VideoTransition
 ```
 
-### Propriétés communes
+### Proprietes communes
 
-Toutes les transitions héritent de `BaseTransition` avec les propriétés suivantes :
+Toutes les transitions heritent de `BaseTransition` avec les proprietes suivantes :
 
 ```python
 from game_libs.transitions import BaseTransition
 
-transition = BaseTransition(duration=1000)  # durée en millisecondes
+transition = BaseTransition(duration=1000)  # duree en millisecondes
 
-# Propriétés
+# Proprietes
 transition.progress      # float entre 0.0 et 1.0
-transition.duration      # durée en millisecondes
-transition.is_complete   # bool : transition terminée ?
+transition.duration      # duree en millisecondes
+transition.is_complete   # bool : transition terminee ?
 transition.is_playing    # bool : transition en cours ?
 
-# Méthodes
-transition.start()       # Démarrer la transition
-transition.update(dt)    # Mettre à jour (dt en secondes)
+# Methodes
+transition.start()       # Demarrer la transition
+transition.update(dt)    # Mettre a jour (dt en secondes)
 transition.render(surface)  # Dessiner l'effet
 ```
 
@@ -63,15 +63,15 @@ transition.render(surface)  # Dessiner l'effet
 
 ### FadeIn (Fondu entrant)
 
-Une transition qui fond depuis une couleur opaque vers la scène visible.
+Une transition qui fond depuis une couleur opaque vers la scene visible.
 
 ```python
 from game_libs.transitions import FadeIn
 
-# Créer une transition fade in simple
+# Creer une transition fade in simple
 fade_in = FadeIn(duration=1000)  # 1 seconde
 
-# Avec une couleur personnalisée
+# Avec une couleur personnalisee
 fade_in = FadeIn(
     duration=800,           # millisecondes
     color=(0, 0, 0),        # noir (RGB)
@@ -82,18 +82,18 @@ from game_libs.transitions.easing import ease_in_quad
 fade_in = FadeIn(
     duration=1000,
     color=(255, 0, 0),      # rouge
-    ease_func=ease_in_quad  # accélération progressive
+    ease_func=ease_in_quad  # acceleration progressive
 )
 ```
 
 **Flux visuel :**
 ```
-[Couleur opaque] -----> [Scène visible]
+[Couleur opaque] -----> [Scene visible]
 ```
 
 ### FadeOut (Fondu sortant)
 
-L'inverse de FadeIn : la scène disparaît progressivement dans une couleur.
+L'inverse de FadeIn : la scene disparait progressivement dans une couleur.
 
 ```python
 from game_libs.transitions import FadeOut
@@ -118,18 +118,18 @@ fade_out = FadeOut(
 
 **Flux visuel :**
 ```
-[Scène visible] -----> [Couleur opaque]
+[Scene visible] -----> [Couleur opaque]
 ```
 
 ---
 
 ## ✨ Transitions par particules
 
-Ces transitions divisent l'écran en petites tuiles qui se dispersent dans une direction donnée.
+Ces transitions divisent l'ecran en petites tuiles qui se dispersent dans une direction donnee.
 
 ### DisintegrateRight / IntegrateRight
 
-Les tuiles se dispersent vers la droite et disparaissent (Disintegrate), ou se réassemblent depuis la droite (Integrate).
+Les tuiles se dispersent vers la droite et disparaissent (Disintegrate), ou se reassemblent depuis la droite (Integrate).
 
 ```python
 from game_libs.transitions import DisintegrateRight, IntegrateRight
@@ -142,7 +142,7 @@ disintegrate_right = DisintegrateRight(
     ease_func=ease_out_quad # fonction d'easing
 )
 
-# Les tuiles se réassemblent depuis la droite
+# Les tuiles se reassemblent depuis la droite
 integrate_right = IntegrateRight(
     duration=1500,
     tile_size=16
@@ -176,7 +176,7 @@ disintegrate_down = DisintegrateDown(duration=1500, tile_size=16)
 integrate_down = IntegrateDown(duration=1500, tile_size=16)
 ```
 
-### Paramètres des transitions par particules
+### Parametres des transitions par particules
 
 ```python
 Particletransition(
@@ -190,38 +190,38 @@ Particletransition(
 
 ---
 
-## 🎥 Transitions vidéo
+## 🎥 Transitions video
 
-Lisez un fichier vidéo comme transition entre deux scènes.
+Lisez un fichier video comme transition entre deux scenes.
 
 ```python
 from game_libs.transitions import VideoTransition
 from pathlib import Path
 
-# Créer une transition vidéo
+# Creer une transition video
 video_transition = VideoTransition(
     video_path=Path("assets/video/transition.mp4"),
     loop=False  # Ne pas boucler
 )
 
-# Avec boucle activée
+# Avec boucle activee
 video_transition = VideoTransition(
     video_path=Path("assets/video/transition.mp4"),
-    loop=True   # Boucler jusqu'à ce que la durée soit atteinte
+    loop=True   # Boucler jusqu'a ce que la duree soit atteinte
 )
 ```
 
-**Formats supportés :** .mp4, .avi, .mov, .webm
+**Formats supportes :** .mp4, .avi, .mov, .webm
 
 ---
 
-## ✨ Créer une transition personnalisée
+## ✨ Creer une transition personnalisee
 
-### 📋 Protocole de création
+### 📋 Protocole de creation
 
-Pour créer votre propre transition, suivez ces étapes :
+Pour creer votre propre transition, suivez ces etapes :
 
-#### Étape 1 : Hériter de BaseTransition
+#### Etape 1 : Heriter de BaseTransition
 
 ```python
 from game_libs.transitions import BaseTransition
@@ -235,9 +235,9 @@ class MyCustomTransition(BaseTransition):
         # Vos variables d'instance ici
 ```
 
-#### Étape 2 : Implémenter render()
+#### Etape 2 : Implementer render()
 
-La méthode `render()` est appelée à chaque frame. Utilisez `self.progress` (0.0 → 1.0) pour animer votre transition.
+La methode `render()` est appelee a chaque frame. Utilisez `self.progress` (0.0 → 1.0) pour animer votre transition.
 
 ```python
     def render(self, surface: Surface) -> None:
@@ -245,20 +245,20 @@ La méthode `render()` est appelée à chaque frame. Utilisez `self.progress` (0
         Dessiner l'effet de transition.
         
         Args:
-            surface: La surface pygame à modifier
+            surface: La surface pygame a modifier
         """
-        # self.progress va de 0.0 (début) à 1.0 (fin)
+        # self.progress va de 0.0 (debut) a 1.0 (fin)
         # Dessinez votre effet ici
         pass
 ```
 
-#### Étape 3 : (Optionnel) Surcharger start()
+#### Etape 3 : (Optionnel) Surcharger start()
 
-Si vous avez besoin d'initialiser des données au démarrage :
+Si vous avez besoin d'initialiser des donnees au demarrage :
 
 ```python
     def start(self) -> None:
-        """Appelé quand la transition démarre"""
+        """Appele quand la transition demarre"""
         super().start()
         # Votre initialisation ici
 ```
@@ -285,7 +285,7 @@ if TYPE_CHECKING:
 
 class MyCustomTransition(BaseTransition):
     """
-    Ma transition personnalisée.
+    Ma transition personnalisee.
     """
     
     def __init__(self, duration: float = 1000, **kwargs):
@@ -293,15 +293,15 @@ class MyCustomTransition(BaseTransition):
         Initialiser la transition.
         
         Args:
-            duration: Durée en millisecondes
-            **kwargs: Paramètres additionnels
+            duration: Duree en millisecondes
+            **kwargs: Parametres additionnels
         """
         super().__init__(duration)
         # Vos variables
         self.my_param = kwargs.get('my_param', 'default')
     
     def start(self) -> None:
-        """Démarrage de la transition"""
+        """Demarrage de la transition"""
         super().start()
         # Initialisation
     
@@ -310,14 +310,14 @@ class MyCustomTransition(BaseTransition):
         Rendu de la transition.
         
         Args:
-            surface: Surface pygame à modifier
+            surface: Surface pygame a modifier
         """
         # Utiliser self.progress (0.0 → 1.0)
         # Dessiner votre effet
         pass
 ```
 
-### 💡 Exemples de transitions personnalisées
+### 💡 Exemples de transitions personnalisees
 
 #### Exemple 1 : Transition en cercle
 
@@ -369,7 +369,7 @@ class BandsTransition(BaseTransition):
         band_height = height // self.num_bands
         
         for i in range(self.num_bands):
-            # Bandes alternées
+            # Bandes alternees
             offset = int(width * self.progress) if i % 2 == 0 else -int(width * self.progress)
             y = i * band_height
             
@@ -405,7 +405,7 @@ class PixelateTransition(BaseTransition):
         # Calculer le niveau de pixelisation
         pixel_size = max(1, int(1 + self.progress * 50))
         
-        # Réduire puis agrandir pour pixeliser
+        # Reduire puis agrandir pour pixeliser
         width, height = surface.get_size()
         small_size = (max(1, width // pixel_size), max(1, height // pixel_size))
         
@@ -417,17 +417,17 @@ class PixelateTransition(BaseTransition):
 
 ### ⚠️ Bonnes pratiques
 
-1. **Performance** : Évitez les calculs lourds dans `render()`, appelez-les dans `start()` si possible
+1. **Performance** : Evitez les calculs lourds dans `render()`, appelez-les dans `start()` si possible
 2. **Progress** : Utilisez toujours `self.progress` pour l'animation
-3. **Easing** : Acceptez un paramètre `ease_func` pour la flexibilité
-4. **Documentation** : Documentez bien vos paramètres
-5. **Compatibilité** : Testez avec différentes résolutions
+3. **Easing** : Acceptez un parametre `ease_func` pour la flexibilite
+4. **Documentation** : Documentez bien vos parametres
+5. **Compatibilite** : Testez avec differentes resolutions
 
-### 🔧 Intégration dans le projet
+### 🔧 Integration dans le projet
 
-Pour intégrer votre transition dans le projet :
+Pour integrer votre transition dans le projet :
 
-1. Créer le fichier dans `game_libs/transitions/my_transition.py`
+1. Creer le fichier dans `game_libs/transitions/my_transition.py`
 2. Importer dans `game_libs/transitions/__init__.py` :
 
 ```python
@@ -452,7 +452,7 @@ SceneManager.change_scene("game", transition_out=transition)
 
 ## ⏱️ Fonctions d'easing
 
-Les fonctions d'easing contrôlent comment la transition progresse dans le temps.
+Les fonctions d'easing controlent comment la transition progresse dans le temps.
 
 ```python
 from game_libs.transitions.easing import (
@@ -475,16 +475,16 @@ from game_libs.transitions.easing import (
 from game_libs.transitions import FadeOut
 from game_libs.transitions.easing import ease_out_quad
 
-# Fade out avec accélération progressive
+# Fade out avec acceleration progressive
 fade_out = FadeOut(
     duration=1000,
     ease_func=ease_out_quad
 )
 
-# Custom easing : accélération rapide
+# Custom easing : acceleration rapide
 fade_in = FadeIn(
     duration=1000,
-    ease_func=lambda t: t ** 3  # fonction personnalisée
+    ease_func=lambda t: t ** 3  # fonction personnalisee
 )
 ```
 
@@ -492,21 +492,21 @@ fade_in = FadeIn(
 
 ## 🎮 Utiliser les transitions avec SceneManager
 
-### Changer de scène avec une transition
+### Changer de scene avec une transition
 
 ```python
 from game_libs.managers.scene import SceneManager
 from game_libs.transitions import FadeOut, FadeIn
 
-# Créer les transitions
+# Creer les transitions
 fade_out = FadeOut(duration=800, color=(0, 0, 0))
 fade_in = FadeIn(duration=800, color=(0, 0, 0))
 
-# Changer de scène avec transitions
+# Changer de scene avec transitions
 SceneManager.change_scene(
-    "menu",                 # Nom de la scène destination
+    "menu",                 # Nom de la scene destination
     transition_out=fade_out,  # Transition de sortie (optionnel)
-    transition_in=fade_in     # Transition d'entrée (optionnel)
+    transition_in=fade_in     # Transition d'entree (optionnel)
 )
 ```
 
@@ -519,7 +519,7 @@ fade_out = FadeOut(duration=1000)
 SceneManager.change_scene("game", transition_out=fade_out)
 ```
 
-### Transition simple (entrée uniquement)
+### Transition simple (entree uniquement)
 
 ```python
 from game_libs.transitions import FadeIn
@@ -528,7 +528,7 @@ fade_in = FadeIn(duration=1000)
 SceneManager.change_scene("game", transition_in=fade_in)
 ```
 
-### Sans transition (changement instantané)
+### Sans transition (changement instantane)
 
 ```python
 SceneManager.change_scene("game")
@@ -538,37 +538,37 @@ SceneManager.change_scene("game")
 
 ## 🔄 Cycle de vie des transitions
 
-### États du SceneManager
+### Etats du SceneManager
 
 ```python
 from game_libs.managers.scene import SceneState
 
 SceneState.NORMAL          # Pas de transition
 SceneState.TRANSITION_OUT  # Transition de sortie en cours
-SceneState.TRANSITION_IN   # Transition d'entrée en cours
+SceneState.TRANSITION_IN   # Transition d'entree en cours
 ```
 
-### Séquence d'une transition
+### Sequence d'une transition
 
 ```
-[Scène A - NORMAL]
+[Scene A - NORMAL]
          ↓
-[Transition OUT démarre]
+[Transition OUT demarre]
          ↓
-[État : TRANSITION_OUT]
+[Etat : TRANSITION_OUT]
          ↓
-[Transition OUT terminée]
+[Transition OUT terminee]
          ↓
-[Scène A appelée : on_exit()]
-[Scène B appelée : on_enter()]
+[Scene A appelee : on_exit()]
+[Scene B appelee : on_enter()]
          ↓
-[Transition IN démarre (optionnel)]
+[Transition IN demarre (optionnel)]
          ↓
-[État : TRANSITION_IN]
+[Etat : TRANSITION_IN]
          ↓
-[Transition IN terminée]
+[Transition IN terminee]
          ↓
-[Scène B - NORMAL]
+[Scene B - NORMAL]
 ```
 
 ---
@@ -597,8 +597,8 @@ class MenuScene(BaseScene):
 from game_libs.transitions import DisintegrateRight, IntegrateLeft
 from game_libs.transitions.easing import ease_out_cubic
 
-# Transition de sortie : particules se dispersent à droite
-# Transition d'entrée : particules se réassemblent depuis la gauche
+# Transition de sortie : particules se dispersent a droite
+# Transition d'entree : particules se reassemblent depuis la gauche
 SceneManager.change_scene(
     "boss_level",
     transition_out=DisintegrateRight(
@@ -614,18 +614,18 @@ SceneManager.change_scene(
 )
 ```
 
-### Exemple 3 : Transition personnalisée
+### Exemple 3 : Transition personnalisee
 
 ```python
 from game_libs.transitions import FadeOut
 
 class CinematicFadeOut(FadeOut):
-    """Fade out personnalisé pour cinématiques"""
+    """Fade out personnalise pour cinematiques"""
     def __init__(self):
         super().__init__(
             duration=2000,  # 2 secondes
-            color=(10, 10, 10),  # Très légèrement grisé
-            ease_func=lambda t: t ** 0.5  # Easing personnalisé
+            color=(10, 10, 10),  # Tres legerement grise
+            ease_func=lambda t: t ** 0.5  # Easing personnalise
         )
 
 # Utilisation
@@ -637,25 +637,25 @@ SceneManager.change_scene(
 
 ---
 
-## 🐛 Dépannage
+## 🐛 Depannage
 
 ### La transition ne s'affiche pas
 
-1. **Vérifier que `SceneManager.update()` et `SceneManager.render()` sont appelés dans la boucle principale**
+1. **Verifier que `SceneManager.update()` et `SceneManager.render()` sont appeles dans la boucle principale**
 
 ```python
 # Dans la boucle de jeu
 dt = clock.tick(60) / 1000.0  # Delta time en secondes
-SceneManager.update(dt)       # Mettre à jour les transitions
+SceneManager.update(dt)       # Mettre a jour les transitions
 SceneManager.render(surface)  # Dessiner les transitions
 ```
 
-2. **Vérifier que la transition est créée correctement**
+2. **Verifier que la transition est creee correctement**
 
 ```python
 # ❌ Mauvais
-transition = FadeOut()  # Pas de durée
-transition = FadeIn(duration=0)  # Durée nulle
+transition = FadeOut()  # Pas de duree
+transition = FadeIn(duration=0)  # Duree nulle
 
 # ✅ Correct
 transition = FadeOut(duration=1000)
@@ -664,7 +664,7 @@ transition = FadeIn(duration=1000)
 
 ### La transition est trop rapide/lente
 
-Ajuster le paramètre `duration` en millisecondes :
+Ajuster le parametre `duration` en millisecondes :
 
 ```python
 # Trop rapide (100ms)
@@ -679,7 +679,7 @@ transition = FadeOut(duration=500)
 
 ### L'easing ne fonctionne pas
 
-Vérifier que la fonction d'easing prend un float entre 0.0 et 1.0 et retourne un float :
+Verifier que la fonction d'easing prend un float entre 0.0 et 1.0 et retourne un float :
 
 ```python
 # ❌ Mauvais
@@ -691,30 +691,30 @@ ease_func = lambda t: t ** 2
 
 ---
 
-## 📚 Références
+## 📚 References
 
 - **BaseTransition** : Classe de base pour toutes les transitions
 - **FadeIn / FadeOut** : Transitions par fondu
 - **Particletransition** : Transitions par particules
-- **VideoTransition** : Transitions vidéo
+- **VideoTransition** : Transitions video
 - **easing** : Fonctions d'animation fluide
 
 ---
 
 ## 📝 Notes importantes
 
-- Les transitions ne bloquent pas l'exécution du jeu (non-blocking)
-- Plusieurs transitions peuvent être en cours simultanément
-- Les transitions sont gérées automatiquement par le `SceneManager`
+- Les transitions ne bloquent pas l'execution du jeu (non-blocking)
+- Plusieurs transitions peuvent etre en cours simultanement
+- Les transitions sont gerees automatiquement par le `SceneManager`
 - Toujours appeler `transition.start()` avant de l'utiliser
-- Le `progress` de la transition est entre 0.0 (début) et 1.0 (fin)
+- Le `progress` de la transition est entre 0.0 (debut) et 1.0 (fin)
 
 ---
 
 ## 🎨 Conseils de design
 
-1. **Durée** : 300-800ms pour des transitions rapides, 1000-2000ms pour cinématiques
-2. **Couleurs** : Utiliser des couleurs cohérentes avec l'ambiance du jeu
+1. **Duree** : 300-800ms pour des transitions rapides, 1000-2000ms pour cinematiques
+2. **Couleurs** : Utiliser des couleurs coherentes avec l'ambiance du jeu
 3. **Easing** : `ease_out_*` pour des transitions naturelles
-4. **Particules** : Tile size petit (10-16px) pour plus de fluidité
-5. **Vidéo** : Utiliser des vidéos courtes et compressées pour les transitions
+4. **Particules** : Tile size petit (10-16px) pour plus de fluidite
+5. **Video** : Utiliser des videos courtes et compressees pour les transitions

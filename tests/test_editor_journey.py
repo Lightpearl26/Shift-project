@@ -54,7 +54,7 @@ def test_journey(app, window) -> None:
     drive.release()
 
     # an image behind it
-    image = Path("ciel été.png").absolute()
+    image = Path("ciel \u00e9t\u00e9.png").absolute()
     image.write_bytes(cv2.imencode(".png", np.full((1104, 1920, 3), 90, np.uint8))[1].tobytes())
     app.ask_file = lambda title, extensions: image          # the window of Windows
     drive.click_on("tab:backgrounds")
@@ -81,7 +81,7 @@ def test_journey(app, window) -> None:
     drive.click_on("dialog:0")
     drive.frame()
     data = json.loads(Path("assets/tilemaps/Essai.json").read_text(encoding="utf-8"))
-    assert data["tiles"][12] == [0] * 40 and data["parallax"][0]["path"] == "assets/parallax/ciel été.png"
+    assert data["tiles"][12] == [0] * 40 and data["parallax"][0]["path"] == "assets/parallax/ciel \u00e9t\u00e9.png"
 
     # play: the player falls and stands on the floor
     drive.key(keys.F5)

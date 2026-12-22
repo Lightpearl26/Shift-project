@@ -213,7 +213,7 @@ class SpeechEditor:
             for values in texts_of(speech, part):
                 values.insert(rank + step, values.pop(rank))
 
-        if self.edit("Déplacer un texte", move):
+        if self.edit("Deplacer un texte", move):
             self.paragraph = part, rank + step
 
     def remove_paragraph(self, place: Place | int) -> None:
@@ -253,9 +253,9 @@ class SpeechEditor:
         """Add an answer, with a text no other has."""
         texts = [answer.text for answer in self.speech.choice.answers]
         number = len(texts) + 1
-        while f"Réponse {number}" in texts:
+        while f"Reponse {number}" in texts:
             number += 1
-        self.edit("Ajouter une réponse", lambda speech: speech.choice.answers.append(Answer(f"Réponse {number}")))
+        self.edit("Ajouter une reponse", lambda speech: speech.choice.answers.append(Answer(f"Reponse {number}")))
 
     def set_answer(self, rank: int, text: str) -> None:
         """Change the text of an answer; the scenes of the level that use it follow."""
@@ -263,9 +263,9 @@ class SpeechEditor:
         old = self.speech.choice.answers[rank].text
         saying = {name for name in model.storage.names("dialog")
                   if reaches(name, finder(name, self._files.get), self.file, self.name)}
-        model.history.begin("Changer une réponse")
+        model.history.begin("Changer une reponse")
         try:
-            if self.edit("Changer une réponse", lambda speech: setattr(speech.choice.answers[rank], "text", text)):
+            if self.edit("Changer une reponse", lambda speech: setattr(speech.choice.answers[rank], "text", text)):
                 model.rename_answer(saying, old, text)
         except StorageError as e:               # a scene was changed by another program
             model.history.cancel()
@@ -275,16 +275,16 @@ class SpeechEditor:
 
     def move_answer(self, rank: int, step: int) -> None:
         """Move an answer up (-1) or down (1)."""
-        self.edit("Déplacer une réponse", lambda speech: speech.choice.answers.insert(
+        self.edit("Deplacer une reponse", lambda speech: speech.choice.answers.insert(
             rank + step, speech.choice.answers.pop(rank)))
 
     def remove_answer(self, rank: int) -> None:
         """Remove an answer and what is said then."""
-        self.edit("Supprimer une réponse", lambda speech: speech.choice.answers.pop(rank))
+        self.edit("Supprimer une reponse", lambda speech: speech.choice.answers.pop(rank))
 
     def set_answer_goto(self, rank: int, name: str | None) -> None:
         """Change the dialog an answer leads to; None: what comes after the choice."""
-        self.edit("Changer la suite d'une réponse", lambda speech: setattr(speech.choice.answers[rank], "goto", name))
+        self.edit("Changer la suite d'une reponse", lambda speech: setattr(speech.choice.answers[rank], "goto", name))
 
     def set_goto(self, name: str | None) -> None:
         """Change what comes next."""

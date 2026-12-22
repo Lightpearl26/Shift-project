@@ -154,7 +154,7 @@ def test_save_and_play_while_typing(opened) -> None:        # noqa: F811
 def test_condition(opened) -> None:                         # noqa: F811
     app = opened("if distance_to_player(<350):", "    idle")
     key = choose(app, 0, 0)
-    _pick(app, f"{key}:if0", phrase("le joueur est à plus"))
+    _pick(app, f"{key}:if0", phrase("le joueur est a plus"))
     assert lines(app)[0] == "if distance_to_player(>350):"
     _fill(app, f"{key}:if0:distance", "100")
     _pick(app, f"{key}:if0", phrase("non"))
@@ -257,4 +257,4 @@ def test_the_sentence_of_action(opened) -> None:            # noqa: F811
     text = app.model.text("ai_script", "essai")
     assert "condition: action_pressed(96)" in text and write(read(text)) == text
     assert situation_text(read(text), 0) == (
-        "Quand le joueur appuie sur Action près de moi, à moins de 96 px")
+        "Quand le joueur appuie sur Action pres de moi, a moins de 96 px")

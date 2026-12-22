@@ -28,7 +28,7 @@ TARGETS: dict[str, str | None] = {
     "Lancer le test": "Tests",
     "Charger une partie": "LoadGame",
     "Options": "Options",
-    "Crédits": "Credits",
+    "Credits": "Credits",
     "Quitter": None,
 }
 

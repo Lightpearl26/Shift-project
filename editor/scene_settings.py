@@ -36,10 +36,10 @@ from .viewport import thumbnail
 if TYPE_CHECKING:
     from .app import EditorApp
 
-EASE_NAMES: dict[str, str] = {"linear": "Régulier", "smooth": "Adouci", "step": "D'un coup", "jump": "En sautant"}
+EASE_NAMES: dict[str, str] = {"linear": "Regulier", "smooth": "Adouci", "step": "D'un coup", "jump": "En sautant"}
 ANIM_NAMES: dict[str, str] = {
     "idle": "Immobile", "walk": "Marche", "fall": "Chute", "jump": "Saut", "crouch": "Accroupi",
-    "hang": "Suspendu", "wall": "Contre un mur", "climb": "Grimpe", "dash": "Élan"}
+    "hang": "Suspendu", "wall": "Contre un mur", "climb": "Grimpe", "dash": "Elan"}
 SOUND_NAMES: dict[str, str] = {"se": "Bruitage", "bgm": "Musique", "bgs": "Ambiance"}
 SCREEN_NAMES: dict[str, str] = {"black": "Noir", "bars": "Bandes"}
 
@@ -62,11 +62,11 @@ class TrackPanel:
         if self.track in scene.broken:
             lines.text(scene.broken[self.track], theme.ERROR)
         else:
-            lines.text(f"À {seconds(self.t)} :" if self.key else
-                       f"À {seconds(self.t)}, aucun point clé : une valeur changée ici en crée un.")
+            lines.text(f"A {seconds(self.t)} :" if self.key else
+                       f"A {seconds(self.t)}, aucun point cle : une valeur changee ici en cree un.")
             getattr(self, f"_{self.data['kind']}")()
-        if self.key and ui.button("track:key:remove", lines.line(), "Supprimer ce point clé", tooltip="Suppr"):
-            self.action = lambda: scene.edit("Supprimer un point clé",
+        if self.key and ui.button("track:key:remove", lines.line(), "Supprimer ce point cle", tooltip="Suppr"):
+            self.action = lambda: scene.edit("Supprimer un point cle",
                                              lambda data: edits.remove_keys(data, [(self.track, self.t)]))
         if ui.button("track:remove", lines.line(), "Supprimer la piste"):
             self.action = lambda: scene.remove_track(self.track)
@@ -75,7 +75,7 @@ class TrackPanel:
 
     # ----- Helpers ----- #
     def _put(self, values: dict, ease: str | None = None) -> None:
-        self.action = lambda: self.scene.edit("Changer un point clé", lambda data: self.scene.placed(
+        self.action = lambda: self.scene.edit("Changer un point cle", lambda data: self.scene.placed(
             edits.put(data, self.track, self.t, values, ease)))
 
     def _put_lens(self, name: str, value: float, before: float) -> None:
@@ -85,7 +85,7 @@ class TrackPanel:
             if self.t > 0 and not any(name in key for key in keys if key["t"] <= self.t):
                 edits.put(data, self.track, 0, {name: _tidy(round(before * 100))})
             return edits.put(data, self.track, self.t, {name: value})
-        self.action = lambda: self.scene.edit("Changer un point clé", lambda data: self.scene.placed(change(data)))
+        self.action = lambda: self.scene.edit("Changer un point cle", lambda data: self.scene.placed(change(data)))
 
     def _value(self, name: str) -> object | None:
         """What is asked now, by this key or by the last one saying it."""
@@ -95,14 +95,14 @@ class TrackPanel:
         """Place of a field; the button beside it lets this key say nothing about it."""
         place, button = self.lines.field(label)
         if any(name in self.key for name in names) and self.ui.button(
-                f"track:{names[0]}:none", button, "", icon="×", tooltip="Ne rien demander à cet instant"):
-            self.action = lambda: self.scene.edit("Changer un point clé", lambda data: edits.drop(
+                f"track:{names[0]}:none", button, "", icon="×", tooltip="Ne rien demander a cet instant"):
+            self.action = lambda: self.scene.edit("Changer un point cle", lambda data: edits.drop(
                 data, self.track, self.t, names))
         return place
 
     def link(self, answer: str, target: str | None) -> None:
         """Choose the passage an answer leads to; None: the scene goes on."""
-        self.action = lambda: self.scene.edit("Changer la suite d'une réponse", lambda data: edits.link_answer(
+        self.action = lambda: self.scene.edit("Changer la suite d'une reponse", lambda data: edits.link_answer(
             data, self.track, self.t, answer, target))
 
     def _choice(self, label: str, name: str, options: dict[object, str], current: object) -> None:
@@ -120,10 +120,10 @@ class TrackPanel:
             if new is not None:
                 self._put({"pos": [new, round(y)] if name == "x" else [round(x), new]})
         if "pos" in self.key and self.key["pos"] is None:
-            self.lines.text("Là où il se trouve quand la scène commence." if self.data["kind"] == "entity" else
-                            "Là où elle se trouve quand la scène commence.")
-        elif self.ui.button("track:here", self.lines.line(), "Sa place du début",
-                            tooltip="Là où il se trouve quand la scène commence, où que ce soit"):
+            self.lines.text("La ou il se trouve quand la scene commence." if self.data["kind"] == "entity" else
+                            "La ou elle se trouve quand la scene commence.")
+        elif self.ui.button("track:here", self.lines.line(), "Sa place du debut",
+                            tooltip="La ou il se trouve quand la scene commence, ou que ce soit"):
             self._put({"pos": None})
 
     def _ease(self, *names: str) -> None:
@@ -131,7 +131,7 @@ class TrackPanel:
         if not edits.arrives(self.scene.data, self.track, self.t):
             return
         options = {ease: EASE_NAMES[ease] for ease in names}
-        chosen = dropdown(self.ui, "track:ease", self.lines.field("Arrivée")[0], list(options.values()),
+        chosen = dropdown(self.ui, "track:ease", self.lines.field("Arrivee")[0], list(options.values()),
                           list(options).index(self.key.get("ease", "linear")) if self.key.get("ease", "linear")
                           in options else -1)
         if chosen is not None:
@@ -150,7 +150,7 @@ class TrackPanel:
             self._choice("Regard", "facing", {1: "Droite", -1: "Gauche"}, 1 if xdir.value > 0 else -1)
         self._choice("Geste", "anim", {None: "Selon son mouvement", **{name: ANIM_NAMES[name] for name in ANIMATIONS}},
                      self._value("anim"))
-        self._choice("Présence", "visible", {True: "Visible", False: "Absent"}, entity.eid not in engine.absent)
+        self._choice("Presence", "visible", {True: "Visible", False: "Absent"}, entity.eid not in engine.absent)
         rank = scene.rank_of(self.data["entity"])
         current = self._value("sprite") or (self.app.model.sprite(rank) if rank is not None else None) or ""
         sprite = name_picker(self.ui, "track:sprite", self._field("Image", "sprite"), self.app.sprites, current)
@@ -176,7 +176,7 @@ class TrackPanel:
                                step=10, unit="%", integer=True)
             if new is not None:
                 self._put_lens(name, _tidy(new), shown)
-        self.lines.text("Zoom : 100 % montre l'image normale. Secousse : comme un choc ou un séisme ; 0 pour l'arrêter.")
+        self.lines.text("Zoom : 100 % montre l'image normale. Secousse : comme un choc ou un seisme ; 0 pour l'arreter.")
         self._ease("linear", "smooth", "step")
 
     def _later(self, name: str, other: str) -> bool:
@@ -193,7 +193,7 @@ class TrackPanel:
         if count:
             self.lines.text(f"{count} tuile{'s' if count > 1 else ''} change{'nt' if count > 1 else ''} ici.")
         if scene.tool.cells is None:
-            self.lines.text("Tracez un rectangle sur la carte pour choisir les tuiles à changer.")
+            self.lines.text("Tracez un rectangle sur la carte pour choisir les tuiles a changer.")
         else:
             tiles_lines(self.app, self.lines)
 
@@ -201,13 +201,13 @@ class TrackPanel:
         current = self.key.get("dialog", "")
 
         def say(name: str) -> None:
-            scene.edit("Changer un point clé", lambda data: scene.placed(edits.put(data, track, t, {"dialog": name})))
+            scene.edit("Changer un point cle", lambda data: scene.placed(edits.put(data, track, t, {"dialog": name})))
 
         scene, track, t = self.scene, self.track, self.t
         chosen = dialog_picker(self.app, self._field("Dire", "dialog"), "track:dialog", current, say)
         if chosen:
             self._put({"dialog": chosen})
-        self.lines.text("La scène attend la fin du dialogue pour continuer.")
+        self.lines.text("La scene attend la fin du dialogue pour continuer.")
         if current:
             answers_lines(self)
 
@@ -217,8 +217,8 @@ class TrackPanel:
             place = self.lines.line()
             button, place = cut_right(place, theme.ROW)
             if category in self.key and self.ui.button(f"track:{category}:none", button, "", icon="×",
-                                                       tooltip="Ne rien demander à cet instant"):
-                self.action = lambda category=category: self.scene.edit("Changer un point clé", lambda data: edits.drop(
+                                                       tooltip="Ne rien demander a cet instant"):
+                self.action = lambda category=category: self.scene.edit("Changer un point cle", lambda data: edits.drop(
                     data, self.track, self.t, [category]))
             chosen = sound_picker(self.app, cut_right(place, 4)[1], category, self.key.get(category, ""),
                                   id=f"track:{category}")
@@ -237,7 +237,7 @@ class TrackPanel:
                                hi=100, step=10, unit="%", integer=True)
             if new is not None:
                 self._put({name: 1 if new == 100 else new / 100})
-        self.lines.text("Noir : l'image s'assombrit jusqu'au noir complet. Bandes : en haut et en bas, comme au cinéma.")
+        self.lines.text("Noir : l'image s'assombrit jusqu'au noir complet. Bandes : en haut et en bas, comme au cinema.")
         self._ease("linear", "smooth", "step")
 
 
@@ -245,7 +245,7 @@ class TrackPanel:
 def tiles_lines(app: EditorApp, lines: Lines) -> None:
     """What becomes of the tiles chosen on the map."""
     ui, scene = app.ui, app.scene
-    ui.label(lines.line(), "Changer ces tuiles à cet instant :")
+    ui.label(lines.line(), "Changer ces tuiles a cet instant :")
     tiles, step = scene.level.tilemap.tileset.tiles, TILE + 6
     columns = max(1, round(lines.area.w) // step)
     choice: Callable[[], object] | None = None
@@ -262,7 +262,7 @@ def tiles_lines(app: EditorApp, lines: Lines) -> None:
         if hovered:
             ui.gfx.draw_rect(tuple(place), theme.TEXT, thickness=2)
         ui.tooltip(f"tile:{i}", place, "Solide : on ne la traverse pas." if tile.hitbox else
-                   "Décor : on passe devant.")
+                   "Decor : on passe devant.")
         if clicked:
             choice = lambda i=i: scene.change_tiles(i)
     if choice is not None:

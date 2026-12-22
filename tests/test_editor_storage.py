@@ -51,10 +51,10 @@ def test_round_trip(path) -> None:
 
 def test_dump_one_row_per_line() -> None:
     data = {"size": [70, 40], "tileset": "Cave", "tiles": [[-1, 100] * 35 for _ in range(40)],
-            "parallax": [{"type": "img", "path": "é.png"}], "note": {"a": 1}}
+            "parallax": [{"type": "img", "path": "\u00e9.png"}], "note": {"a": 1}}
     text = dump("tilemap", data)
     assert len(re.findall(r"^\t\t\[[-\d, ]+\],?$", text, re.M)) == 40
-    assert "é.png" in text and json.loads(text) == data
+    assert "\u00e9.png" in text and json.loads(text) == data
 
 
 def test_unknown_keys_kept(storage) -> None:
@@ -68,8 +68,8 @@ def test_unknown_keys_kept(storage) -> None:
 def test_scripts_and_dialogs_are_texts(storage) -> None:
     data = storage.read("ai_script", "patrol")
     assert data["text"] == Path("assets/ai_scripts/patrol.ai").read_text(encoding="utf-8")
-    storage.write("ai_script", "patrol", {"text": "# été\n"})
-    assert storage.read("ai_script", "patrol") == {"text": "# été\n"}
+    storage.write("ai_script", "patrol", {"text": "# \u00e9t\u00e9\n"})
+    assert storage.read("ai_script", "patrol") == {"text": "# \u00e9t\u00e9\n"}
 
 
 # ----- Reading ----- #
@@ -156,7 +156,7 @@ def test_bad_names(bad) -> None:
     assert check_name(bad)
 
 
-@pytest.mark.parametrize("good", ["Tuto-1", "Forêt 2", "Caves", "Console"])
+@pytest.mark.parametrize("good", ["Tuto-1", "For\u00eat 2", "Caves", "Console"])
 def test_good_names(good) -> None:
     assert check_name(good) is None
 

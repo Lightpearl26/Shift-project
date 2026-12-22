@@ -200,7 +200,7 @@ def test_an_unreadable_scene_is_shown_as_a_problem(stage) -> None:
     app.refresh_files()
     app.open_scene("evasion")
     app.drive.frame(2)
-    assert "abîmée" in app.scene.problem and app.scene.level is None
+    assert "abimee" in app.scene.problem and app.scene.level is None
     app.save()
     assert path.read_text(encoding="utf-8") == '{"level": "Prison", "passages": 3}'
 
@@ -279,8 +279,8 @@ def test_trying_shows_what_changing_would(stage) -> None:
     """Only what is tried is read again: the result has to be the one of the whole scene."""
     walk = actor("e1", {"t": 0, "pos": [600, 500]}, {"t": 3, "pos": [700, 500]})
     app = stage(scenes={"evasion": scene(passages=[
-        passage("Début", walk, asks(1, Oui="Aider", Non="Aider")),
-        passage("Aider", actor("player", {"t": 1, "pos": [300, 500]}), walk, asks(2, Oui="Début"))])})
+        passage("Debut", walk, asks(1, Oui="Aider", Non="Aider")),
+        passage("Aider", actor("player", {"t": 1, "pos": [300, 500]}), walk, asks(2, Oui="Debut"))])})
     app.drive.frame()
     app.scene.show_passage("Aider")
     app.drive.frame()
@@ -298,7 +298,7 @@ def test_trying_shows_what_changing_would(stage) -> None:
 
 def test_a_problem_opens_its_passage(stage) -> None:
     app = stage(opened=None, start="evasion", scenes={"evasion": scene(passages=[
-        passage("Début", asks(1, Oui="Aider", Non="Aider")), passage("Aider", actor("e9", {"t": 1.5, "pos": [500, 500]}))])})
+        passage("Debut", asks(1, Oui="Aider", Non="Aider")), passage("Aider", actor("e9", {"t": 1.5, "pos": [500, 500]}))])})
     app.drive.frame(40)
     app.show_problem(next(p for p in app.problems if p.scene))
     assert (app.scene.shown, app.scene.cursor) == ("Aider", 1.5)
@@ -348,9 +348,9 @@ def test_save_as_with_a_scene_not_saved_asks_first(stage) -> None:
 
 # ----- Passages ----- #
 def branching() -> dict:
-    """« Début » asks « question » at 2 s: « Oui » leads to « Aider »."""
+    """« Debut » asks « question » at 2 s: « Oui » leads to « Aider »."""
     return scene(passages=[
-        passage("Début", asks(2, Oui="Aider"), actor("e1", {"t": 0, "pos": [500, FLOOR_Y]}, {"t": 2, "pos": [700, FLOOR_Y]}),
+        passage("Debut", asks(2, Oui="Aider"), actor("e1", {"t": 0, "pos": [500, FLOOR_Y]}, {"t": 2, "pos": [700, FLOOR_Y]}),
                 {"kind": "sound", "keys": [{"t": 1, "se": "gate"}]}),
         passage("Aider", actor("e1", {"t": 0, "pos": None}, {"t": 1, "pos": [900, FLOOR_Y]}))])
 
@@ -370,7 +370,7 @@ def two_ways(stage):
         def goes(name: str, x: float) -> dict:
             return passage(name, actor("e1", {"t": 0, "pos": [x, FLOOR_Y]}), next={"passage": "Fin"})
         return stage(scenes={"evasion": scene(passages=[
-            passage("Début", asks(2, Oui=first, Non=second)), goes("Aider", 900), goes("Fuir", 300),
+            passage("Debut", asks(2, Oui=first, Non=second)), goes("Aider", 900), goes("Fuir", 300),
             passage("Fin", actor("e1", {"t": 0, "pos": None}))])})
     return run
 
@@ -423,7 +423,7 @@ def test_a_broken_track_on_the_way_is_left_out(stage) -> None:
 
 def test_a_passage_nothing_leads_to_starts_as_the_level(stage) -> None:
     app = stage(scenes={"evasion": scene(passages=[
-        passage("Début", actor("e1", {"t": 0, "pos": [500, FLOOR_Y]})), passage("Perdu")])})
+        passage("Debut", actor("e1", {"t": 0, "pos": [500, FLOOR_Y]})), passage("Perdu")])})
     app.scene.show_passage("Perdu")
     app.scene.sync()
     assert app.scene.ways == [] and places(app.scene.level)["e1"][0] == COMPANION
@@ -433,7 +433,7 @@ def test_undo_shows_the_passage_it_changes(branches) -> None:
     app = branches()
     app.scene.show_passage("Aider")
     app.scene.add_track("sound")
-    app.scene.show_passage("Début")
+    app.scene.show_passage("Debut")
     app.undo()
     assert app.scene.shown == "Aider" and len(app.scene.data["tracks"]) == 1
 
@@ -443,7 +443,7 @@ def test_undo_of_the_passage_shown(branches) -> None:
     app.scene.edit_scene("Ajouter un passage", lambda whole: edits.add_passage(whole, "Neuf"))
     app.scene.show_passage("Neuf")
     app.undo()
-    assert app.scene.shown == "Début" and not app.message_error
+    assert app.scene.shown == "Debut" and not app.message_error
 
 
 def test_dragging_in_another_passage(branches) -> None:

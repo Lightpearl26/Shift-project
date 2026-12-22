@@ -83,8 +83,8 @@ def test_gamepad_absent_or_disconnected(em, window) -> None:
 
 
 def test_key_label_arrows_and_escape() -> None:
-    assert EventManager.key_label(keys.UP) == "Flèche haut"
-    assert EventManager.key_label(keys.ESCAPE) == "Échap"
+    assert EventManager.key_label(keys.UP) == "Fleche haut"
+    assert EventManager.key_label(keys.ESCAPE) == "Echap"
     assert EventManager.key_label(keys.SPACE) == "Espace"
 
 

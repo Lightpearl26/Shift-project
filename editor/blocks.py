@@ -175,7 +175,7 @@ class _Reader:
         while self.code is not None:
             if self.code == "args:":
                 if args is not None:
-                    self.fail("les réglages sont déclarés à deux endroits.")
+                    self.fail("les reglages sont declares a deux endroits.")
                 args = self.args()
             elif self.code == "page:":
                 situations.append(self.situation())
@@ -194,10 +194,10 @@ class _Reader:
             line = self.lines[self.index].strip()
             match = ARG.fullmatch(line)
             if match is None:
-                self.fail(f"« {line} » n'est pas un réglage.")
+                self.fail(f"« {line} » n'est pas un reglage.")
             name, kind, default, doc = match.groups()
             if name in [arg.name for arg in found]:
-                self.fail(f"le réglage « {name} » est déclaré deux fois.")
+                self.fail(f"le reglage « {name} » est declare deux fois.")
             found.append(Arg(name, kind, default.strip() if default else None, (doc or "").strip(), self.take()))
             last = self.index
             self.next()
@@ -290,7 +290,7 @@ def read(text: str) -> Script:
         if _same(_meaning(script), parse_ai_script(text)):
             write(script)
             return script
-        reason = "le jeu ne lit pas ce fichier comme il est écrit."
+        reason = "le jeu ne lit pas ce fichier comme il est ecrit."
     except Unwritable as e:
         reason = str(e)
     raise Unreadable(1, reason)
@@ -387,7 +387,7 @@ def write(script: Script) -> str:
         note(script.tail)
     text = "\n".join(lines) + "\n"
     if not _same(parse_ai_script(text), _meaning(script)):
-        raise Unwritable("Le jeu ne lirait pas ce comportement comme il est affiché.")
+        raise Unwritable("Le jeu ne lirait pas ce comportement comme il est affiche.")
     return text
 
 

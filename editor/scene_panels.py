@@ -38,8 +38,8 @@ def scene_list(app: EditorApp, rect: Rect) -> None:
     """Every scene of the project, those of the level first."""
     ui, scene = app.ui, app.scene
     line, rect = cut_top(rect, theme.ROW + theme.GAP)
-    if ui.button("new_scene", cut_top(line, theme.ROW)[0], "Nouvelle cinématique…", icon="+",
-                 tooltip="Une scène de ce niveau"):
+    if ui.button("new_scene", cut_top(line, theme.ROW)[0], "Nouvelle cinematique…", icon="+",
+                 tooltip="Une scene de ce niveau"):
         app.ask_new_scene()
     here = app.model.level.name
     rows = [name if level == here else f"{name}  ({level or 'illisible'})" for name, level in scene.rows]
@@ -55,12 +55,12 @@ def scene_banner(app: EditorApp, rect: Rect) -> Rect:
     banner, rect = cut_top(rect, BANNER)
     app.ui.panel(banner)
     first, second = cut_top(pad(banner, 5), (BANNER - 10) // 2)
-    app.ui.label(first, f"« {app.scene.name} » : vous modifiez la cinématique, pas le niveau.", color=theme.ACCENT)
+    app.ui.label(first, f"« {app.scene.name} » : vous modifiez la cinematique, pas le niveau.", color=theme.ACCENT)
     app.ui.label(second, "Les comportements ne jouent pas : F5 montre la vraie partie."
-                 if app.scene.playing else "Les personnages sans piste sont montrés à leur place de départ.",
+                 if app.scene.playing else "Les personnages sans piste sont montres a leur place de depart.",
                  color=theme.DIM)
     app.ui.tooltip("scene:banner", banner, "En jeu, un personnage sans piste continue de suivre son comportement "
-                                           "pendant la scène.")
+                                           "pendant la scene.")
     return rect
 
 
@@ -71,7 +71,7 @@ def scene_message(app: EditorApp, rect: Rect) -> None:
     if scene.problem is not None:
         app.ui.paragraph(pad(rect, 24), scene.problem, color=theme.ERROR)
     else:
-        app.ui.label(rect, "Choisissez une cinématique dans la liste, ou créez-en une.", color=theme.DIM,
+        app.ui.label(rect, "Choisissez une cinematique dans la liste, ou creez-en une.", color=theme.DIM,
                      align="center")
 
 
@@ -99,17 +99,17 @@ def _track_lines(app: EditorApp, lines: Lines) -> None:
 
 
 def _keys_lines(app: EditorApp, lines: Lines) -> None:
-    app.ui.label(lines.line(), f"{len(app.scene.chosen)} points clés", color=theme.ACCENT)
-    lines.text("Glissez-les ensemble sur la ligne de temps, ou choisissez-en un seul pour le régler.")
-    if app.ui.button("track:keys:remove", lines.line(), "Supprimer ces points clés", tooltip="Suppr"):
+    app.ui.label(lines.line(), f"{len(app.scene.chosen)} points cles", color=theme.ACCENT)
+    lines.text("Glissez-les ensemble sur la ligne de temps, ou choisissez-en un seul pour le regler.")
+    if app.ui.button("track:keys:remove", lines.line(), "Supprimer ces points cles", tooltip="Suppr"):
         app.scene.remove_keys()
 
 
 def _person_lines(app: EditorApp, lines: Lines) -> None:
     scene = app.scene
     app.ui.label(lines.line(), scene.who(scene.tool.person), color=theme.ACCENT)
-    lines.text("La scène ne le contrôle pas : il suivra son comportement. Déplacez-le sur la carte, ou ajoutez sa "
-               "piste, pour décider de ce qu'il fait.")
+    lines.text("La scene ne le controle pas : il suivra son comportement. Deplacez-le sur la carte, ou ajoutez sa "
+               "piste, pour decider de ce qu'il fait.")
     if app.ui.button("track:start", lines.line(), "Ajouter sa piste", icon="+"):
         scene.add_entity_track(scene.tool.person)
 
@@ -117,25 +117,25 @@ def _person_lines(app: EditorApp, lines: Lines) -> None:
 def _scene_lines(app: EditorApp, lines: Lines) -> None:
     ui, scene = app.ui, app.scene
     if scene.name is None:
-        ui.label(lines.line(), "Cinématiques", color=theme.ACCENT)
-        lines.text("Une cinématique est une scène du niveau : les personnages, la caméra, le décor, les dialogues et "
+        ui.label(lines.line(), "Cinematiques", color=theme.ACCENT)
+        lines.text("Une cinematique est une scene du niveau : les personnages, la camera, le decor, les dialogues et "
                    "les sons y suivent une ligne de temps.")
-        lines.text("Elle se lance au début du niveau, ou par l'action « Lancer la cinématique » d'un comportement.")
+        lines.text("Elle se lance au debut du niveau, ou par l'action « Lancer la cinematique » d'un comportement.")
         return
     ui.label(lines.line(), scene.name, color=theme.ACCENT)
     if scene.ready:
-        replay = checkbox(ui, "scene:replay", lines.line(), "Se rejoue à chaque fois", scene.whole.get("replay") is True)
+        replay = checkbox(ui, "scene:replay", lines.line(), "Se rejoue a chaque fois", scene.whole.get("replay") is True)
         if replay is not None:
-            scene.edit_scene("Changer une cinématique", lambda data: data.update(replay=replay))
-        lines.text("Cochée : elle se joue chaque fois qu'on la lance. Sinon, une seule fois par partie.")
+            scene.edit_scene("Changer une cinematique", lambda data: data.update(replay=replay))
+        lines.text("Cochee : elle se joue chaque fois qu'on la lance. Sinon, une seule fois par partie.")
         if scene.level is not None:
             passage_lines(app, lines)
     if scene.uses:
-        lines.text("Lancée par :")
+        lines.text("Lancee par :")
         for use in scene.uses:
             lines.text(f"  {use}", theme.TEXT)
     else:
         lines.text("Rien ne la lance encore.")
-    if ui.button("scene:delete", lines.line(), "Supprimer la cinématique…", enabled=not scene.uses,
-                 tooltip=f"Lancée par : {', '.join(scene.uses)}." if scene.uses else ""):
+    if ui.button("scene:delete", lines.line(), "Supprimer la cinematique…", enabled=not scene.uses,
+                 tooltip=f"Lancee par : {', '.join(scene.uses)}." if scene.uses else ""):
         app.ask_delete_scene()

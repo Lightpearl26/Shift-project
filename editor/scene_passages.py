@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 TAB: tuple[int, int] = (60, 240)            # width of a tab, at least and at most
 WAYS: int = 420                             # width of the list of the ways
 WHEEL: int = 60                             # pixels per notch
-GOES_ON: str = "La scène continue"
+GOES_ON: str = "La scene continue"
 NEW_PASSAGE: str = "Nouveau passage"
 END: str = "Rendre la main"
 
@@ -57,10 +57,10 @@ def passage_tabs(app: EditorApp, rect: Rect) -> Rect:
     if len(scene.ways) > 1:
         place, row = cut_right(row, WAYS)
         row = cut_right(row, theme.GAP)[1]
-        names = [f"Vu après : {' → '.join(name for name, _ in way)}" for way in scene.ways]
+        names = [f"Vu apres : {' → '.join(name for name, _ in way)}" for way in scene.ways]
         chosen = dropdown(ui, "passage:way", place, names, scene.way)
-        ui.tooltip("passage:way", place, "On arrive ici de plusieurs façons : les places de départ ne sont pas les "
-                                         "mêmes. La scène n'en est pas changée.")
+        ui.tooltip("passage:way", place, "On arrive ici de plusieurs facons : les places de depart ne sont pas les "
+                                         "memes. La scene n'en est pas changee.")
         if chosen is not None:
             scene.choose_way(chosen)
     chosen = _tabs(app, row)
@@ -89,7 +89,7 @@ def _tabs(app: EditorApp, row: Rect) -> str | None:
         for name, text, start, width in zip(names, texts, starts, widths):
             tab = Rect(row.x + start - offset, row.y, width, row.h)
             if ui.button(f"passage:{name}", tab, text, selected=name == scene.shown,
-                         tooltip="Aucune réponse n'y mène" if name in scene.lost else ""):
+                         tooltip="Aucune reponse n'y mene" if name in scene.lost else ""):
                 result = name
     return result
 
@@ -100,18 +100,18 @@ def passage_lines(app: EditorApp, lines: Lines) -> None:
     ui, scene, passage = app.ui, app.scene, app.scene.data
     first, several, name, asked = passage is scene.whole["passages"][0], tabs_height(app) > 0, None, False
     if several:
-        ui.label(lines.line(), "Passage affiché", color=theme.ACCENT)
+        ui.label(lines.line(), "Passage affiche", color=theme.ACCENT)
         label, field = cut_left(lines.line(), 60)
         ui.label(label, "Nom", color=theme.DIM)
         name = text_field(ui, "passage:name", field, scene.shown)
-    ui.label(lines.line(gap=0), "À la fin", color=theme.DIM)
+    ui.label(lines.line(gap=0), "A la fin", color=theme.DIM)
     target = _next(app, lines.line(), passage)
     place = scene.place_text(str((passage.get("next") or {}).get("cinematic")))
     if place:
         lines.text(place)
     if several:
         asked = ui.button("passage:remove", lines.line(), "Supprimer ce passage…", enabled=not first,
-                          tooltip="La scène commence par ce passage." if first else "")
+                          tooltip="La scene commence par ce passage." if first else "")
     if name is not None and name.strip() != scene.shown:
         scene.rename_passage(name.strip())
     elif target is not None:
@@ -128,8 +128,8 @@ def _next(app: EditorApp, rect: Rect, passage: dict) -> tuple[str, str] | tuple[
     others = [name for name in map(edits.name_of, scene.whole["passages"]) if name != scene.shown]
     scenes, here = [name for name in app.model.scenes_here() if name != scene.name], app.model.level.name
     levels = app.levels if here in app.levels else [*app.levels, here]
-    for title, kind, names in (("Passages", "passage", others), ("Cinématiques", "cinematic", scenes),
-                               ("Cinématiques d'autres niveaux", "cinematic", scene.elsewhere),
+    for title, kind, names in (("Passages", "passage", others), ("Cinematiques", "cinematic", scenes),
+                               ("Cinematiques d'autres niveaux", "cinematic", scene.elsewhere),
                                ("Aller au niveau", "level", levels)):
         if names:
             found += [(title, None), *((f"{name} ({names[name]})" if names is scene.elsewhere else name, (kind, name))
@@ -150,7 +150,7 @@ def answers_lines(panel: TrackPanel) -> None:
     answers, linked = app.speech.answers_to(panel.key["dialog"]), panel.key.get("answers") or {}
     passages = [edits.name_of(passage) for passage in scene.whole["passages"]]
     if answers:
-        lines.text("Ce que fait la scène après chaque réponse :")
+        lines.text("Ce que fait la scene apres chaque reponse :")
     for i, answer in enumerate(answers):
         ui.label(lines.line(gap=0), f"« {answer} »")
         target = linked.get(answer)
@@ -162,6 +162,6 @@ def answers_lines(panel: TrackPanel) -> None:
             panel.link(answer, None if chosen == 0 else passages[chosen - 1])
     for i, answer in enumerate(answer for answer in linked if answer not in answers):
         button, place = cut_right(lines.line(), theme.ROW)
-        ui.label(place, f"« {answer} » n'est plus une réponse", color=theme.WARNING)
-        if ui.button(f"answer:lost:{i}", button, "", icon="×", tooltip="Oublier cette réponse"):
+        ui.label(place, f"« {answer} » n'est plus une reponse", color=theme.WARNING)
+        if ui.button(f"answer:lost:{i}", button, "", icon="×", tooltip="Oublier cette reponse"):
             panel.link(answer, None)

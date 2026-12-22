@@ -69,7 +69,7 @@ def test_undo_save_and_change_outside(model) -> None:
     assert model.undo() == "Noter" and not model.dirty and model.text("ai_script", "patrol") == old
     model.redo()
     assert model.save() == ["patrol"] and _file(model, "ai_script", "patrol") == old + "# fin\n"
-    model.set_text("dialog", "Lorem", SAY.format("Lorem"), "Écrire")
+    model.set_text("dialog", "Lorem", SAY.format("Lorem"), "Ecrire")
     assert changes == ["script"] * 3 + ["dialog"]
     model.storage.path("dialog", "Lorem").write_text("autre", encoding="utf-8")
     with pytest.raises(ExternalChange):
@@ -78,7 +78,7 @@ def test_undo_save_and_change_outside(model) -> None:
 
 def test_recovery_keeps_scripts_and_dialogs(model, tmp_path) -> None:
     model.set_text("ai_script", "patrol", PAGE + "        idle\n", "Modifier")
-    model.set_text("dialog", "Lorem", SAY.format("Lorem"), "Écrire")
+    model.set_text("dialog", "Lorem", SAY.format("Lorem"), "Ecrire")
     first = Recovery(tmp_path / "cache")
     first.write(model)
     first.release()
@@ -138,7 +138,7 @@ def test_idle_does_not_use_a_script(model) -> None:
 def test_dialog_uses(model) -> None:
     assert model.dialog_uses("Lorem") == ["le comportement « dialog_trigger »"]
     model.set_text("dialog", "Main", model.text("dialog", "Main") + '\n<dialog "x">\n    <goto "Lorem" />\n</dialog>\n',
-                   "Écrire")
+                   "Ecrire")
     assert "le dialogue « Main »" in model.dialog_uses("Lorem")
     assert model.dialog_uses("Main") == []          # its own dialogs do not count
     model.create_text("ai_script", "parle", "args:\n    quoi: dialog  # Dialogue\n\n" + PAGE + "        dialog $quoi\n")
@@ -147,7 +147,7 @@ def test_dialog_uses(model) -> None:
     assert model.dialog_uses("Main") == ["le niveau « Tests »"]
     model.set_type_behaviour("TestAI", "parle")
     model.set_type_arguments("TestAI", {"quoi": "Main"})
-    assert "le type d'entité « Patrouilleur »" in model.dialog_uses("Main")
+    assert "le type d'entite « Patrouilleur »" in model.dialog_uses("Main")
 
 
 def test_what_is_used_cannot_be_deleted(model) -> None:
@@ -189,7 +189,7 @@ def test_template_is_never_written(model) -> None:
     assert snapshot(folder) == before and model.script_uses("templates/essai") == {"Tests": 1}
 
 
-@pytest.mark.parametrize("name, good", [("la_fin", True), ("Garde-1", True), ("Été", True), ("La fin", False),
+@pytest.mark.parametrize("name, good", [("la_fin", True), ("Garde-1", True), ("\u00c9t\u00e9", True), ("La fin", False),
                                         ("12", False), ("true", False), ("a#b", False), ("a(b)", False),
                                         ("$a", False), ('a"b', False), ("", False)])
 def test_check_word(name, good) -> None:

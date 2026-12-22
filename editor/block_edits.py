@@ -308,8 +308,8 @@ def use_value(script: Script, item: Block | Condition, names: tuple[str, ...]) -
     values = {name: arg and cast(arg.type, arg.default) for name, arg in used.items()}
     if None in values.values():
         first = next(arg for name, arg in used.items() if values[name] is None)
-        label = setting_labels(script.args)[first.name] if first else "ce réglage"
-        raise Unwritable(f"Donnez d'abord une valeur habituelle à « {label} ».")
+        label = setting_labels(script.args)[first.name] if first else "ce reglage"
+        raise Unwritable(f"Donnez d'abord une valeur habituelle a « {label} ».")
     item.params.update(values)
     for arg in used.values():
         if not uses(script, arg.name):
@@ -333,7 +333,7 @@ def fix_setting(script: Script, name: str) -> None:
     arg = next(arg for arg in script.args if arg.name == name)
     value = cast(arg.type, arg.default)
     if value is None and uses(script, name):
-        raise Unwritable(f"Donnez d'abord une valeur habituelle à « {setting_labels(script.args)[name]} ».")
+        raise Unwritable(f"Donnez d'abord une valeur habituelle a « {setting_labels(script.args)[name]} ».")
     for item in _holders(script):
         for key, used in item.params.items():
             if used == f"${name}":

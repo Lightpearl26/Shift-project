@@ -127,7 +127,7 @@ class ToolBox:
         elif gesture == "move" and self._last != self._start:
             (x0, y0), (x1, y1) = self.selection
             dx, dy = self._last[0] - self._start[0], self._last[1] - self._start[1]
-            self.model.paint(preview, "Déplacer la sélection")
+            self.model.paint(preview, "Deplacer la selection")
             self.selection = self._on_map(((x0 + dx, y0 + dy), (x1 + dx, y1 + dy)))
         elif gesture == "player" and player is not None:
             self.model.move_player(*player)
@@ -202,7 +202,7 @@ class ToolBox:
         if self.tool == "entity":
             self.entities.delete()
         elif self.selection:
-            self.model.paint(dict.fromkeys(rectangle(*self.selection), -1), "Effacer la sélection")
+            self.model.paint(dict.fromkeys(rectangle(*self.selection), -1), "Effacer la selection")
 
     def paste(self, cell: Cell) -> int:
         """

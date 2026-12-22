@@ -288,7 +288,7 @@ def test_behaviour_changed_outside(opened) -> None:
     app.drive.frame()
     path.write_text(script("wait 1.0", "jump"), encoding="utf-8")
     app.blocks.add(WAIT)
-    assert app.message_error and "en dehors de l'éditeur" in app.message
+    assert app.message_error and "en dehors de l'editeur" in app.message
     assert lines(app) == ["wait 1.0", "jump"] and [b.cmd for b in app.blocks.script.situations[0].blocks][-1] == "jump"
     app.blocks.add(WAIT)
     app.save()

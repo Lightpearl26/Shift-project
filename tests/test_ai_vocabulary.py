@@ -44,7 +44,7 @@ def test_every_param_is_in_the_sentence(phrase) -> None:
 
 def test_no_internal_name_outside_advanced() -> None:
     for phrase, _ in ALL:
-        if phrase.category != "Avancé":
+        if phrase.category != "Avance":
             assert "_" not in re.sub(r"\{\w+\}", "", phrase.text)
 
 
@@ -52,7 +52,7 @@ def test_action_can_be_chosen() -> None:
     from game_libs.ecs_core.ai.components import parse_condition
     assert parse_condition("action_pressed(96)") == {"type": "action_pressed", "params": {"distance": 96}}
     phrase = phrase_of("action_pressed", {"distance": 96}, CONDITIONS)
-    assert phrase.offered and phrase.text == "le joueur appuie sur Action près de moi, à moins de {distance}"
+    assert phrase.offered and phrase.text == "le joueur appuie sur Action pres de moi, a moins de {distance}"
     assert phrase.params["distance"].default == 96
 
 
@@ -62,8 +62,8 @@ def test_most_precise_phrase() -> None:
 
     assert text("variable", {"name": "move_failed", "operator": "==", "value": True}) == "je n'ai pas pu arriver"
     assert text("variable", {"name": "move_failed", "operator": "==", "value": 1}) == "{name} {operator} {value}"
-    assert text("distance_to_player", {"operator": "<", "distance": 5}) == "le joueur est à moins de {distance}"
+    assert text("distance_to_player", {"operator": "<", "distance": 5}) == "le joueur est a moins de {distance}"
     assert "{operator}" in text("distance_to_player", {"operator": "<=", "distance": 5})
     assert text("move_to", {"target": "player"}, COMMANDS) == "Aller vers le joueur"
-    assert text("move_to", {"target": 1, "y": 2}, COMMANDS) == "Aller à {target}"
+    assert text("move_to", {"target": 1, "y": 2}, COMMANDS) == "Aller a {target}"
     assert phrase_of("teleport", {}, COMMANDS) is None

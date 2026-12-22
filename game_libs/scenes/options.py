@@ -41,7 +41,7 @@ DISABLED = (110, 110, 110)
 MAX_BINDINGS: int = 3
 CAPTURE_TIMEOUT: float = 5.0  # seconds a capture waits before giving up
 VALUE_LABELS: dict[str, str] = {"none": "aucun", "protanopia": "protanopie",
-                                 "deuteranopia": "deutéranopie", "tritanopia": "tritanopie"}
+                                 "deuteranopia": "deuteranopie", "tritanopia": "tritanopie"}
 ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite",
                            "JUMP": "Saut", "PAUSE": "Pause", "ACTION": "Action",
                            "GRAB": "Saisir", "SPELL": "Sort", "FUSION": "Fusion"}
@@ -51,7 +51,7 @@ def value_label(value) -> str:
     """Text of a choice value (False == 0 in Python, so booleans are tested first)."""
     if isinstance(value, bool):
         return "Oui" if value else "Non"
-    return "illimité" if value == 0 else VALUE_LABELS.get(value, str(value))
+    return "illimite" if value == 0 else VALUE_LABELS.get(value, str(value))
 
 
 # ----- Row class ----- #
@@ -70,13 +70,13 @@ class Row(NamedTuple):
 
 
 SECTIONS: dict[str, list[Row]] = {
-    "Audio": [Row("Général", "master_volume"), Row("Musique", "bgm_volume"),
+    "Audio": [Row("General", "master_volume"), Row("Musique", "bgm_volume"),
               Row("Ambiance", "bgs_volume"), Row("Jingles", "me_volume"),
               Row("Effets", "se_volume")],
-    "Affichage": [Row("Plein écran", "fullscreen", (False, True)),
+    "Affichage": [Row("Plein ecran", "fullscreen", (False, True)),
                   Row("VSync", "vsync", (False, True)),
                   Row("Limite d'images", "fps_cap", (20, 30, 60, 120, 144, 180, 240, 300, 0)),
-                  Row("Luminosité", "luminosity"), Row("Contraste", "contrast"),
+                  Row("Luminosite", "luminosity"), Row("Contraste", "contrast"),
                   Row("Gamma", "gamma", lo=0.1, hi=3.0, step=0.1),
                   Row("Daltonisme", "colorblind_mode", COLORBLIND_MODES),
                   Row("DLSS", "dlss", (False, True), available=lambda: DisplayManager.dlss_available()),
@@ -93,7 +93,7 @@ class OptionScene(BaseScene):
     Option scene
     LEFT / RIGHT pick a section, ACTION enters it; there UP / DOWN pick a row and
     LEFT / RIGHT change it, or pick a binding slot in Clavier / Manette where Suppr or BACK
-    remove the binding and ACTION waits for any key / button (Échap and B included). The
+    remove the binding and ACTION waits for any key / button (Echap and B included). The
     other device, or CAPTURE_TIMEOUT seconds without input, cancels. PAUSE or GRAB go back.
     """
     def __init__(self) -> None:

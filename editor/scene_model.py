@@ -46,7 +46,7 @@ class SceneActions:
         check_cinematic(name, data)
         current = self.cinematic(name)
         if base is not None and current != base:
-            raise ExternalChange(f"« {name} » a été modifié en dehors de l'éditeur : la voici telle qu'elle est "
+            raise ExternalChange(f"« {name} » a ete modifie en dehors de l'editeur : la voici telle qu'elle est "
                                  "maintenant. Refaites votre changement.")
         if current != data:
             self._set(label, self._scene_document(name), data, "cinematic")
@@ -63,7 +63,7 @@ class SceneActions:
         if reason:
             raise StorageError(reason)
         if self.storage.exists("cinematic", name):
-            raise StorageError(f"Une cinématique porte déjà le nom « {name} ».")
+            raise StorageError(f"Une cinematique porte deja le nom « {name} ».")
         self.storage.write("cinematic", name, new_scene(self.level.name))
 
     def delete_cinematic(self, name: str) -> None:
@@ -71,7 +71,7 @@ class SceneActions:
         for saved in (False, True):
             used = self.cinematic_uses(name, saved)
             if used:
-                raise StorageError(f"Encore utilisée dans : {', '.join(used)}." + (
+                raise StorageError(f"Encore utilisee dans : {', '.join(used)}." + (
                     " Enregistrez d'abord le niveau." if saved else ""))
         self.storage.delete("cinematic", name)
         self.documents.pop(("cinematic", name), None)
@@ -94,19 +94,19 @@ class SceneActions:
                 answers = key.get("answers", {})
                 if key.get("dialog") in dialogs and old in answers:
                     key["answers"] = {new if answer == old else answer: target for answer, target in answers.items()}
-            self.set_cinematic(name, data, "Changer une réponse")
+            self.set_cinematic(name, data, "Changer une reponse")
 
     # ----- Level ----- #
     def set_start_cinematic(self, name: str | None) -> None:
         """Choose the scene played when the level starts; None: no scene."""
         if name or self.level.data.get("cinematic"):
-            self._set("Changer la cinématique de début", self.level, {"cinematic": name or ""}, "level")
+            self._set("Changer la cinematique de debut", self.level, {"cinematic": name or ""}, "level")
 
     def cinematic_uses(self, name: str, saved: bool = False) -> list[str]:
         """What plays a scene, ready to be shown."""
         found = [f"le niveau « {level} »" for level, data in self._all("level", saved)
                  if str(data.get("cinematic") or "").casefold() == name.casefold()]
-        found += [f"la cinématique « {scene} »" for scene, data in self._all("cinematic", saved)
+        found += [f"la cinematique « {scene} »" for scene, data in self._all("cinematic", saved)
                   if scene.casefold() != name.casefold() and _readable(scene, data)
                   and any(str((passage.get("next") or {}).get("cinematic")).casefold() == name.casefold()
                           for passage in data["passages"])]
@@ -128,7 +128,7 @@ class SceneActions:
         id = self.id_of(index)
         if not id:
             id = self.free_id()
-            self._replace("Ajouter à la cinématique", {index: {**self.entity(index), "id": id}})
+            self._replace("Ajouter a la cinematique", {index: {**self.entity(index), "id": id}})
         return id
 
     def free_id(self) -> str:

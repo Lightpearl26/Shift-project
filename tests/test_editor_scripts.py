@@ -29,7 +29,7 @@ def script(*commands: str, condition: str = "True") -> str:
 def test_settings_of_patrol() -> None:
     found = settings(PATROL)
     assert [s.name for s in found] == ["target1_x", "target1_y", "target2_x", "target2_y", "wait_time"]
-    assert found[4] == Setting("wait_time", "float", 1.0, "Durée d'attente entre les déplacements")
+    assert found[4] == Setting("wait_time", "float", 1.0, "Duree d'attente entre les deplacements")
     assert found[0].default == 552
 
 
@@ -44,8 +44,8 @@ def test_setting_with_a_damaged_default() -> None:
 
 
 def test_points_of_patrol() -> None:
-    assert points(PATROL) == [("target1_x", "target1_y", "Position première cible"),
-                              ("target2_x", "target2_y", "Position deuxième cible")]
+    assert points(PATROL) == [("target1_x", "target1_y", "Position premiere cible"),
+                              ("target2_x", "target2_y", "Position deuxieme cible")]
     assert points("args:\n    home_x: int = 1\n    home_y: int = 1\n") == [("home_x", "home_y", "home")]
     assert points("args:\n    a_x: str = b\n    a_y: int = 1\n    b_x: int = 1\n") == []
 

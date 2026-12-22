@@ -160,7 +160,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
     entity_ids = list(engine.active_with(C.ENTITYCOLLISION))
     if config.LOG_DEBUG:
-        logger.debug(f"[entity_collision_system] Début, entités à tester: {entity_ids}")
+        logger.debug(f"[entity_collision_system] Debut, entites a tester: {entity_ids}")
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
         if props.has_all_flags(EntityProperty.PHASABLE):
@@ -189,7 +189,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
             other_hitbox: Hitbox = engine.get_component(other_eid, C.HITBOX)
             if test_rect.colliderect(other_hitbox.rect.inflate(2, 2)):
                 if config.LOG_DEBUG:
-                    logger.debug(f"[entity_collision_system] Collision détectée entre entité {eid} et entité {other_eid}")
+                    logger.debug(f"[entity_collision_system] Collision detectee entre entite {eid} et entite {other_eid}")
                 # Correction stricte AABB pour chaque collision
                 dx = (other_hitbox.rect.centerx - test_rect.centerx)
                 dy = (other_hitbox.rect.centery - test_rect.centery)
@@ -210,9 +210,9 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
                         else:
                             test_rect.centery += overlap_y
                         vel.y = 0
-                    # Met à jour la position corrigée
+                    # Met a jour la position corrigee
                     next_pos.value = Vector2(test_rect.center)
-                # Enregistre la collision à partir de la position corrigée (next_pos)
+                # Enregistre la collision a partir de la position corrigee (next_pos)
                 entity_rect = hitbox.rect.copy()
                 entity_rect.center = next_pos.value
                 bottom = entity_rect.bottom <= other_hitbox.rect.top
@@ -230,7 +230,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
                 col.left = col.left or left
                 col.right = col.right or right
 
-        # Mise à jour des états après toutes les collisions
+        # Mise a jour des etats apres toutes les collisions
         state: State = engine.get_component(eid, C.STATE)
         if col.bottom:
             state.add_flag("ON_GROUND")
@@ -243,7 +243,7 @@ def entity_action_system(engine: Engine, level: Level, dt: float) -> None:
     """
     entity_ids = list(engine.active_with(C.ENTITYCOLLISION, C.ENTITYACTION))
     if config.LOG_DEBUG:
-        logger.debug(f"[entity_action_system] Entités à tester: {entity_ids}")
+        logger.debug(f"[entity_action_system] Entites a tester: {entity_ids}")
     for eid in entity_ids:
         col: EntityCollision = engine.get_component(eid, C.ENTITYCOLLISION)
         action: EntityAction = engine.get_component(eid, C.ENTITYACTION)

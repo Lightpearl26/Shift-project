@@ -135,7 +135,7 @@ AFTER_GOTO = dialog("a", "<choice>", '<option "Oui">', '<goto "b" />', *SAY, "</
 SAME_ANSWERS = dialog("a", *ask("Oui", "Oui"))
 A_THEN_B = dialog("a", *ask("Oui", "Non>b")) + dialog("b", *SAY, *ask("Encore>a", "Non"))
 ROUND = dialog("rond", *SAY, '<goto "tour" />') + dialog("tour", '<goto "rond" />')
-ASKED_AGAIN = dialog("a", *ask("Oui", "Non>a")) + dialog("mène", *ask("Oui>rond")) + ROUND
+ASKED_AGAIN = dialog("a", *ask("Oui", "Non>a")) + dialog("mene", *ask("Oui>rond")) + ROUND
 
 
 def find_in(text: str):
@@ -171,7 +171,7 @@ def test_an_answer_the_language_cannot_say(text) -> None:
 
 
 def test_two_answers_with_the_same_text() -> None:
-    with pytest.raises(Unwritable, match="même"):
+    with pytest.raises(Unwritable, match="meme"):
         write([asked("Oui", "Oui")])
 
 
@@ -182,7 +182,7 @@ def test_answers_of_follows_the_dialogs() -> None:
 
 def test_a_question_asked_again_is_not_endless() -> None:
     assert not loops("a", find_in(ASKED_AGAIN)) and loops("rond", find_in(ROUND))
-    assert loops("mène", find_in(ASKED_AGAIN))
+    assert loops("mene", find_in(ASKED_AGAIN))
 
 
 def test_dialogs_an_answer_leads_to() -> None:
@@ -192,7 +192,7 @@ def test_dialogs_an_answer_leads_to() -> None:
 
 def test_a_choice_is_written_as_the_game_reads_it() -> None:
     speech = Speech("a", ["Avant"], "b", speakers=["Mia"], choice=Choice(
-        "", "", [Answer("Oui", ["Vite !"], ["Mia"], "c"), Answer("Non")], ["Après"], [""]))
+        "", "", [Answer("Oui", ["Vite !"], ["Mia"], "c"), Answer("Non")], ["Apres"], [""]))
     text = write([speech])
     assert read(text) == [speech] and "<paragraph>" not in text.split("<choice>")[1].split("<option")[0]
 
@@ -200,6 +200,6 @@ def test_a_choice_is_written_as_the_game_reads_it() -> None:
 def test_each_branch_looks_for_dialogs_from_its_own_file() -> None:
     """« suite » is in both files: each answer leads to the one of the file it goes through."""
     files = {"un": read(dialog("un", *ask("Oui>deux", "Non>suite")) + dialog("suite", *ask("Ici"))),
-             "deux": read(dialog("deux", '<goto "suite" />') + dialog("suite", *ask("Là")))}
-    assert answers_of("deux", finder("deux", files.get)) == ["Là"]
-    assert answers_of("un", finder("un", files.get)) == ["Oui", "Non", "Ici", "Là"]
+             "deux": read(dialog("deux", '<goto "suite" />') + dialog("suite", *ask("La")))}
+    assert answers_of("deux", finder("deux", files.get)) == ["La"]
+    assert answers_of("un", finder("un", files.get)) == ["Oui", "Non", "Ici", "La"]

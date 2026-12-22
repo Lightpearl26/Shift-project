@@ -48,10 +48,10 @@ def _everything(model) -> dict:
 
 # ----- New, open ----- #
 def test_new_level_files(model, root) -> None:
-    model.new_level("Forêt 2", 30, 20, "Outside")
-    assert model.dirty and model.save() == ["Forêt 2", "Forêt 2"]
-    level, tilemap = _json(root, "levels", "Forêt 2"), _json(root, "tilemaps", "Forêt 2")
-    assert level["tilemap"] == "Forêt 2" and level["systems"] == config.SYSTEM_PRIORITY
+    model.new_level("Foret 2", 30, 20, "Outside")
+    assert model.dirty and model.save() == ["Foret 2", "Foret 2"]
+    level, tilemap = _json(root, "levels", "Foret 2"), _json(root, "tilemaps", "Foret 2")
+    assert level["tilemap"] == "Foret 2" and level["systems"] == config.SYSTEM_PRIORITY
     assert level["player"]["Hitbox"] == {"x": 72, "y": 72}      # centre of the cell (1, 1)
     assert level["camera"] == {"x": 720, "y": 480} and level["entities"] == []
     assert tilemap["size"] == [30, 20] and tilemap["tileset"] == "Outside"

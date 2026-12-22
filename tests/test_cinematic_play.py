@@ -120,7 +120,7 @@ def test_a_held_key_counts_once(hands) -> None:
     to_dialog(session)
     hands.down = {"JUMP"}
     run(session, 3)
-    assert session.cinematic.dialog._lines == ["Te voilà enfin !"]
+    assert session.cinematic.dialog._lines == ["Te voila enfin !"]
 
 
 def test_others_live_their_script(hands) -> None:
@@ -436,12 +436,12 @@ def two_choices():
                 f'</choice>\n{inside}')
 
     text = f'<dialog "deux">\n{choice("a", choice("b", ""))}</dialog>\n'
-    data = scene(passages=[passage("Début", asks(0, "deux", a="A", b="B")), passage("A"), passage("B")])
+    data = scene(passages=[passage("Debut", asks(0, "deux", a="A", b="B")), passage("A"), passage("B")])
     return open_prison(IDLE, start="evasion", scenes={"evasion": data}, dialogs={"deux": text})
 
 
 def again_scene() -> dict:
-    return scene(passages=[passage("Début", asks(1, Oui="Fin", Non="Début")), passage("Fin", length=1)])
+    return scene(passages=[passage("Debut", asks(1, Oui="Fin", Non="Debut")), passage("Fin", length=1)])
 
 
 def missing_dialog_then_bars() -> dict:
@@ -461,7 +461,7 @@ def test_an_answer_without_passage_goes_on(hands) -> None:
     session = open_prison(IDLE, start="evasion", scenes={"evasion": choice_scene()})
     answer(session, hands, "Non")
     run(session, 1.2)
-    assert session.cinematic.passage.name == "Début" and pos(session, "e1")[0] == 700 and not opened(session)
+    assert session.cinematic.passage.name == "Debut" and pos(session, "e1")[0] == 700 and not opened(session)
 
 
 def test_jump_does_not_answer_but_up_chooses(hands) -> None:
@@ -491,7 +491,7 @@ def test_skipping_waits_for_the_answer_and_ends_the_same(hands, reply, when) -> 
 
 def test_the_last_answer_with_a_passage_wins(hands) -> None:
     """Two choices in one dialog: the first leads to « A », the second to « B », then to nothing."""
-    for replies, expected in ((("a", "b"), "B"), (("a", "rien"), "A"), (("rien", "rien"), "Début")):
+    for replies, expected in ((("a", "b"), "B"), (("a", "rien"), "A"), (("rien", "rien"), "Debut")):
         session = two_choices()
         for reply in replies:
             answer(session, hands, reply)
@@ -500,12 +500,12 @@ def test_the_last_answer_with_a_passage_wins(hands) -> None:
 
 
 def test_asking_again(hands) -> None:
-    """« Non » leads back to « Début »."""
+    """« Non » leads back to « Debut »."""
     session = open_prison(IDLE, start="evasion", scenes={"evasion": again_scene()})
     for _ in range(3):
         answer(session, hands, "Non")
         run(session, DT)
-        assert session.cinematic.passage.name == "Début" and session.cinematic.t < 0.2
+        assert session.cinematic.passage.name == "Debut" and session.cinematic.t < 0.2
     answer(session, hands, "Oui")
     finish(session, hands)
     assert session.cinematic is None and not session.engine.held
@@ -520,9 +520,9 @@ def test_skipping_passages_going_round_ends(hands) -> None:
 
 @pytest.mark.parametrize("skipping", [False, True])
 def test_the_question_comes_again_when_its_end_is_skipped(hands, skipping) -> None:
-    """« Non » lets « Début » end, « Attendre » leads back to the question."""
-    data = scene(passages=[passage("Début", asks(1, Oui="Fin"), next={"passage": "Attendre"}),
-                           passage("Attendre", next={"passage": "Début"}), passage("Fin", length=1)])
+    """« Non » lets « Debut » end, « Attendre » leads back to the question."""
+    data = scene(passages=[passage("Debut", asks(1, Oui="Fin"), next={"passage": "Attendre"}),
+                           passage("Attendre", next={"passage": "Debut"}), passage("Fin", length=1)])
     session = open_prison(IDLE, start="evasion", scenes={"evasion": data})
     answer(session, hands, "Non")
     run(session, 0.5)
@@ -530,7 +530,7 @@ def test_the_question_comes_again_when_its_end_is_skipped(hands, skipping) -> No
         hold(session, hands, 1.6)
     else:
         to_choice(session, hands)
-    assert session.cinematic.passage.name == "Début" and session.cinematic.dialog.choosing
+    assert session.cinematic.passage.name == "Debut" and session.cinematic.dialog.choosing
 
 
 def test_a_dialog_that_cannot_be_read_is_skipped(hands) -> None:

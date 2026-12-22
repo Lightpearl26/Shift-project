@@ -133,7 +133,7 @@ def test_unknown_parts_survive(model) -> None:
 
 
 def test_missing_type_can_be_moved_and_removed(model) -> None:
-    index = model.add_entity("Fantôme", 72, 120)
+    index = model.add_entity("Fantome", 72, 120)
     assert model.hitbox(index) == (72, 120, 48, 48)
     model.move_entities({index: (100, 100)})
     model.set_entity_type(index, "TestAI")
@@ -231,7 +231,7 @@ def test_type_modified_elsewhere(model) -> None:
     model.set_type_weight("TestAI", 30)
     path = model.storage.path("blueprint", "TestAI")
     path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-    with pytest.raises(ExternalChange, match="Le type d'entité « TestAI »"):
+    with pytest.raises(ExternalChange, match="Le type d'entite « TestAI »"):
         model.save()
 
 
@@ -271,7 +271,7 @@ def test_damaged_type(model) -> None:
                  {"components": ["Mass"], "overrides": {"Mass": {"value": "lourd"}}}):
         path.write_text(json.dumps(data), encoding="utf-8")
         model.open_level("Tests")
-        with pytest.raises(StorageError, match="abîmé"):
+        with pytest.raises(StorageError, match="abime"):
             model.blueprint("TestAI")
         assert model.hitbox(PATROL)[2:] == (48, 48)
 
@@ -281,7 +281,7 @@ def test_level_with_a_weight_that_is_not_a_number(model) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     data["entities"][0]["overrides"]["Mass"] = {"value": "lourd"}
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(StorageError, match="abîmé"):
+    with pytest.raises(StorageError, match="abime"):
         model.open_level("Tests")
 
 
@@ -319,7 +319,7 @@ def test_damaged_component_of_an_entity(model) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     data["entities"][0]["overrides"]["Truc"] = 5
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(StorageError, match="abîmé"):
+    with pytest.raises(StorageError, match="abime"):
         model.open_level("Tests")
 
 

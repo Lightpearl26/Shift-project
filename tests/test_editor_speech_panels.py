@@ -172,7 +172,7 @@ def test_overflow_is_shown(talk) -> None:
 
 
 def test_preview_is_the_box_of_the_game(talk) -> None:
-    lines = ["Bonjour à tous,", "", "comment allez-vous ?"]
+    lines = ["Bonjour a tous,", "", "comment allez-vous ?"]
     app = talk((["\n".join(lines)], None))
     place = app.drive.rects["speech:preview"]
     shown = app.drive.image()[place.y:place.bottom, place.x:place.right]
@@ -203,7 +203,7 @@ def test_preview_plays(talk) -> None:
         if not app.speech.playing:
             break
         seen.append(runtime._lines[0])
-    assert list(dict.fromkeys(seen))[:3] == ["un deux trois", "quatre", "la j'écrit juste du texte pour voir"]
+    assert list(dict.fromkeys(seen))[:3] == ["un deux trois", "quatre", "la j'ecrit juste du texte pour voir"]
     assert not app.speech.playing
 
 
@@ -276,7 +276,7 @@ def test_tabs_fit(app) -> None:
     app.dialog = None
     app.drive.frame(2)
     rects = [app.drive.rects[f"tab:{tab}"] for tab in ("scenery", "backgrounds", "entities", "dialogs")]
-    for place, text in zip(rects, ("Décor", "Fonds", "Entités", "Dialogues")):
+    for place, text in zip(rects, ("Decor", "Fonds", "Entites", "Dialogues")):
         assert place.w >= theme.text_font().measure(text)[0] + 8
     assert rects[-1].right <= 300
 
@@ -322,7 +322,7 @@ def test_dialog_changed_outside(talk) -> None:
     path = app.model.storage.path("dialog", "essai")
     path.write_text(write([Speech("essai", ["un", "ailleurs"])]), encoding="utf-8")
     app.speech.set_paragraph(0, "ici")
-    assert app.message_error and "en dehors de l'éditeur" in app.message
+    assert app.message_error and "en dehors de l'editeur" in app.message
     assert app.speech.speech.paragraphs == ["un", "ailleurs"]
     path.unlink()
     app.speech.set_paragraph(0, "ici")

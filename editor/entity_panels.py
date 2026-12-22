@@ -65,7 +65,7 @@ def type_list(app: EditorApp, rect: Rect) -> None:
     """Every type, to drop on the map; a click shows its settings."""
     ui, model = app.ui, app.model
     line, rect = cut_top(rect, 2 * theme.ROW)
-    ui.paragraph(line, "Glissez un type sur la carte pour l'y ajouter. Cliquez pour le régler.",
+    ui.paragraph(line, "Glissez un type sur la carte pour l'y ajouter. Cliquez pour le regler.",
                  color=theme.DIM)
     with scroll_area(ui, "types", rect, len(app.types) * ROW) as content:
         for i, name in enumerate(app.types):
@@ -103,7 +103,7 @@ def drop_type(app: EditorApp) -> None:
             app.tools.entities.free = ui.frame.mods.alt
             app.tools.entities.add(dropped[1], point)
         else:
-            app.notify("Déposez l'entité sur la carte.")
+            app.notify("Deposez l'entite sur la carte.")
 
 
 # ----- Marks on the map ----- #

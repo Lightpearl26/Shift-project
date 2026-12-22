@@ -116,7 +116,7 @@ class EntityActions:
     def add_entity(self, type_name: str, x: float, y: float) -> int:
         """Add an entity with its centre at a point; returns its rank."""
         entity = {"name": type_name, "overrides": {"Hitbox": _place(x, y)}}
-        self._set_entities("Ajouter une entité", [*self.entities(), entity])
+        self._set_entities("Ajouter une entite", [*self.entities(), entity])
         return len(self.entities()) - 1
 
     def move_entities(self, moves: dict[int, Point]) -> None:
@@ -127,7 +127,7 @@ class EntityActions:
             overrides = entity.get("overrides") or {}
             box = {**(overrides.get("Hitbox") or {}), **_place(*point)}
             new[index] = {**entity, "overrides": {**overrides, "Hitbox": box}}
-        self._replace("Déplacer le joueur" if list(moves) == [PLAYER] else "Déplacer", new)
+        self._replace("Deplacer le joueur" if list(moves) == [PLAYER] else "Deplacer", new)
 
     def remove_entities(self, indices: Iterable[int]) -> None:
         """Remove entities; the player is ignored."""
@@ -170,7 +170,7 @@ class EntityActions:
         default = effective(self.type_of(index), {}, "Hitbox")["height"] or SIZE
         top = y + (old - (default if height is None else height)) / 2
         self.set_values(index, {"Hitbox": {"y": floor(top), "width": width, "height": height}},
-                        "Changer la taille de l'entité")
+                        "Changer la taille de l'entite")
 
     def set_weight(self, index: int, mass: float | None) -> None:
         """Change the weight of an entity, which keeps its speed; None: as its type."""
@@ -241,7 +241,7 @@ class EntityActions:
             own = self._own_behaviour(base, script, self._kept(script, known))
         self._store_behaviour(index, own, "Changer le comportement")
 
-    def set_arguments(self, index: int, values: dict, label: str = "Régler le comportement") -> None:
+    def set_arguments(self, index: int, values: dict, label: str = "Regler le comportement") -> None:
         """Change settings of the script of an entity."""
         script, args = self.behaviour(index)
         if script is not None:
@@ -290,7 +290,7 @@ class EntityActions:
         if script is not None:
             ai = {**effective(self.blueprint(name), {}, "AI"),
                   "args": self._chosen(script, {**args, **values})}
-            self._store_type_behaviour(name, ai, "Régler le comportement du type")
+            self._store_type_behaviour(name, ai, "Regler le comportement du type")
 
     def _chosen(self, script: str, args: dict) -> dict:
         """The settings that differ from those written in the script."""
@@ -369,7 +369,7 @@ class EntityActions:
         """Add or remove a capability of a type."""
         data = with_capability(self.blueprint(name), capability, on)
         values = {key: data[key] for key in ("components", "overrides") if key in data}
-        self.edit_type(name, values, "Changer les capacités")
+        self.edit_type(name, values, "Changer les capacites")
 
     def create_type(self, source: str, name: str, behaviour: bool = False) -> None:
         """
@@ -380,7 +380,7 @@ class EntityActions:
         if reason:
             raise StorageError(reason)
         if self.storage.exists("blueprint", name):
-            raise StorageError(f"Un type porte déjà le nom « {name} ».")
+            raise StorageError(f"Un type porte deja le nom « {name} ».")
         data = {"label": name, **deepcopy(self.blueprint(source))}
         data["label"] = name
         # only one entity is played, and followed by the camera
@@ -393,12 +393,12 @@ class EntityActions:
     def delete_type(self, name: str) -> None:
         """Remove the file of a type nobody uses."""
         if name == "player":
-            raise StorageError("Le type du joueur est nécessaire au jeu.")
+            raise StorageError("Le type du joueur est necessaire au jeu.")
         uses = self.type_uses(name)
         if uses:
-            raise StorageError(f"Ce type est utilisé dans : {', '.join(uses)}.")
+            raise StorageError(f"Ce type est utilise dans : {', '.join(uses)}.")
         if self.level.name in self.storage.type_uses(name):
-            raise StorageError("Ce type est encore utilisé par ce niveau tel qu'il est enregistré : "
+            raise StorageError("Ce type est encore utilise par ce niveau tel qu'il est enregistre : "
                                "enregistrez d'abord le niveau.")
         self.storage.delete("blueprint", name)
         self.documents.pop(("blueprint", name), None)
@@ -426,7 +426,7 @@ def check_type(name: str, data: dict) -> None:
             and isinstance((overrides.get("AI") or {}).get("args") or {}, dict)
             and all(isinstance(data.get(key) or "", str) for key in ("sprite", "label")))
     if not good:
-        raise StorageError(f"Le type d'entité « {name} » est abîmé : contenu inattendu.")
+        raise StorageError(f"Le type d'entite « {name} » est abime : contenu inattendu.")
 
 
 def _place(x: float, y: float) -> dict[str, int]:

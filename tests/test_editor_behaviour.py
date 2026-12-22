@@ -112,7 +112,7 @@ def tool(model):
 
 def test_points_of_the_entity_selected(model, tool) -> None:
     assert [(p.label, p.place) for p in tool.entities.points()] == [
-        ("Position première cible", (552, 408)), ("Position deuxième cible", (360, 408))]
+        ("Position premiere cible", (552, 408)), ("Position deuxieme cible", (360, 408))]
     tool.entities.chosen = [NEW, 0]
     assert tool.entities.points() == []
 
