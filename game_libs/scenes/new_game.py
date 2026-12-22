@@ -4,35 +4,168 @@
 game_libs.scenes.new_game
 ___________________________________________________________________________________________________
 Description:
-    This module defines the NewGameScene class,
-    the game itself, from its introduction.
+    The game of two players on two computers: that of who launches it, who plays Kael, and that of
+    who joins it, who plays Sora.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
 from __future__ import annotations
 
-from ..level_session import LevelSession
+from typing import TYPE_CHECKING
+
+from .. import logger
+from ..net.doorway import Doorway
+from ..net.hosted import HostedSession
+from ..net.link import Listener
+from ..net.mirror import MirrorSession
+from ..net.protocol import PORT
+from ..transitions import FadeIn, FadeOut
 from .game_test import GameTestScene
 
+if TYPE_CHECKING:
+    from ..net.link import Link
+
 FIRST_LEVEL: str = "Introduction"
+TAKEN: str = "Une autre partie est deja lancee sur ce PC"
 
 
 class NewGameScene(GameTestScene):
-    """The game: from its start when coming from the main menu, else where it was paused."""
+    """The game of Kael. open() starts a new one, which on_enter() shows, or resumes after a pause."""
 
     def __init__(self) -> None:
         super().__init__("Game", FIRST_LEVEL)
-        self._started: bool = False
+        self.session: HostedSession | None = None
+        self._doorway: Doorway | None = None
+        self._listener: Listener | None = None
 
     def init(self) -> None:
         """Nothing yet: a level loaded asks at once for its scene, which another game would play."""
 
+    def open(self, level: str = FIRST_LEVEL, local: bool = False, port: int = PORT) -> str:
+        """
+        Wait for the other player, from this computer only when local. Returns why it cannot be,
+        or an empty text.
+        """
+        self.quit()
+        try:
+            self._listener = Listener(port, local)
+        except OSError as e:
+            logger.error(f"[NewGameScene] port {port}: {e}")
+            return TAKEN
+        if not local:
+            self._doorway = Doorway(self._listener.port, self._listener.allow)
+        self.session = HostedSession(level, self._listener)
+        return ""
+
+    @property
+    def code(self) -> str:
+        """What to give the other player; empty while it is not known, or not needed."""
+        return self._doorway.code or "" if self._doorway is not None else ""
+
+    @property
+    def sure(self) -> bool:
+        """The router has said it lets the other player in."""
+        return self._doorway is None or self._doorway.sure
+
+    @property
+    def expected(self) -> bool:
+        """The other player is there, and the game can start."""
+        return self._listener is not None and self._listener.waiting
+
     def on_enter(self) -> None:
-        """Start a new game, or resume the one paused."""
-        origin = self.scene_manager.get_current_scene()
-        if not self._started or origin is not None and origin.name == "MainMenu":
-            self.session = LevelSession(FIRST_LEVEL)        # the last game may have ended in another level
+        """Start the game, or resume the one paused."""
+        if self.session is None:
+            self.open()
+        if self.session is not None and self.session.level is None:
             self.session.load()
-        self._started = True
-        super().on_enter()
+        if self.session is not None:
+            super().on_enter()
+
+    def on_exit(self) -> None:
+        if self.session is not None:
+            super().on_exit()
+
+    def update(self, dt: float) -> None:
+        if self.session is not None:
+            super().update(dt)
+
+    def render(self, gfx) -> None:
+        if self.session is not None:
+            super().render(gfx)
+
+    def handle_events(self) -> None:
+        if self.session is None:                    # it could not be opened
+            self.scene_manager.change_scene("MainMenu")
+        else:
+            super().handle_events()
+
+    def quit(self) -> None:
+        """The game is over: its player leaves, and the router shuts the way in."""
+        if self._doorway is not None:
+            self._doorway.close()
+        if self.session is not None:
+            self.session.close()
+        self.session = self._listener = self._doorway = None
+
+    def farewell(self, seconds: float) -> None:
+        """quit(), then what it says is given time to leave: the program stops after."""
+        doorway, link = self._doorway, self.session._link if self.session is not None else None
+        self.quit()
+        if link is not None:
+            link.wait(seconds)
+        if doorway is not None:
+            doorway.wait(seconds)
+
+
+class JoinedScene(GameTestScene):
+    """The screen of Sora in the game of another computer."""
+
+    def __init__(self) -> None:
+        super().__init__("Joined", FIRST_LEVEL)
+        self.session: MirrorSession | None = None
+
+    def init(self) -> None:
+        """Nothing: the other computer says what to show."""
+
+    def open(self, link: Link) -> None:
+        """Show the game at the other end of a link."""
+        self.quit()
+        self.session = MirrorSession(link)
+
+    def on_enter(self) -> None:
+        if self.session is not None:
+            super().on_enter()
+
+    def on_exit(self) -> None:
+        if self.session is not None:
+            super().on_exit()
+
+    def update(self, dt: float) -> None:
+        if self.session is not None:
+            super().update(dt)
+
+    def render(self, gfx) -> None:
+        if self.session is not None:
+            super().render(gfx)
+
+    def handle_events(self) -> None:
+        """The pause, or the way back when the game is over."""
+        if self.session is not None and not self.session.ended:
+            super().handle_events()
+            return
+        self.scene_manager.get_scene("Join").message = self.session.ended if self.session is not None else ""
+        self.scene_manager.change_scene("Join", transition_in=FadeIn(500), transition_out=FadeOut(500))
+
+    def quit(self) -> None:
+        """Leave the game."""
+        if self.session is not None:
+            self.session.close()
+        self.session = None
+
+    def farewell(self, seconds: float) -> None:
+        """quit(), then the other player is given time to hear it: the program stops after."""
+        link = self.session._link if self.session is not None else None
+        self.quit()
+        if link is not None:
+            link.wait(seconds)

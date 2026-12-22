@@ -71,6 +71,9 @@ class EventManager:
     """
     KEY_DELETE: int = keys.DELETE  # removes a binding during a key capture
     KEY_SWAP: int = keys.F2        # directs Sora or Kael, when testing alone
+    KEY_VALID: int = keys.ENTER    # these three: while typing a text, where the actions are letters
+    KEY_BACK: int = keys.ESCAPE
+    KEY_ERASE: int = keys.BACKSPACE
     window: pv.Window | None = None
     key_states: dict[str, KeyState] = {}
     _keys: dict[str, tuple[int, ...]] = {}
@@ -144,6 +147,25 @@ class EventManager:
         if pad.connected:
             return next((b.name for b in GB if pad.pressed(b)), None)
         return None
+
+    # - texts
+    @classmethod
+    def typed(cls) -> str:
+        """What was typed this frame, or pasted with Ctrl + V."""
+        board = cls.window.keyboard
+        if board.pressed(keys.V) and (board.down(keys.LEFT_CONTROL) or board.down(keys.RIGHT_CONTROL)):
+            return cls.window.clipboard or ""
+        return "".join(e.text for e in cls.window.events if e.type == pv.EventType.TEXT)
+
+    @classmethod
+    def keys_down(cls) -> list[int]:
+        """The keys that went down this frame, or repeat."""
+        return [e.key for e in cls.window.events if e.type in (pv.EventType.KEY_DOWN, pv.EventType.KEY_REPEAT)]
+
+    @classmethod
+    def copy(cls, text: str) -> None:
+        """Put a text in the clipboard."""
+        cls.window.clipboard = text
 
     # - timer IO methods
     @classmethod

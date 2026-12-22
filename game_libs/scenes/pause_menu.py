@@ -17,10 +17,15 @@ ________________________________________________________________________________
 
 # import needed built-in modules
 from __future__ import annotations
+from typing import TYPE_CHECKING
 
 # import game_libs
 from .. import transitions as T
+from ..net.share import pretty
 from .base import MenuScene
+
+if TYPE_CHECKING:
+    from ..rendering.gfx import Gfx
 
 # entry -> (scene it opens, or None for the one paused, transition out, transition in)
 TARGETS = {
@@ -41,6 +46,13 @@ class PauseMenuScene(MenuScene):
     def __init__(self) -> None:
         super().__init__("PauseMenu", "SHIFT PROJECT", list(TARGETS), centered=True)
         self.paused: str = "Tests"         # scene of the game to resume
+
+    def render(self, gfx: Gfx) -> None:
+        super().render(gfx)
+        code = getattr(self.scene_manager.get_scene(self.paused), "code", "")
+        if code:                                # who was cut may come back with it
+            gfx.draw_text(self._options_font, f"Code de la partie : {pretty(code)}", gfx.size[0] // 2,
+                          gfx.size[1] * 7 // 8, center=True)
 
     def on_select(self, option: str) -> None:
         scene, out, into = TARGETS[option]

@@ -265,9 +265,10 @@ class Link:
 class _Guest(Link):
     """The link on the side of who joins."""
 
-    def __init__(self, target: tuple[str, int], code: str, delay: float, loss: float) -> None:
+    def __init__(self, target: tuple[str, int], code: str, delay: float, loss: float, patience: float | None) -> None:
         super().__init__()
         self._target, self._code, self._bad = target, code, (delay, loss)
+        self._patience: float = ARRIVAL if patience is None else patience
         Thread(target=self._live, name="guest", daemon=True).start()
 
     def _live(self) -> None:
@@ -300,7 +301,7 @@ class _Guest(Link):
         """Agree with the host; why it was not possible, or an empty text."""
         nonce, files, refused = token_hex(8), fingerprint(), ""
         questions: dict[tuple, str] = {}        # who has answered -> its question
-        end, again = monotonic() + ARRIVAL, 0.0
+        end, again = monotonic() + self._patience, 0.0
         while (now := monotonic()) < end and self._bye is None:
             if now >= again:
                 again = now + RETRY
@@ -333,9 +334,13 @@ class _Guest(Link):
                          proof=prove(self._code, nonce + question)), place)
 
 
-def connect(address: str, port: int = PORT, delay: float = 0.0, loss: float = 0.0, code: str = "") -> Link:
-    """Join the game at an address; the link comes at once, and is alive once welcomed."""
-    return _Guest((address, port), code, delay, loss)
+def connect(address: str, port: int = PORT, delay: float = 0.0, loss: float = 0.0, code: str = "",
+            patience: float | None = None) -> Link:
+    """
+    Join the game at an address; the link comes at once, and is alive once welcomed. patience:
+    seconds the host has to answer, ARRIVAL by default.
+    """
+    return _Guest((address, port), code, delay, loss, patience)
 
 
 def join(code: str, delay: float = 0.0, loss: float = 0.0) -> Link:
@@ -389,6 +394,15 @@ class Listener:
             sock.close()
             raise
         return sock
+
+    def allow(self, code: str) -> None:
+        """Let in who has this code."""
+        self.code = code
+
+    @property
+    def waiting(self) -> bool:
+        """accept() has somebody to give."""
+        return self._new is not None and self._new.alive
 
     def accept(self) -> Link | None:
         """The other player, once, when there is a new one."""

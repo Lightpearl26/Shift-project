@@ -26,7 +26,7 @@ from game_libs.managers.options import OptionsManager
 from game_libs.managers.scene import SceneManager
 
 pytestmark = pytest.mark.gpu
-SCENES = ["Welcome", "MainMenu", "Tests", "PauseMenu", "Options"]
+SCENES = ["Welcome", "MainMenu", "Tests", "PauseMenu", "Options", "Host", "Join"]
 TRANSITIONS = {
     "fade": lambda: (T.FadeOut(200), T.FadeIn(200)),
     "particles_right": lambda: (T.DisintegrateRight(200), T.IntegrateRight(200)),
@@ -107,7 +107,10 @@ def _go(window, name: str) -> None:
 
 def test_a_new_game_starts_with_the_introduction(loop) -> None:
     _go(loop, "MainMenu")
-    SceneManager.get_scene("MainMenu").on_select("Nouvelle partie")
+    SceneManager.get_scene("MainMenu").on_select("Lancer la partie")
+    run(loop, 90)
+    assert SceneManager.get_current_scene().name == "Host"
+    SceneManager.get_scene("Host").on_select("Commencer sans attendre")
     run(loop, 90)
     session = SceneManager.get_current_scene().session
     assert session.level.name == "Introduction" and session.cinematic.name == "introduction" and not session.failed

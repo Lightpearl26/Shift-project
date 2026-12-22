@@ -25,7 +25,8 @@ from .base import MenuScene
 
 # entry -> scene it opens (None: quit the game)
 TARGETS: dict[str, str | None] = {
-    "Nouvelle partie": "Game",
+    "Lancer la partie": "Host",
+    "Rejoindre la partie": "Join",
     "Lancer le test": "Tests",
     "Charger une partie": "LoadGame",
     "Options": "Options",
@@ -41,6 +42,12 @@ class MainMenuScene(MenuScene):
     """
     def __init__(self) -> None:
         super().__init__("MainMenu", "SHIFT PROJECT", list(TARGETS), centered=False)
+
+    def on_enter(self) -> None:
+        """Whatever game was going on is over."""
+        super().on_enter()
+        for name in ("Game", "Joined"):
+            self.scene_manager.get_scene(name).quit()
 
     def on_select(self, option: str) -> None:
         if TARGETS[option] is None:

@@ -22,6 +22,7 @@ from __future__ import annotations
 from copy import deepcopy
 from pathlib import Path
 import json
+from os import getpid, replace
 
 # Import config
 from .. import config
@@ -48,6 +49,7 @@ class OptionsManager:
     """
 
     _OPTIONS_FILE: Path = Path("cache/settings.json")
+    _apart: bool = False
     _options: dict = {}
 
     @staticmethod
@@ -291,18 +293,28 @@ class OptionsManager:
 
     # ----- Persistence ----- #
     @classmethod
-    def init(cls) -> None:
-        """Initialize options manager by loading saved options."""
+    def init(cls, apart: bool = False) -> None:
+        """
+        Initialize options manager by loading saved options. apart: the game shares the screen and
+        the file with another one: it opens in a window, and saves nothing.
+        """
         cls.load()
+        cls._apart = apart
+        if apart:
+            cls._options["fullscreen"] = False
         cls._sync_with_managers()
         logger.info("[OptionsManager] Options loaded and synchronized with managers")
 
     @classmethod
     def save(cls) -> None:
-        """Save options to file."""
+        """Save options to file, which is whole at any time."""
+        if cls._apart:
+            return
         try:
             cls._OPTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
-            cls._OPTIONS_FILE.write_text(json.dumps(cls._options, indent=2), "utf-8")
+            beside = cls._OPTIONS_FILE.with_name(f"{cls._OPTIONS_FILE.name}.{getpid()}.tmp")
+            beside.write_text(json.dumps(cls._options, indent=2), "utf-8")
+            replace(beside, cls._OPTIONS_FILE)
             logger.info(f"[OptionsManager] Options saved to {cls._OPTIONS_FILE}")
         except Exception as e:
             logger.error(f"[OptionsManager] Failed to save options: {e}")

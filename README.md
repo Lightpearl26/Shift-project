@@ -40,8 +40,15 @@ pip install A:\PyProjects\PyVkGame A:\PyProjects\PyAudioGame
 python game.py
 ```
 
-« Nouvelle partie » starts the game with its introduction: the level « Introduction », which can be
-opened and changed in the editor like any other.
+« Lancer la partie » gives a code, waits for the other player and starts the game as Kael, with its
+introduction: the level « Introduction », which can be opened and changed in the editor like any
+other. « Rejoindre la partie » asks for that code, and plays Sora. Both need the same version of the
+game. The code holds the address of the first computer, scrambled:
+
+- 10 letters when the router lets the game open a way in (UPnP): it works from anywhere;
+- 26 letters when the operator shares the address between several customers (CGNAT): it goes through
+  IPv6, which the other player needs too;
+- 6 or 8 letters otherwise: it only works in the same house. Open UDP port 50505 by hand, or use a VPN.
 
 In the game, F3 shows or hides the number of frames per second.
 

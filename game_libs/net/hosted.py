@@ -88,16 +88,17 @@ class HostedSession(LevelSession):
 
     def _join(self, link: Link) -> None:
         logger.info("[HostedSession] Sora is played from another computer")
-        if self.level is not None and self.level.watched is not None:
-            self._back_to_hero()
+        self._name("Sora a rejoint la partie")
         self._link, self.shared, self._leash = link, True, partner.Leash()
         self._remote.clear()
         self._effects.clear()
         if self.level is not None:
+            self.level.watched = None           # Kael was directing it, alone
             partner.take(self.main)
 
     def _part(self) -> None:
         logger.info(f"[HostedSession] Sora is left to its script: {self._link.reason}")
+        self._name("Sora a quitte la partie")
         self._link, self.shared, self.partner_keys = None, False, {}
         self._remote.clear()
         if self.level is not None:
