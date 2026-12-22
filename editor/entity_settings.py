@@ -300,6 +300,8 @@ def settings_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     _body_rows(app, lines, target)
     if isinstance(target, _Type):
         _capability_rows(app, lines, target)
+    if isinstance(target, _Entity) and "Exit" in target.base.get("components", ()):
+        _exit_row(app, lines, target)
     if target.type_name != "player":
         _behaviour_rows(app, lines, target)
     shown = app.ui.state.get("advanced", False)
@@ -376,6 +378,22 @@ def _body_rows(app: EditorApp, lines: Lines, target: Target) -> None:
         target.set_speed(speed)
     if own and target.own_speed() and lines.reset(f"{key}:speed", button):
         target.set_speed(app.model.type_speed(target.type_name))
+
+
+def _exit_row(app: EditorApp, lines: Lines, target: _Entity) -> None:
+    """Where a way out leads."""
+    current = str(app.model.value(target.index, "Exit")["level"])
+    choices = ["", *app.levels]
+    if current not in choices:
+        choices.append(current)
+    labels = ["Aucun : la partie finit", *choices[1:]]
+    if current and current not in app.levels:
+        labels[-1] += " (introuvable)"
+    app.ui.label(lines.line(gap=0), "Niveau suivant", color=theme.DIM)
+    now = choices.index(current)
+    picked = dropdown(app.ui, f"{target.key}:exit", lines.line(), labels, now)
+    if picked is not None and picked != now:
+        app.model.set_values(target.index, {"Exit": {"level": choices[picked]}}, "Changer le niveau suivant")
 
 
 def _capability_rows(app: EditorApp, lines: Lines, target: _Type) -> None:

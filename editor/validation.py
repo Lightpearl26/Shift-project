@@ -233,6 +233,10 @@ class _Checker:
         if "AI" in blueprint.get("components", ()):
             self._behaviour(effective(blueprint, entity.get("overrides") or {}, "AI"),
                             capabilities(blueprint), shown, found, tiles)
+        if "Exit" in blueprint.get("components", ()):
+            level = str(effective(blueprint, entity.get("overrides") or {}, "Exit")["level"])
+            if level and level not in self.names("level"):
+                found.warn(f"{shown} mene au niveau « {level} », qui est introuvable.")
         if tiles is not None:
             self._place("Le joueur" if index == PLAYER else shown, box, found, tiles)
 

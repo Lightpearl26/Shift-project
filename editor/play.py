@@ -173,6 +173,9 @@ class PlayMode:
                 self.session.swap()
             self.session.update(0.0 if self._skip else dt)
             self._skip = False
+            if self.session.finished:
+                self.stop()
+                self.app.notify("Sortie atteinte : la partie est finie.")
         except Exception:
             self._fail()
 

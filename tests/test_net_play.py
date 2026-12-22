@@ -260,6 +260,34 @@ def _sees_sora(session) -> bool:
     return partner.in_view(session.level, partner.find(session.level).eid)
 
 
+# ----- Failing ----- #
+def test_both_start_again(world) -> None:
+    spikes = {"name": "Pics_sol", "overrides": {"Hitbox": {"x": 900, "y": FLOOR_Y}}}
+    duo = world(sora(), spikes, hero=CAVE_HERO)
+    world.hands.down = {"RIGHT"}
+    duo.until(lambda: duo.host.travel is not None)
+    world.hands.down = set()
+    shown = duo.guest._shown_serial
+    duo.until(lambda: duo.host.travel is None and duo.guest._shown_serial != shown)
+    assert duo.same() and pos(duo.guest, "player") == pytest.approx(CAVE_HERO, abs=2)
+    duo.keys = {"RIGHT"}
+    before = pos(duo.host, "sora")[0]
+    duo.together(0.5)
+    assert pos(duo.host, "sora")[0] > before + 50
+
+
+def test_sora_is_stunned_on_both_sides(world) -> None:
+    spikes = {"name": "Pics_sol", "overrides": {"Hitbox": {"x": 1000, "y": FLOOR_Y}}}
+    duo = world(sora(1000, FLOOR_Y), spikes, hero=CAVE_HERO)
+    duo.together(0.4)
+    duo.settle()
+    eid = partner.find(duo.guest.level).eid
+    assert duo.guest.engine.get_component(eid, "State").has_flag("FREEZED")
+    duo.together(2.2)
+    duo.settle()
+    assert not duo.guest.engine.get_component(eid, "State").has_flag("FREEZED") and duo.same()
+
+
 # ----- Scenes ----- #
 def test_the_bars_open_on_both_sides(world) -> None:
     duo = world(entity(1200, FLOOR_Y, "e1"), sora(), start="evasion")

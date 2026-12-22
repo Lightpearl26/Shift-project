@@ -41,6 +41,7 @@ _DEFAULTS: dict[str, dict] = {
     "Hitbox": {"width": 0, "height": 0},
     "Mass": {"value": 1.0},
     "Walk": {"run_speed": config.RUN_SPEED},
+    "Exit": {"level": ""},
 }
 # what the panels show; the rest is listed by advanced()
 _SHOWN: dict[str, frozenset[str]] = {
@@ -48,6 +49,7 @@ _SHOWN: dict[str, frozenset[str]] = {
     "Mass": frozenset(("value",)),
     "Walk": frozenset(("run_speed",)),
     "AI": frozenset(("name", "script", "args")),
+    "Exit": frozenset(("level",)),
 }
 
 

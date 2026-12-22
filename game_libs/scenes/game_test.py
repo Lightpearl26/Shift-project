@@ -44,6 +44,8 @@ class GameTestScene(BaseScene):
 
     def on_enter(self) -> None:
         """Start, or resume, the level."""
+        if self.session.finished:
+            self.session.load()
         self.session.enter()
         logger.info(f"[GameTestScene] Entered scene '{self.name}'.")
 
@@ -62,6 +64,9 @@ class GameTestScene(BaseScene):
 
     def handle_events(self) -> None:
         """Handle scene-specific events (inputs are applied during update)."""
+        if self.session.finished:
+            self.scene_manager.change_scene("MainMenu", transition_in=FadeIn(500), transition_out=FadeOut(500))
+            return
         if self.event_manager.window.keyboard.pressed(self.event_manager.KEY_SWAP):
             self.session.swap()
         if self.event_manager.get_keys().get("PAUSE") == KeyState.PRESSED:

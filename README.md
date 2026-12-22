@@ -51,6 +51,10 @@ In the game, F2 switches between Kael and Sora, to test both alone. Sora flies w
 With two players, each one has their own view and Sora explores the whole level freely; both see the
 same picture during a scene.
 
+When Kael touches spikes or falls out of the map, the level starts again from its beginning, after the scene
+that opens it; the pause menu does the same on demand. Sora is only stunned for a moment. The level
+« Mecaniques » shows each mechanic: `Duo.bat Mecaniques`, or « Jouer » in the editor.
+
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 
 ## Level Editor

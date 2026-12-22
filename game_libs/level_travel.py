@@ -32,12 +32,16 @@ class Travel:
         - done (bool): Nothing is left on the screen.
     """
 
-    def __init__(self, go: Callable[[], None], black: float = 0.0) -> None:
-        """go: brings the other level, once the black has been on the screen for a frame."""
+    def __init__(self, go: Callable[[], None], black: float = 0.0, pause: float = 0.0) -> None:
+        """
+        go: brings the other level, once the black has been on the screen for a frame. pause:
+        seconds during which the picture stays still before the black.
+        """
         self.black: float = black
         self.waiting: bool = True
         self.done: bool = False
         self._go: Callable[[], None] = go
+        self._pause: float = pause
 
     def tick(self, dt: float) -> None:
         """Advance by dt seconds."""
@@ -45,6 +49,8 @@ class Travel:
             self.black -= dt / FADE
             if self.black < 1e-6:
                 self.black, self.done = 0.0, True
+        elif self._pause > 0:
+            self._pause -= dt
         elif self.black < 1 - 1e-6:
             self.black = min(1.0, self.black + dt / FADE)
         else:

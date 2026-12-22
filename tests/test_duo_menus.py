@@ -102,6 +102,35 @@ def test_the_code_is_in_the_pause_menu(menu) -> None:
     assert SceneManager.get_scene("Game").code == code      # the game still waits for Sora
 
 
+def test_the_level_starts_again_from_the_pause(menu) -> None:
+    host_menu(menu)
+    SceneManager.get_scene("Host").on_select("Commencer sans attendre")
+    arrive(menu, "Game")
+    session, pause = SceneManager.get_scene("Game").session, SceneManager.get_scene("PauseMenu")
+    pause.paused = "Game"
+    SceneManager.change_scene("PauseMenu")
+    arrive(menu, "PauseMenu")
+    before = session.serial
+    pause.on_select("Recommencer le niveau")
+    assert pause.options == ["Continuer sans recommencer", "Oui, tout recommencer"] and pause.cursor == 0
+    assert run(menu, 2)[..., :3].std() > 0
+    pause.on_select("Oui, tout recommencer")
+    arrive(menu, "Game")
+    soon(lambda: run(menu, 1) is not None and session.serial > before, 15)
+    pause.paused = "Joined"
+    pause.on_enter()
+    assert "Recommencer le niveau" not in pause.options         # Sora does not decide it
+
+
+def test_the_last_way_out_leads_to_the_menu(menu) -> None:
+    host_menu(menu)
+    SceneManager.get_scene("Host").on_select("Commencer sans attendre")
+    arrive(menu, "Game")
+    SceneManager.get_scene("Game").session.finished = True
+    arrive(menu, "MainMenu")
+    assert SceneManager.get_scene("Game").session is None
+
+
 def test_a_busy_port_is_said(menu, monkeypatch) -> None:
     other = Listener(0, local=True)
     monkeypatch.setattr(new_game.NewGameScene.open, "__defaults__", ("Introduction", False, other.port))

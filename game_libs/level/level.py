@@ -47,6 +47,7 @@ class Level:
     camera_held: bool = False            # a scene moves the camera
     loaded: int = 0                      # how many entities come from its file
     watched: Optional[int] = None        # who the camera follows instead of the player
+    stunned: float = 0.0                 # seconds before Sora wakes up
     action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
 
     def find(self, id: str) -> EntityData | None:

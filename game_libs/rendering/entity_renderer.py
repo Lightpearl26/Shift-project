@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 ENTITY_COLOR = (255, 0, 0, 100)
 PLAYER_COLOR = (0, 255, 0, 100)
+OUT: float = 0.3            # what is left of the light of who is stunned
 
 
 # ----- EntityRenderer class ----- #
@@ -75,5 +76,6 @@ class EntityRenderer:
             x += (round(hitbox.size[0]) - frame[2]) // 2
             y += (round(hitbox.size[1]) - frame[3]) // 2
         gfx.track_motion(entity.eid, x, y, *frame[2:])
-        gfx.draw_image(sprite.image, x, y, src=frame,
+        state = engine.get_component(entity.eid, C.STATE)
+        gfx.draw_image(sprite.image, x, y, src=frame, alpha=OUT if state and state.has_flag("FREEZED") else 1.0,
                        flip_x=xdir is not None and xdir.value < 0)

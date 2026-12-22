@@ -456,6 +456,26 @@ class Fly(Component):
     aim: Optional[Vector2] = None   # asked by a script for the next tick, 1 being the full speed
 
 
+# ----- Place Components ----- #
+@dataclass
+class Danger(Component):
+    """
+    Entity that hurts who touches it, except along its edges: pixels where it does not
+    """
+    left: int = 0
+    top: int = 0
+    right: int = 0
+    bottom: int = 0
+
+
+@dataclass
+class Exit(Component):
+    """
+    Way out of the level. level: the next one; empty when the game ends there
+    """
+    level: str = ""
+
+
 # ----- Collision box Components ----- #
 @dataclass
 class CameraFollow(Component):

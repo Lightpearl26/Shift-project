@@ -21,9 +21,10 @@ from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from . import config, logger, partner
+from . import config, logger, partner, perils
 from .assets_registry import AssetsRegistry
 from .cinematic.overlay import draw_overlay
+from .departure import Departure
 from .dialog.runtime import DialogRuntime
 from .ecs_core.ai.action import look
 from .ecs_core.engine import Engine
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
 
 MAX_SUBSTEPS: int = 5       # logic ticks caught up in one frame, at most
 MUSIC_FADE_MS: int = 500
+SEEN: float = 0.35          # seconds during which what made the hero fail is seen
 NAME_TIME: float = 2.0      # seconds the name of who is directed stays, after a change
 DIALOG_KEYS: tuple[str, ...] = ("JUMP", "ACTION")       # those that go on during a scene
 
@@ -75,6 +77,7 @@ class LevelSession:
         - failed (list[tuple[str, str]]): What could not be shown since load(): ("cinematic" or
           "level", its name).
         - partner_keys (dict[str, KeyState]): What the player of Sora holds, when there are two.
+        - finished (bool): The last way out has been taken: there is nothing more to play.
         - serial (int): Grows each time another level takes the screen.
         - named (str): Name to show: who has just been taken with swap().
     """
@@ -96,6 +99,8 @@ class LevelSession:
         self.travel: Travel | None = None       # the black between two levels
         self._left: LeftLevel | None = None     # the level of the game, during a scene somewhere else
         self._late: bool = False                # the next time given counts the loading of a level
+        self._departure: Departure | None = None        # where the level starts again
+        self.finished: bool = False
         self.serial: int = 0
         self.named: str = ""
         self._named_for: float = 0.0
@@ -115,18 +120,21 @@ class LevelSession:
         """Load (or reload) the level and forget everything of the previous game."""
         self._begin(AssetsRegistry.load_level(self.level_name, self.engine))
         self.failed = []
-        self.travel = None
+        self.travel, self.finished = None, False
         self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
         if self.level.cinematic and self._elsewhere(self.level.cinematic):
             self._start_cinematic()             # dark from the first image
 
-    def _begin(self, level: Level) -> None:
-        """Start a game in a level just loaded."""
+    def _begin(self, level: Level, departure: Departure | None = None) -> None:
+        """Start a game in a level just loaded. departure: it is played again, from there."""
         self._dialog = self._dialog_name = None
         DialogManager.clear()
         CinematicManager.clear()
         self._left, self._played, self._waited = None, set(), set()
-        if level.cinematic:
+        self._departure = departure
+        if departure is not None:
+            departure.put(level)
+        elif level.cinematic:
             CinematicManager.request(level.cinematic)
         self.named = ""
         if self.shared:
@@ -264,6 +272,9 @@ class LevelSession:
         action = self.level.action
         if not busy and self.level.watched in self.engine.absent:       # a scene has hidden it
             self._back_to_hero()
+        if self._departure is None and not self._leaving and self._left is None and (
+                self.cinematic is None or not self.cinematic.active):
+            self._departure = Departure(self.level, self.bgm, self.bgs)
         alone = self.level.watched is not None              # the only player directs Sora
         action.near = None if busy or alone or self._leaving else look(self.level)
         if action.near is not None and keys.get("ACTION") == KeyState.PRESSED:
@@ -276,7 +287,27 @@ class LevelSession:
         self.engine.update(self.level, dt)
         if not busy:
             partner.keep_on_map(self.level)
+            self._see_perils(dt)
         action.asked = None
+
+    def _see_perils(self, dt: float) -> None:
+        """What happens to the players where they are."""
+        level, hero, sora = self.level, self.level.player.eid, partner.find(self.level)
+        if perils.fallen(level, hero) or perils.hurt(level, hero):
+            self._fail()
+            return
+        if level.stunned > dt:
+            level.stunned -= dt
+        elif level.stunned > 0:
+            partner.wake(level)
+        elif sora is not None and sora.eid not in self.engine.absent and perils.hurt(level, sora.eid):
+            AudioManager.play_se("Cancel", position=tuple(self.engine.get_component(sora.eid, C.HITBOX).pos))
+            partner.stun(level)
+        way = perils.way_out(level, hero)
+        if way == "":
+            self.finished = True
+        elif way is not None and ("level", way) not in self.failed and not self.go_to(way):
+            self.fail("level", way)
 
     def _start_cinematic(self) -> None:
         """Play the next scene asked for, once the previous one is over."""
@@ -300,6 +331,7 @@ class LevelSession:
         if not self.scenes or name in self._played:
             return None
         scene = None
+        partner.wake(self.level)
         try:
             scene = CinematicPlayer(self, name, by, last)
         except Exception as e:                  # whatever a damaged file causes: the game goes on
@@ -335,11 +367,11 @@ class LevelSession:
         """The game waits for another level."""
         return self.travel is not None and self.travel.waiting
 
-    def _leave(self, go: Callable[[], None], black: float) -> None:
-        """Let the black fall, from this one, then call go() to show another level."""
+    def _leave(self, go: Callable[[], None], black: float, pause: float = 0.0) -> None:
+        """Let the black fall, from this one and after a pause, then call go() to show another level."""
         if self.travel is not None:
             black = max(black, self.travel.black)
-        self.travel = Travel(go, black)
+        self.travel = Travel(go, black, pause)
 
     def _fade(self, travel: Travel, dt: float) -> bool:
         """Advance the black; False while the game has to wait."""
@@ -358,6 +390,31 @@ class LevelSession:
             return False
         self._leave(partial(self._change_level, level_name), black)
         return True
+
+    def _fail(self) -> None:
+        """The hero has failed: what did it is seen for an instant, then the level starts again."""
+        AudioManager.play_se("Land_Hard")
+        self._leave(self._again, 0.0, SEEN)
+
+    def restart(self) -> None:
+        """Start the level again, as the players first had it."""
+        if self.level is not None and not self._leaving:
+            self._leave(self._again, 1.0)
+
+    def _again(self) -> None:
+        level = self._read_level(self.level_name)
+        if level is None:
+            self.fail("level", self.level_name)
+            return
+        alone, departure = self.level.watched is not None, self._departure
+        self._begin(level, departure)
+        if departure is None:
+            self._play_music_of(level)
+        else:
+            self.set_music("bgm", departure.bgm)
+            self.set_music("bgs", departure.bgs)
+        if alone and partner.take(level):
+            level.watched = partner.directed(level)
 
     def go_home(self, black: float = 0.0) -> bool:
         """Leave the place of a scene for the level of the game. False when it is already there."""

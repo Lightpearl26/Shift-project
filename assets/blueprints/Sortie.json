@@ -1,0 +1,21 @@
+{
+    "label": "Sortie",
+    "sprite": "sortie",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "Exit"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 96
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "Exit": {
+            "level": ""
+        }
+    }
+}

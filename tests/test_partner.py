@@ -221,7 +221,7 @@ def test_a_new_level_starts_with_the_hero(hands) -> None:
 
 def test_f2_is_read_by_the_scene_of_the_game(hands) -> None:
     scene, asked = GameTestScene(), []
-    scene.session = SimpleNamespace(swap=lambda: asked.append(True))
+    scene.session = SimpleNamespace(swap=lambda: asked.append(True), finished=False)
     scene.event_manager = SimpleNamespace(
         get_keys=dict, KEY_SWAP=keys.F2, window=SimpleNamespace(keyboard=SimpleNamespace(pressed=lambda key: key == keys.F2)))
     scene.handle_events()
@@ -266,6 +266,7 @@ def test_sora_leaves_the_picture_of_kael(hands) -> None:
 @pytest.mark.parametrize("key", ["LEFT", "RIGHT", "UP", "DOWN"])
 def test_the_edges_of_the_map_stop_sora(hands, key) -> None:
     session = open_shared(sora(), hero=CAVE_HERO)
+    session.engine.held.add(session.level.player.eid)           # it does not fall
     for row in session.level.tilemap.grid:
         row[:] = [-1] * len(row)                                # nothing else would stop it
     session.partner_keys = {key: KeyState.HELD}

@@ -1,0 +1,24 @@
+{
+    "label": "Pics (mur droit)",
+    "sprite": "pics_droite",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "Danger"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 48
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "Danger": {
+            "left": 30,
+            "top": 6,
+            "right": 6,
+            "bottom": 6
+        }
+    }
+}

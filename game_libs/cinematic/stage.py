@@ -199,7 +199,7 @@ class Stage:
                 changed.append((x, y))
         if changed:
             TilemapRenderer.update_tiles(tilemap, changed)
-            _forget_paths(self.level)
+            forget_paths(self.level)
 
     # ----- End ----- #
     def rewind(self) -> None:
@@ -288,7 +288,7 @@ def restart(level: Level, eid: int) -> None:
         release_ai_keys(level.engine, eid)
 
 
-def _forget_paths(level: Level) -> None:
+def forget_paths(level: Level) -> None:
     """The map has changed: paths are looked for again."""
     if getattr(level, "nav", None) is not None:
         level.nav.map_changed()

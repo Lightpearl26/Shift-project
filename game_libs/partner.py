@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 # import game_libs
-from . import logger
+from . import logger, perils
 from .assets_registry import AssetsRegistry
 from .geometry import Rect, Vector2
 from .header import ComponentTypes as C
@@ -34,6 +34,7 @@ KIND: str = "Acolyte"       # blueprint of Sora
 SOURCE: str = "partner"     # of the keys of Sora, once a player directs it
 BESIDE: int = 56            # px between the centres of Sora and of the hero: no tile fits between them
 ABOVE: int = 24             # px it is made above the hero
+STUNNED: float = 2.0        # seconds it stays put after being hurt
 NEEDED: tuple[C, ...] = (C.HITBOX, C.NEXTPOSITION, C.VELOCITY, C.STATE, C.PROPERTIES)
 
 
@@ -57,7 +58,8 @@ def beside_hero(level: Level, eid: int) -> Vector2:
     width = level.tilemap.width * level.tilemap.tileset.tile_size
     for dx in (-BESIDE, BESIDE):
         rect.center = (round(hero.x + dx), round(hero.y - ABOVE))
-        if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect):
+        if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect) \
+                and not perils.in_danger(level, rect):
             return Vector2(rect.center)
     return Vector2(hero)
 
@@ -122,6 +124,28 @@ def _hand_over(level: Level, eid: int, source: str) -> None:
         jump.time_left, jump.forced = 0.0, False
     if state is not None:
         state.remove_flag("WALKING", "RUNNING")
+
+
+# ----- Hurt ----- #
+def stun(level: Level) -> None:
+    """Something has hurt Sora: its light goes out, and it does not move for a while."""
+    sora = find(level)
+    if sora is None or sora.eid in level.engine.held:
+        return
+    level.stunned = STUNNED
+    level.engine.held.add(sora.eid)
+    level.engine.get_component(sora.eid, C.VELOCITY).value = Vector2(0, 0)
+    level.engine.get_component(sora.eid, C.STATE).add_flag("FREEZED")
+
+
+def wake(level: Level) -> None:
+    """Sora comes back beside the hero, when it was stunned."""
+    if level.stunned <= 0:
+        return
+    sora, level.stunned = find(level), 0.0
+    level.engine.held.discard(sora.eid)
+    level.engine.get_component(sora.eid, C.STATE).remove_flag("FREEZED")
+    rejoin(level, sora.eid)
 
 
 # ----- Two players ----- #

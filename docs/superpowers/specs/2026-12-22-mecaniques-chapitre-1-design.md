@@ -1,6 +1,6 @@
 # Chapitre 1 : les mecaniques de Kael et de Sora
 
-Statut : a valider par Franck. Les decisions marquees **[Franck]** viennent de ses reponses du 2026-12-22 ; celles marquees
+Statut : valide par Franck le 2026-12-22. Les decisions marquees **[Franck]** viennent de ses reponses du 2026-12-22 ; celles marquees
 **[choix]** sont des choix de conception, a corriger s'ils ne conviennent pas. Toutes les durees et les distances sont
 des points de depart, a regler en jouant.
 
