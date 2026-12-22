@@ -29,11 +29,13 @@ from .header import ComponentTypes as C
 
 if TYPE_CHECKING:
     from .level.entity import EntityData
+    from .geometry import Rect
     from .level.level import Level
 
 KIND: str = "Acolyte"       # blueprint of Sora
 SOURCE: str = "partner"     # of the keys of Sora, once a player directs it
 BESIDE: int = 56            # px between the centres of Sora and of the hero: no tile fits between them
+AWAY: float = 2.0           # seconds out of the picture before Sora comes back next to the hero
 
 
 # ----- Who it is ----- #
@@ -117,3 +119,44 @@ def _hand_over(level: Level, eid: int, source: str) -> None:
         jump.time_left, jump.forced = 0.0, False
     if state is not None:
         state.remove_flag("WALKING", "RUNNING")
+
+
+# ----- Two players ----- #
+class Leash:
+    """Leash object: keeps Sora in the picture, which follows the hero."""
+
+    def __init__(self) -> None:
+        self._away: float = 0.0         # seconds spent out of the picture
+
+    def hold(self, level: Level, dt: float) -> None:
+        """Once everything has moved: the edges of the picture push Sora, but not through a wall."""
+        eid = directed(level)
+        if eid is None or eid in level.engine.absent:
+            self._away = 0.0
+            return
+        hitbox, view = level.engine.get_component(eid, C.HITBOX), level.camera.rect
+        velocity = level.engine.get_component(eid, C.VELOCITY)
+        rect = hitbox.rect.copy()
+        for axis in ("x", "y"):
+            asked = _overflow(rect, view, axis)
+            if not asked:
+                continue
+            sign = 1 if asked > 0 else -1
+            setattr(rect, axis, getattr(rect, axis) + sign * level.tilemap.free_steps(rect, axis, sign, abs(asked)))
+            if getattr(velocity, axis) * sign < 0:
+                setattr(velocity, axis, 0.0)
+        if rect.topleft != hitbox.rect.topleft:
+            hitbox.pos = Vector2(rect.center)
+            level.engine.get_component(eid, C.NEXTPOSITION).value = Vector2(rect.center)
+        self._away = self._away + dt if _overflow(rect, view, "x") or _overflow(rect, view, "y") else 0.0
+        if self._away >= AWAY:
+            from .cinematic.stage import move       # as in summon()
+            move(level, eid, beside_hero(level, eid))
+            self._away = 0.0
+
+
+def _overflow(rect: Rect, view: Rect, axis: str) -> int:
+    """Pixels to move a rect by along an axis to have it in the view."""
+    low, high = ("left", "right") if axis == "x" else ("top", "bottom")
+    before, after = getattr(view, low) - getattr(rect, low), getattr(view, high) - getattr(rect, high)
+    return int(before) if before > 0 else int(after) if after < 0 else 0

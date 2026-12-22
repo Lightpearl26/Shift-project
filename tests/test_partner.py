@@ -21,15 +21,18 @@ from pyvkgame import keys
 # import game_libs
 from game_libs import partner
 from game_libs.assets_registry import AssetsRegistry
+from game_libs.geometry import Vector2
 from game_libs.header import ComponentTypes as C
+from game_libs.level_session import LevelSession
 from game_libs.managers.audio import AudioManager
 from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
+from game_libs.managers.event import KeyState
 from game_libs.navigation import service
 from game_libs.scenes.game_test import GameTestScene
 
 from .helpers_scene import (CAVE_HERO, FLOOR_Y, HERO, LEVER, Hands, entity, forget_prison, open_prison, pos, run,
-                            write_cave)
+                            write_cave, write_prison)
 
 pytestmark = pytest.mark.gpu
 
@@ -196,3 +199,69 @@ def test_f2_is_read_by_the_scene_of_the_game(hands) -> None:
         get_keys=dict, window=SimpleNamespace(keyboard=SimpleNamespace(pressed=lambda key: key == keys.F2)))
     scene.handle_events()
     assert asked == [True]
+
+
+# ----- Two players ----- #
+def open_shared(*entities: dict, **options) -> LevelSession:
+    """open_prison(), for two players at once."""
+    write_prison(*entities, **options)
+    session = LevelSession("Prison", shared=True)
+    session.load()
+    session.enter()
+    return session
+
+
+def test_both_play_at_once(hands) -> None:
+    session = open_shared(sora(), hero=CAVE_HERO)
+    hero, x = pos(session, "player")[0], pos(session, "sora")[0]
+    hands.down, session.partner_keys = {"RIGHT"}, {"LEFT": KeyState.HELD}
+    run(session, 1)
+    assert pos(session, "player")[0] > hero + 50 and pos(session, "sora")[0] < x - 50
+    assert session.level.watched is None and not session.swap()
+
+
+def test_sora_is_there_from_the_start(hands) -> None:
+    session = open_shared(entity(1200, FLOOR_Y, "e1"))
+    assert partner.directed(session.level) is not None
+
+
+def test_the_edge_of_the_picture_stops_sora(hands) -> None:
+    session = open_shared(sora(1700))
+    session.partner_keys = {"RIGHT": KeyState.HELD}
+    run(session, 4)
+    box = session.engine.get_component(session.level.find("sora").eid, C.HITBOX).rect
+    assert abs(box.right - session.level.camera.rect.right) <= 1
+
+
+def test_a_wall_keeps_sora_then_it_comes_back(hands) -> None:
+    session = open_shared(sora(144), hero=CAVE_HERO)            # the bars are between them
+    session.level.systems = [name for name in session.level.systems if name != "camera_system"]
+    session.level.camera.pos = Vector2(1500, 700)               # placed by hand: its left edge is at x = 540
+    run(session, 1.8)
+    assert pos(session, "sora")[0] < 8 * 48                     # it has not gone through
+    run(session, 0.4)
+    assert abs(pos(session, "sora")[0] - pos(session, "player")[0]) <= partner.BESIDE + 1
+
+
+def test_no_edge_when_alone(hands) -> None:
+    session = open_prison(sora(1700))
+    session.swap()
+    hands.down = {"RIGHT"}
+    run(session, 4)
+    assert pos(session, "sora")[0] > 1920
+
+
+def test_a_scene_takes_both(hands) -> None:
+    session = open_shared(sora(), entity(1300, FLOOR_Y, "e1"), start="evasion")
+    x = pos(session, "sora")[0]
+    session.partner_keys = {"RIGHT": KeyState.HELD}
+    run(session, 1)
+    assert session.cinematic.active and abs(pos(session, "sora")[0] - x) < 2
+
+
+def test_sora_is_taken_again_in_the_next_level(hands) -> None:
+    session = open_shared(sora())
+    write_cave()
+    session.go_to("Grotte")
+    run(session, 2)
+    assert session.level.name == "Grotte" and partner.directed(session.level) is not None

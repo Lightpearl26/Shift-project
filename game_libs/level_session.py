@@ -73,15 +73,20 @@ class LevelSession:
         - travel (Travel | None): On the way from a level to another.
         - failed (list[tuple[str, str]]): What could not be shown since load(): ("cinematic" or
           "level", its name).
+        - partner_keys (dict[str, KeyState]): What the player of Sora holds, when there are two.
         - named (str): Name to show: who has just been taken with swap().
     """
 
-    def __init__(self, level_name: str, scenes: bool = True) -> None:
+    def __init__(self, level_name: str, scenes: bool = True, shared: bool = False) -> None:
         """
         Args:
             - level_name (str): Name of the level to play.
             - scenes (bool): False: no scene is played, whoever asks for it goes on.
+            - shared (bool): Two players at once: Sora is directed by partner_keys from the start.
         """
+        self.shared: bool = shared
+        self.partner_keys: dict[str, KeyState] = {}
+        self._leash: partner.Leash = partner.Leash()
         self.scenes: bool = scenes
         self.cinematic: CinematicPlayer | None = None
         self._played: set[str] = set()          # scenes that are not to be played again
@@ -121,6 +126,9 @@ class LevelSession:
         self._left, self._played, self._waited = None, set(), set()
         if level.cinematic:
             CinematicManager.request(level.cinematic)
+        if self.shared:
+            partner.take(level)
+            self._leash = partner.Leash()
         self._show(level)
 
     def _show(self, level: Level) -> None:
@@ -171,7 +179,7 @@ class LevelSession:
     def swap(self) -> bool:
         """Direct Sora instead of Kael, or Kael again. False when it is not possible now."""
         level = self.level
-        if level is None or self.travel is not None or self.cinematic is not None and self.cinematic.active:
+        if self.shared or level is None or self.travel is not None or self.cinematic is not None and self.cinematic.active:
             return False
         if partner.directed(level) is not None:
             self._back_to_hero()
@@ -255,8 +263,11 @@ class LevelSession:
             if keys.get("JUMP") == KeyState.PRESSED:        # the same button: it answers, and does not jump
                 keys["JUMP"] = KeyState.RELEASED
                 self._waited.add("JUMP")
-        apply_player_controls(self.engine, {} if alone else keys, keys if alone else None)
+        theirs = {} if busy else self.partner_keys
+        apply_player_controls(self.engine, {} if alone else keys, keys if alone else theirs)
         self.engine.update(self.level, dt)
+        if self.shared and not busy and not self.level.camera_held:
+            self._leash.hold(self.level, dt)
         action.asked = None
 
     def _start_cinematic(self) -> None:
