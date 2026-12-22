@@ -85,7 +85,7 @@ def apply(level: Level, picture: dict) -> None:
         for entity, shown in zip((level.player, *level.entities), entities):
             _show_entity(level, entity, shown)
         _show_tiles(level, picture["tiles"])
-        x, y, zoom, shake, *wave = (_number(value) for value in picture["camera"])
+        x, y, zoom, shake, *wave = (number(value) for value in picture["camera"])
         if not 0.05 <= zoom <= 50 or len(wave) != 2:
             raise ProtocolError("not a camera")
         level.camera.pos = Vector2(x, y)
@@ -96,11 +96,12 @@ def apply(level: Level, picture: dict) -> None:
         raise ProtocolError(f"unreadable state: {type(e).__name__}") from e
 
 
-def _number(value: object) -> float:
-    number = float(value)
-    if not isfinite(number) or abs(number) > FAR:
+def number(value: object) -> float:
+    """A coordinate, or ProtocolError."""
+    result = float(value)
+    if not isfinite(result) or abs(result) > FAR:
         raise ProtocolError("not a place")
-    return number
+    return result
 
 
 def _show_entity(level: Level, entity: EntityData, shown: list) -> None:
@@ -108,7 +109,7 @@ def _show_entity(level: Level, entity: EntityData, shown: list) -> None:
     engine = level.engine
     hitbox, xdir, state = (engine.get_component(entity.eid, one) for one in (C.HITBOX, C.XDIRECTION, C.STATE))
     if hitbox is not None:
-        hitbox.pos = Vector2(_number(x), _number(y))
+        hitbox.pos = Vector2(number(x), number(y))
     if xdir is not None:
         xdir.value = 1.0 if side >= 0 else -1.0
     if state is not None:

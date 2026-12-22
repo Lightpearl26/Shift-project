@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..net.link import Link, connect, join
-from ..net.share import LETTERS, SIX, CodeError, clean, crosses_internet, pretty
+from ..net.share import LETTERS, SIX, CodeError, clean, pretty
 from ..transitions import FadeIn, FadeOut
 from .base import SELECTED, WHITE, BaseScene, MenuScene
 
@@ -73,10 +73,12 @@ class HostScene(MenuScene):
     def notes(self) -> list[str]:
         """What to know about the code."""
         code = self._game.code
+        if self._game.nowhere:
+            return ["Aucun reseau : personne ne peut vous rejoindre."]
         if not code:
             return ["Votre box ouvre le passage, un instant..."]
         lines = ["Code copie !" if self._copied else "Donnez ce code a l'autre joueur"]
-        if not crosses_internet(code):
+        if not self._game.outside:
             lines += ["Il ne marche que chez vous : votre box n'a pas ouvert de passage vers Internet."]
         elif len(code) == SIX:
             lines += ["L'autre joueur doit avoir une connexion IPv6."]
@@ -106,6 +108,7 @@ class JoinScene(BaseScene):
         self.code: str = ""
         self.message: str = ""          # what went wrong
         self._link: Link | None = None
+        self._ready: bool = False       # what was held in the last scene has been let go
         self._title_font = self._font = None
 
     def init(self) -> None:
@@ -115,6 +118,7 @@ class JoinScene(BaseScene):
 
     def on_enter(self) -> None:
         """The last code is still there, to come back after a cut."""
+        self._ready = False
 
     def on_exit(self) -> None:
         """Forget what went wrong."""
@@ -154,13 +158,17 @@ class JoinScene(BaseScene):
             else:
                 self.scene_manager.change_scene("MainMenu", transition_in=FadeIn(500), transition_out=FadeOut(500))
             return
-        if self._link is None:
+        if not self._ready:
+            self._ready = events.nothing_held()
+        elif self._link is None:
             self.write(events.typed())
             if events.KEY_ERASE in down:
                 self.code = self.code[:-1]
             if events.KEY_VALID in down and self.code:
                 self.call()
-        elif self._link.alive:
+        if self._link is None:
+            return
+        if self._link.alive:
             self.scene_manager.get_scene("Joined").open(self._link)
             self._link = None
             self.scene_manager.change_scene("Joined", transition_in=FadeIn(500), transition_out=FadeOut(500))

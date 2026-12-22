@@ -17,6 +17,7 @@ from time import monotonic, sleep
 import pytest
 
 # import game_libs
+from game_libs import logger
 from game_libs.net import link as net
 from game_libs.net import session
 from game_libs.net.link import Link, Listener, connect, join
@@ -73,10 +74,11 @@ def test_a_bad_network_loses_nothing_sure(listener) -> None:
     assert states == sorted(set(states)) and len(states) > 10
 
 
-def test_a_second_player_is_refused(listener) -> None:
+def test_a_second_player_is_refused(listener, monkeypatch) -> None:
     host, guest = pair(listener)
+    monkeypatch.setattr(net, "SILENCE", 2.5)            # it hopes the first one is only a link that was cut
     late = connect("127.0.0.1", listener.port)
-    soon(lambda: late.reason)
+    soon(lambda: late.reason, 8)
     assert late.reason == "La partie est deja complete" and not late.alive and not late.connecting
     assert host.alive and guest.alive and listener.accept() is None
 
@@ -116,6 +118,22 @@ def test_closing_says_why(listener) -> None:
     soon(lambda: guest.reason)
     assert guest.reason == "La partie est terminee" and not guest.alive
     guest.send({"kind": "x"})                   # nobody is there: nothing happens
+
+
+def test_the_end_is_said_whenever_it_comes(listener, monkeypatch) -> None:
+    """close() while the thread is sending something else."""
+    host, guest = pair(listener)
+    send = host._session.datagrams
+
+    def interrupted(now: float) -> list[bytes]:
+        monkeypatch.setattr(host._session, "datagrams", send)
+        host.close("La partie est terminee")
+        return send(now)
+
+    monkeypatch.setattr(host._session, "datagrams", interrupted)
+    host._ring()
+    soon(lambda: guest.reason)
+    assert guest.reason == "La partie est terminee"
 
 
 def test_what_was_sent_before_closing_arrives(listener) -> None:
@@ -175,6 +193,39 @@ def test_a_guest_can_come_back(listener) -> None:
     assert again is not host and again.alive and back.alive
 
 
+def test_coming_back_before_the_cut_is_seen(listener, monkeypatch) -> None:
+    host, guest = pair(listener)
+    monkeypatch.setattr(guest, "_speak", lambda wire: 9.0)      # as when its computer stops
+    monkeypatch.setattr(net, "SILENCE", 1.0)
+    back = connect("127.0.0.1", listener.port)
+    soon(lambda: back.alive, 5)
+    assert not host.alive
+
+
+def test_a_stranger_fills_nothing(listener) -> None:
+    known = len(logger.logs)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as stranger:
+        stranger.settimeout(0.3)
+        for nonce in ("\\ud800", "\\ud800" * 5, "zz", "a" * 33):
+            where = ("127.0.0.1", listener.port)
+            stranger.sendto((b'ShH{"nonce":"' + nonce.encode() + b'"}').ljust(net.CALL), where)
+            try:
+                question = net._read(stranger.recv(2000))[1]["question"]
+                stranger.sendto(b'ShA{"nonce":"' + nonce.encode() + b'","question":"' + question.encode() + b'"}', where)
+            except TimeoutError:
+                pass
+    pair(listener)
+    assert len(logger.logs) == known
+
+
+def test_closing_while_somebody_is_welcomed(listener, monkeypatch) -> None:
+    welcome = listener._welcome
+    monkeypatch.setattr(listener, "_welcome", lambda *about: (setattr(listener, "_open", False), welcome(*about)))
+    guest = connect("127.0.0.1", listener.port)
+    soon(lambda: guest.reason)
+    assert guest.reason == "La partie est terminee"
+
+
 def test_sending_never_waits(listener) -> None:
     host, _ = pair(listener)
     start = monotonic()
@@ -205,7 +256,8 @@ def test_the_code_opens_the_game(listener, monkeypatch) -> None:
 
 def test_a_neighbour_is_found_without_the_router(listener, monkeypatch) -> None:
     listener.code = make("82.64.12.9")
-    monkeypatch.setattr(net, "read_code", lambda code: ("192.0.2.1", listener.port))       # nobody there
+    monkeypatch.setattr(net, "read_code", lambda code: ("192.0.2.1", 40505))    # nobody there
+    monkeypatch.setattr(net, "PORT", listener.port)     # in the house, the one of the router does not count
     monkeypatch.setattr(net, "EVERYONE", "127.0.0.1")
     guest = join(listener.code)
     assert soon(listener.accept) and soon(lambda: guest.alive)

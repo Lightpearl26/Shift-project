@@ -63,11 +63,12 @@ class RemoteKeys:
         return {key: self._tick(key) for key in ACTIONS}
 
     def _tick(self, key: str) -> KeyState:
-        shown, waiting = key in self._shown, self._presses.get(key, 0)
+        shown, waiting = key in self._shown, self._presses.get(key, 0)      # held without a press: it goes on
         if waiting and shown or not waiting and key not in self._down:
             self._shown.discard(key)
             return KeyState.RELEASED
-        if waiting:
-            self._presses[key] = waiting - 1
         self._shown.add(key)
-        return KeyState.HELD if shown else KeyState.PRESSED
+        if not waiting:
+            return KeyState.HELD
+        self._presses[key] = waiting - 1
+        return KeyState.PRESSED

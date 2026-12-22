@@ -13,7 +13,7 @@ ________________________________________________________________________________
 import pytest
 
 # import game_libs
-from game_libs.net.share import LETTERS, PORTS, CodeError, crosses_internet, make, pretty, prove, read
+from game_libs.net.share import LETTERS, PORTS, CodeError, make, pretty, prove, read
 
 
 @pytest.mark.parametrize("address, letters", [
@@ -30,11 +30,6 @@ def test_a_code_leads_to_its_address(address, letters) -> None:
 @pytest.mark.parametrize("port", PORTS)
 def test_the_port_of_the_router_is_in_it(port) -> None:
     assert read(make("82.64.12.9", port)) == ("82.64.12.9", port)
-
-
-def test_only_the_internet_crosses_the_internet() -> None:
-    assert [crosses_internet(make(ip)) for ip in ("192.168.1.2", "10.0.0.1", "82.64.12.9", "2a01::1")] == [
-        False, False, True, True]
 
 
 def test_it_may_be_typed_in_any_way() -> None:

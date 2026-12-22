@@ -21,7 +21,7 @@ import struct
 from .protocol import ProtocolError, is_message, pack, read, unpack, write
 
 MAGIC: bytes = b"Sh"
-HEADER = struct.Struct(">2sc4s8sI")     # magic, kind, session, signature, last sure message received
+HEADER = struct.Struct(">2sc4s8sII")    # magic, kind, session, signature, last sure message received, number
 PIECE = struct.Struct(">IBB")           # state, rank of the piece, number of pieces
 ROOM: int = 1150                        # bytes after the header: a datagram is never cut on the way
 SURE, STATE, BYE = b"M", b"S", b"B"     # kinds of datagram
@@ -38,6 +38,7 @@ class Session:
 
     Attributes:
         - over (str | None): Why the other game has ended it.
+        - fresh (bool): The last datagram received is newer than all the others.
     """
 
     def __init__(self, id: bytes, key: bytes, host: bool) -> None:
@@ -49,11 +50,14 @@ class Session:
         """
         self.id: bytes = id
         self.over: str | None = None
+        self.fresh: bool = False
+        self._number: int = 0                   # of the last datagram sent
+        self._newest: int = 0                   # of the last one received
         self._key: bytes = key
         self._mine, self._theirs = (b"h", b"g") if host else (b"g", b"h")
         self._sure: list[bytes] = []            # not acknowledged yet
         self._first: int = 1                    # number of the first of them
-        self._fresh: bool = False               # some have never left
+        self._unsent: bool = False              # some have never left
         self._got: int = 0                      # last one received
         self._owes: bool = False                # an acknowledgement
         self._state: bytes | None = None        # not sent yet
@@ -74,13 +78,13 @@ class Session:
         if len(data) > ROOM - 20:
             raise ProtocolError(f"sure message of {len(data)} bytes")
         self._sure.append(data)
-        self._fresh = True
+        self._unsent = True
 
     # ----- To the network ----- #
     def datagrams(self, now: float) -> list[bytes]:
         """What has to leave now."""
         out = []
-        if self._fresh or self._owes or now - self._said >= PING or self._sure and now - self._repeated >= AGAIN:
+        if self._unsent or self._owes or now - self._said >= PING or self._sure and now - self._repeated >= AGAIN:
             taken, size = [], 20
             for data in self._sure:             # the oldest first: they are read in order
                 size += len(data) + 1
@@ -88,7 +92,7 @@ class Session:
                     break
                 taken.append(data)
             out.append(self._sign(SURE, b"[%d,[%s]]" % (self._first, b",".join(taken))))
-            self._fresh, self._repeated = False, now
+            self._unsent, self._repeated = False, now
         if self._state is not None:
             self._states += 1
             pieces = [self._state[i:i + ROOM - PIECE.size] for i in range(0, len(self._state), ROOM - PIECE.size)]
@@ -100,22 +104,24 @@ class Session:
 
     def due(self, now: float) -> float:
         """Seconds until datagrams() has something, if nothing happens before."""
-        if self._fresh or self._owes or self._state is not None:
+        if self._unsent or self._owes or self._state is not None:
             return 0.0
         wait = self._said + PING - now
         return max(0.0, min(wait, self._repeated + AGAIN - now) if self._sure else wait)
 
     def farewell(self, reason: str) -> list[bytes]:
         """The last datagrams, with what had not left."""
-        self._fresh = bool(self._sure)
+        self._unsent = bool(self._sure)
         return self.datagrams(self._said) + [self._sign(BYE, write(reason[:200]))] * FAREWELLS
 
     def _sign(self, kind: bytes, body: bytes) -> bytes:
-        ack = self._got
-        return HEADER.pack(MAGIC, kind, self.id, self._signature(self._mine, kind, ack, body), ack) + body
+        self._number += 1
+        ack, number = self._got, self._number
+        return HEADER.pack(MAGIC, kind, self.id, self._signature(self._mine, kind, ack, number, body), ack, number) + body
 
-    def _signature(self, side: bytes, kind: bytes, ack: int, body: bytes) -> bytes:
-        return hmac.new(self._key, side + kind + self.id + struct.pack(">I", ack) + body, sha256).digest()[:8]
+    def _signature(self, side: bytes, kind: bytes, ack: int, number: int, body: bytes) -> bytes:
+        about = side + kind + self.id + struct.pack(">II", ack, number)
+        return hmac.new(self._key, about + body, sha256).digest()[:8]
 
     # ----- From the network ----- #
     def receive(self, data: bytes) -> list[dict] | None:
@@ -125,11 +131,13 @@ class Session:
         """
         if len(data) < HEADER.size:
             return None
-        magic, kind, id, signature, ack = HEADER.unpack_from(data)
+        magic, kind, id, signature, ack, number = HEADER.unpack_from(data)
         body = data[HEADER.size:]
         if (magic, id) != (MAGIC, self.id) or not hmac.compare_digest(
-                signature, self._signature(self._theirs, kind, ack, body)):
+                signature, self._signature(self._theirs, kind, ack, number, body)):
             return None
+        self.fresh = number > self._newest
+        self._newest = max(self._newest, number)
         done = ack - self._first + 1
         if 0 < done <= len(self._sure):
             del self._sure[:done]

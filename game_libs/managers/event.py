@@ -163,6 +163,11 @@ class EventManager:
         return [e.key for e in cls.window.events if e.type in (pv.EventType.KEY_DOWN, pv.EventType.KEY_REPEAT)]
 
     @classmethod
+    def nothing_held(cls) -> bool:
+        """No key of the keyboard is down."""
+        return not cls.window.keyboard.down_keys
+
+    @classmethod
     def copy(cls, text: str) -> None:
         """Put a text in the clipboard."""
         cls.window.clipboard = text

@@ -12,6 +12,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from typing import TYPE_CHECKING
 
 # import game_libs
 from .. import logger, partner
@@ -21,6 +22,9 @@ from .keys import RemoteKeys
 from .link import OVER, Link, Listener
 from .protocol import ProtocolError
 from .state import capture
+
+if TYPE_CHECKING:
+    from ..level.level import Level
 
 EFFECTS: int = 32           # sounds told at each tick, at most
 
@@ -50,6 +54,9 @@ class HostedSession(LevelSession):
     # ----- Life cycle ----- #
     def enter(self) -> None:
         super().enter()
+        if self._link is not None:              # what was pressed during the pause was not for the game
+            self._link.poll()
+        self._remote.clear()
         AudioManager.on_effect = self._hear
 
     def leave(self) -> None:
@@ -61,6 +68,10 @@ class HostedSession(LevelSession):
         if self._link is not None:
             self._link.close(OVER)
         self._listener.close()
+
+    def _show(self, level: Level) -> None:
+        super()._show(level)
+        self._remote.clear()                    # nor what was pressed under the black
 
     def swap(self) -> bool:
         """Only when playing alone."""

@@ -108,7 +108,7 @@ def test_a_busy_port_is_said(menu, monkeypatch) -> None:
     SceneManager.get_scene("MainMenu").on_select("Lancer la partie")
     arrive(menu, "Host")
     scene = SceneManager.get_scene("Host")
-    assert scene.message == "Une autre partie est deja lancee sur ce PC"
+    assert scene.message == new_game.TAKEN
     scene.on_select("Commencer sans attendre")
     run(menu, 5)
     assert here() == "Host"
@@ -172,12 +172,51 @@ def test_what_goes_wrong_is_said(menu, monkeypatch) -> None:
 def test_pasting_replaces(menu) -> None:
     SceneManager.change_scene("Join")
     scene = SceneManager.get_scene("Join")
+    run(menu, 1)
     scene.write("ABC")
     menu.clipboard = " k7m-4qx\n"
     menu.inject_key(keys.LEFT_CONTROL)
     tap(menu, keys.V)
     menu.inject_key(keys.LEFT_CONTROL, down=False)
     assert scene.code == "K7M4QX"
+
+
+def test_what_was_held_in_the_game_is_not_typed(menu) -> None:
+    menu.inject_key(keys.D)
+    SceneManager.change_scene("Join")
+    scene = SceneManager.get_scene("Join")
+    scene.code = "K7M4QX"
+    for _ in range(3):
+        menu.inject_text("d")
+        run(menu, 1)
+    assert scene.code == "K7M4QX"
+    menu.inject_key(keys.D, down=False)
+    run(menu, 2)
+    menu.inject_text("d")
+    run(menu, 1)
+    assert scene.code == "K7M4QXD"
+
+
+def test_a_key_held_when_the_window_is_left_does_not_block(menu) -> None:
+    menu.inject_key(keys.D)
+    SceneManager.change_scene("Join")
+    SceneManager.get_scene("Join").code = ""
+    run(menu, 1)
+    menu.inject_focus(False)
+    run(menu, 1)
+    menu.inject_focus(True)
+    run(menu, 1)
+    menu.inject_text("k")
+    run(menu, 1)
+    assert SceneManager.get_scene("Join").code == "K"
+
+
+def test_without_a_network_it_is_said(menu, monkeypatch) -> None:
+    monkeypatch.setattr(doorway, "own_address", lambda family=None: None)
+    SceneManager.get_scene("MainMenu").on_select("Lancer la partie")
+    arrive(menu, "Host")
+    soon(lambda: "Aucun reseau" in SceneManager.get_scene("Host").notes()[0])
+    assert SceneManager.get_scene("Game").code == ""
 
 
 # ----- Options ----- #

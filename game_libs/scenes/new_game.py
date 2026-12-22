@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from ..net.link import Link
 
 FIRST_LEVEL: str = "Introduction"
-TAKEN: str = "Une autre partie est deja lancee sur ce PC"
+TAKEN: str = f"Une autre partie, ou un autre programme, occupe deja le port {PORT}"
 
 
 class NewGameScene(GameTestScene):
@@ -54,7 +54,7 @@ class NewGameScene(GameTestScene):
             logger.error(f"[NewGameScene] port {port}: {e}")
             return TAKEN
         if not local:
-            self._doorway = Doorway(self._listener.port, self._listener.allow)
+            self._doorway = Doorway(self._listener.port, self._listener.allow, self._listener.six)
         self.session = HostedSession(level, self._listener)
         return ""
 
@@ -62,6 +62,16 @@ class NewGameScene(GameTestScene):
     def code(self) -> str:
         """What to give the other player; empty while it is not known, or not needed."""
         return self._doorway.code or "" if self._doorway is not None else ""
+
+    @property
+    def outside(self) -> bool:
+        """The code works from the Internet."""
+        return self._doorway is not None and self._doorway.outside
+
+    @property
+    def nowhere(self) -> bool:
+        """This computer has no network."""
+        return self._doorway is not None and self._doorway.nowhere
 
     @property
     def sure(self) -> bool:
@@ -110,12 +120,11 @@ class NewGameScene(GameTestScene):
 
     def farewell(self, seconds: float) -> None:
         """quit(), then what it says is given time to leave: the program stops after."""
-        doorway, link = self._doorway, self.session._link if self.session is not None else None
+        link = self.session._link if self.session is not None else None
         self.quit()
         if link is not None:
             link.wait(seconds)
-        if doorway is not None:
-            doorway.wait(seconds)
+        Doorway.wait_all(2 * seconds)
 
 
 class JoinedScene(GameTestScene):

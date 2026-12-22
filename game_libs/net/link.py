@@ -21,6 +21,7 @@ from hashlib import sha256
 import hmac
 from hmac import compare_digest
 from random import random
+import re
 import select
 from secrets import token_bytes, token_hex
 import socket
@@ -210,9 +211,11 @@ class Link:
 
     def close(self, reason: str = "") -> None:
         """End the link, and tell the other game why."""
-        if self._bye is None:
+        with self._lock:
+            if self._bye is not None:
+                return
             self._bye, self.alive = reason or LOST, False
-            self._ring()
+        self._ring()
 
     def wait(self, seconds: float) -> None:
         """Before leaving the game: give the last words time to leave."""
@@ -240,24 +243,25 @@ class Link:
             return
         if messages is None:
             return
-        self._heard, self._place = monotonic(), place       # its router may have moved it
+        if self._session.fresh:                 # not an old one, sent again by somebody else
+            self._heard, self._place = monotonic(), place       # its router may have moved it
         if self._session.over is not None:
             self._end(self._session.over or LOST)
 
     def _speak(self, wire: Wire) -> float:
         """Send what has to be; how long nothing else will."""
-        now = monotonic()
-        if self._bye is None and now - self._heard >= SILENCE:
+        now, bye = monotonic(), self._bye       # close() may be called meanwhile: it is for the next time
+        if bye is None and now - self._heard >= SILENCE:
             self._end(LOST)
         if self.reason:
             return 0.0
         with self._lock:
-            out = self._session.datagrams(now) if self._bye is None else self._session.farewell(self._bye)
+            out = self._session.datagrams(now) if bye is None else self._session.farewell(bye)
             wait = min(self._session.due(now), self._heard + SILENCE - now)
         for data in out:
             wire.send(data, self._place)
-        if self._bye is not None:
-            self._end(self._bye)
+        if bye is not None:
+            self._end(bye)
         return wait
 
 
@@ -282,7 +286,7 @@ class _Guest(Link):
             if len(self._code) == WIDE and family == socket.AF_INET:
                 # the host may be in this house, whose router seldom lets its own computers in by the outside
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-                targets.append((EVERYONE, address[1]))
+                targets.append((EVERYONE, PORT))        # not the one the router has given
             reason = self._call(wire, sock, targets)
             while not reason and not self.reason:
                 for data, place in wire.receive(self._speak(wire)):
@@ -301,7 +305,8 @@ class _Guest(Link):
         """Agree with the host; why it was not possible, or an empty text."""
         nonce, files, refused = token_hex(8), fingerprint(), ""
         questions: dict[tuple, str] = {}        # who has answered -> its question
-        end, again = monotonic() + self._patience, 0.0
+        start = monotonic()
+        end, again = start + self._patience, 0.0
         while (now := monotonic()) < end and self._bye is None:
             if now >= again:
                 again = now + RETRY
@@ -319,7 +324,9 @@ class _Guest(Link):
                     self._answer(wire, place, nonce, questions[host], files)
                 elif kind == REFUSED:
                     refused = values.get("reason") or LOST
-                    if host[0] == targets[0][0]:
+                    if refused == FULL:         # perhaps this player, whose cut has not been seen yet
+                        end = max(end, start + SILENCE + ARRIVAL / 2)
+                    elif host[0] == targets[0][0]:
                         return refused          # another game of the house may refuse too: it is not this one
                 elif kind == WELCOME and host in questions:
                     about = nonce + questions[host]
@@ -357,6 +364,7 @@ class Listener:
     Attributes:
         - port (int): Where it listens.
         - files (str): Fingerprint of the files of this game.
+        - six (bool): It listens to IPv6 too.
         - code (str | None): What the other player must have; empty: anybody comes, None: nobody.
     """
 
@@ -364,11 +372,13 @@ class Listener:
         """local: from this computer only, without a code. OSError when the port is taken."""
         self.files: str = fingerprint()
         self.code: str | None = "" if local else None
+        self.six: bool = False
         sockets = [self._bind(socket.AF_INET, "127.0.0.1" if local else ANYWHERE[0], port)]
         self.port: int = sockets[0].getsockname()[1]
         if not local and socket.has_ipv6:
             try:
                 sockets.append(self._bind(socket.AF_INET6, ANYWHERE[1], self.port))
+                self.six = True
             except OSError as e:
                 logger.info(f"[Listener] without IPv6: {e}")
         self._wire: Wire = Wire(sockets)
@@ -379,6 +389,7 @@ class Listener:
         self._guesses: float = GUESSES
         self._counted: float = monotonic()
         self._open: bool = True
+        self._warned: float = 0.0
         Thread(target=self._live, name="listener", daemon=True).start()
 
     @staticmethod
@@ -425,7 +436,11 @@ class Listener:
                     try:
                         self._take(data, place)
                     except Exception:           # whatever a stranger sends: the game goes on
-                        logger.error(f"[Listener] datagram ignored:\n{traceback.format_exc()}")
+                        if monotonic() - self._warned > 60:         # they could fill the disk
+                            self._warned = monotonic()
+                            logger.error(f"[Listener] datagram ignored:\n{traceback.format_exc()}")
+                if not self._open and self._talking:                # welcomed while the game was closing
+                    self._player.close(OVER)
         except Exception:
             logger.error(f"[Listener] stopped:\n{traceback.format_exc()}")
         finally:
@@ -443,7 +458,7 @@ class Listener:
             return
         kind, values = _read(data)
         nonce = values.get("nonce", "")
-        if not self._open or not nonce or len(nonce) > 32:
+        if not self._open or not re.fullmatch("[0-9a-f]{1,32}", nonce):
             return
         if kind == HELLO and len(data) >= CALL:
             self._wire.send(_write(QUESTION, nonce=nonce, question=self._question(place[1], nonce, 0)), place)
@@ -479,8 +494,10 @@ class Listener:
             if code is None or not compare_digest(values.get("proof", "").encode("utf-8", "replace"),
                                                   prove(code, about).encode("ascii")):
                 reason = WRONG_CODE
-            elif self._talking:
-                reason = FULL
+            else:
+                self._guesses += 1              # it was not a guess
+                if self._talking:
+                    reason = FULL
         if reason:
             self._wire.send(_write(REFUSED, nonce=nonce, reason=reason), place)
             return

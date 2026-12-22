@@ -92,11 +92,6 @@ def pretty(code: str) -> str:
     return "-".join(code[i:i + step] for i in range(0, len(code), step))
 
 
-def crosses_internet(code: str) -> bool:
-    """The code works from another network."""
-    return len(code) in (WIDE, SIX)
-
-
 def prove(code: str, about: str) -> str:
     """What only who has the code can answer to a question."""
     return hmac.new(b"prove" + code.encode("utf-8"), about.encode("utf-8"), sha256).hexdigest()

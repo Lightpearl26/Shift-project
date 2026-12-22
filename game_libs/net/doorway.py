@@ -33,6 +33,7 @@ from .share import PORTS, make
 SSDP: tuple[str, int] = ("239.255.255.250", 1900)
 WAIT: float = 2.5           # seconds given to the router to show itself
 ANSWER: float = 4.0         # seconds given to each of its answers
+TRIES: int = 3              # times it is asked to shut a way, without an answer
 LEASE: int = 3600           # seconds the way stays open if the game is killed
 LARGEST: int = 1 << 18      # bytes of an answer
 NAME: str = "Shift"
@@ -89,8 +90,8 @@ class Router:
         self.host: str = urlsplit(location).hostname or ""
 
     @classmethod
-    def find(cls) -> Router | None:
-        """The router of the house, or None."""
+    def find(cls, stop: Event | None = None) -> Router | None:
+        """The router of the house, or None; stop: gives up once it is set."""
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             try:
                 for kind in SEARCHED:
@@ -99,8 +100,8 @@ class Router:
             except OSError:
                 return None
             end, seen = monotonic() + WAIT, set()
-            while (left := end - monotonic()) > 0:
-                sock.settimeout(left)
+            while (left := end - monotonic()) > 0 and not (stop is not None and stop.is_set()):
+                sock.settimeout(min(left, 0.2))
                 try:
                     data, sender = sock.recvfrom(4096)
                 except OSError:
@@ -160,6 +161,10 @@ class Router:
 
 
 # ----- Doorway class ----- #
+class _Stopped(Exception):
+    """The game is over: nothing has to be opened any more."""
+
+
 class Doorway:
     """
     Doorway object
@@ -168,24 +173,34 @@ class Doorway:
 
     Attributes:
         - code (str | None): What to give the other player; None while the router is being asked.
+        - outside (bool): The code works from the Internet.
+        - nowhere (bool): This computer has no network, and there will be no code.
         - sure (bool): Reached by IPv6, the router has not said it lets others in when it is False.
     """
 
-    def __init__(self, port: int, on_code: Callable[[str], None] = lambda code: None) -> None:
+    _all: list[Thread] = []             # those that may still have something to shut
+
+    def __init__(self, port: int, on_code: Callable[[str], None] = lambda code: None, six: bool = True) -> None:
         """
         Args:
             - port (int): Where the game listens on this computer.
             - on_code (Callable): Called with the code as soon as it is known, in another thread.
+            - six (bool): The game listens to IPv6 too.
         """
         self.code: str | None = None
+        self.outside: bool = False
+        self.nowhere: bool = False
+        self._six: bool = six
         self.sure: bool = True
         self._port: int = port
         self._on_code: Callable[[str], None] = on_code
         self._router: Router | None = None
-        self._shut: Callable[[], None] | None = None        # undoes what the router was asked
+        self._undo: list[Callable[[], None]] = []           # shuts what the router was asked, even without its answer
         self._again: Callable[[], None] | None = None       # asks it for some more time
         self._stop: Event = Event()
         self._thread: Thread = Thread(target=self._live, name="doorway", daemon=True)
+        Doorway._all = self._last = [one for one in Doorway._all if one.is_alive()]
+        Doorway._all = [*self._last, self._thread]
         self._thread.start()
 
     def close(self) -> None:
@@ -193,43 +208,84 @@ class Doorway:
         self._stop.set()
 
     def wait(self, seconds: float) -> None:
-        """Before leaving the game: give the router time to shut the way."""
+        """Give the router time to shut the way."""
         self._thread.join(seconds)
 
+    @classmethod
+    def wait_all(cls, seconds: float) -> None:
+        """Before leaving the game: wait() for every one that was closed."""
+        end = monotonic() + seconds
+        for thread in cls._all:
+            thread.join(max(0.0, end - monotonic()))
+
     def _live(self) -> None:
+        for last in self._last:                 # it would shut this way with its own
+            last.join(3 * ANSWER)
         try:
             code = self._open()
+        except _Stopped:
+            code = None
         except Exception:
             logger.error(f"[doorway] stopped:\n{traceback.format_exc()}")
-            code = make(own_address() or "127.0.0.1")
-        self.code = code
-        self._on_code(code)
+            home = self._home()
+            code = make(home) if home else None
+        if code is not None and not self._stop.is_set():
+            self.code = code
+            self._on_code(code)
+        self.nowhere = code is None
         while not self._stop.wait(LEASE / 2):
             self._try(self._again)
-        self._try(self._shut)
+        for undo in self._undo:
+            for _ in range(TRIES):              # it may still be busy with what it was asked before
+                if self._try(undo):
+                    break
+
+    def _ask(self, service: str, action: str, **values: object) -> dict[str, str]:
+        """Ask the router, unless the game is over."""
+        if self._stop.is_set():
+            raise _Stopped
+        return self._router.call(service, action, **values)
 
     @staticmethod
-    def _try(ask: Callable[[], None] | None) -> None:
+    def _home() -> str | None:
+        """The address of this computer in the house, or None without a network."""
+        home = own_address()
+        ip = ip_address(home or "127.0.0.1")
+        return None if ip.is_loopback or ip.is_link_local else home
+
+    @staticmethod
+    def _try(ask: Callable[[], None] | None) -> bool:
+        """False when the router has not answered."""
         try:
             if ask is not None:
                 ask()
+        except _Stopped:
+            pass
+        except RouterError as e:                # it has answered: asking again changes nothing
+            logger.warning(f"[doorway] {e}")
         except (OSError, ValueError, http.client.HTTPException) as e:
             logger.warning(f"[doorway] {e}")
+            return False
+        return True
 
-    def _open(self) -> str:
-        """The shortest code that crosses the Internet, else one for this house."""
-        home = own_address() or "127.0.0.1"
-        self._router = Router.find()
+    def _open(self) -> str | None:
+        """The shortest code that crosses the Internet, else one for this house; None without a network."""
+        home = self._home()
+        self._router = Router.find(self._stop)
+        if self._stop.is_set():
+            raise _Stopped
         if _is_public(home):                    # no router in between
-            return make(home) if self._port == PORTS[0] else make(home, self._port)
-        outside = self._open_v4(home)
+            self.outside = True
+            return make(home, self._port)
+        outside = self._open_v4(home) if home else None
         if outside is not None:
+            self.outside = True
             return make(*outside)
-        six = own_address(socket.AF_INET6)
+        six = own_address(socket.AF_INET6) if self._six else None
         if _is_public(six):
-            self.sure = self._open_v6(six)
+            self.outside, self.sure = True, self._open_v6(six)
             return make(six)
-        return make(home)
+        return make(home) if home else None
 
     def _open_v4(self, home: str) -> tuple[str, int] | None:
         """(address, port) of the way opened by the router, or None."""
@@ -237,7 +293,7 @@ class Doorway:
             if self._router is None or service not in self._router.services:
                 continue
             try:
-                address = self._router.call(service, "GetExternalIPAddress").get("NewExternalIPAddress")
+                address = self._ask(service, "GetExternalIPAddress").get("NewExternalIPAddress")
                 if not _is_public(address):
                     logger.info("[doorway] the address of the router is shared: no way in by IPv4")
                     continue
@@ -253,19 +309,23 @@ class Doorway:
         router, place = self._router, {"NewRemoteHost": "", "NewExternalPort": port, "NewProtocol": "UDP"}
 
         def ask(lease: int) -> None:
-            router.call(service, "AddPortMapping", **place, NewInternalPort=self._port, NewInternalClient=home,
+            self._ask(service, "AddPortMapping", **place, NewInternalPort=self._port, NewInternalClient=home,
                         NewEnabled=1, NewPortMappingDescription=NAME, NewLeaseDuration=lease)
 
+        def undo() -> None:
+            router.call(service, "DeletePortMapping", **place)
+
         for lease in (LEASE, 0):                # some routers only open a way for good
+            self._undo.append(undo)
             try:
                 ask(lease)
-            except RouterError as e:
+            except RouterError as e:            # it may be open for another program
+                self._undo.remove(undo)
                 logger.info(f"[doorway] port {port} refused ({e.code})")
                 if e.code != 725:
                     return False
                 continue
             self._again = lambda: ask(lease)
-            self._shut = lambda: router.call(service, "DeletePortMapping", **place)
             return True
         return False
 
@@ -275,11 +335,11 @@ class Doorway:
         if router is None or V6 not in router.services:
             return False
         try:
-            way = router.call(V6, "AddPinhole", RemoteHost="", RemotePort=0, InternalClient=address,
+            way = self._ask(V6, "AddPinhole", RemoteHost="", RemotePort=0, InternalClient=address,
                               InternalPort=self._port, Protocol=17, LeaseTime=LEASE).get("UniqueID")
         except (OSError, ValueError, http.client.HTTPException) as e:
             logger.warning(f"[doorway] IPv6: {e}")
             return False
-        self._again = lambda: router.call(V6, "UpdatePinhole", UniqueID=way, NewLeaseTime=LEASE)
-        self._shut = lambda: router.call(V6, "DeletePinhole", UniqueID=way)
+        self._again = lambda: self._ask(V6, "UpdatePinhole", UniqueID=way, NewLeaseTime=LEASE)
+        self._undo.append(lambda: router.call(V6, "DeletePinhole", UniqueID=way))
         return True

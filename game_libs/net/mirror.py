@@ -32,7 +32,7 @@ from ..rendering.name_tag import draw_name
 from .keys import pack
 from .link import LOST, Link
 from .protocol import ProtocolError
-from .state import MISTAKES, apply, safe_name
+from .state import MISTAKES, apply, number, safe_name
 
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
@@ -87,8 +87,11 @@ class MirrorSession(LevelSession):
     def update(self, dt: float) -> None:
         """Send the keys and show the pictures, at the pace of the game."""
         try:
-            for message in self._link.poll():
-                self._take(message)
+            messages = self._link.poll()
+            late = sum(message["kind"] == "state" for message in messages) > LATE
+            for message in messages:
+                if not late or message["kind"] != "sound":      # after a pause, they are over
+                    self._take(message)
             if self._late:                      # a level has just been loaded
                 dt, self._late = 0.0, False
             self._named_for -= dt
@@ -121,9 +124,9 @@ class MirrorSession(LevelSession):
 
     def _play(self, sound: dict) -> None:
         try:
-            name, volume, place = str(sound["name"]), float(sound["volume"]), sound["place"]
+            name, volume, place = str(sound["name"]), number(sound["volume"]), sound["place"]
             if place is not None:
-                place = float(place[0]), float(place[1])
+                place = number(place[0]), number(place[1])
         except MISTAKES as e:
             raise ProtocolError("not a sound") from e
         if self.level is None:

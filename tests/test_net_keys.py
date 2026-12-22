@@ -53,8 +53,10 @@ def test_a_late_message_does_not_press_again() -> None:
     assert follow([DOWN], [], [HOLD]) == [PRESSED, HELD, HELD]
 
 
-def test_a_held_key_whose_press_was_not_seen_is_pressed() -> None:
-    assert follow([HOLD], [HOLD]) == [PRESSED, HELD]
+def test_a_held_key_is_not_a_new_press() -> None:
+    assert follow([HOLD], [HOLD]) == [HELD, HELD]
+    states = follow([DOWN], *[[]] * (STALE + 2), [HOLD], [HOLD])        # the network stops for a while
+    assert states.count(PRESSED) == 1 and states[-1] == HELD
 
 
 def test_silence_releases_everything() -> None:

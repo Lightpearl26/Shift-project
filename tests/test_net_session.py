@@ -121,6 +121,18 @@ def test_nonsense_of_the_other_game_is_said(body) -> None:
         guest.receive(host._sign(SURE, body))
 
 
+def test_an_old_datagram_proves_nothing() -> None:
+    host, guest = two()
+    host.send({"kind": "x"})
+    old, = host.datagrams(0.0)
+    guest.receive(old)
+    assert guest.fresh
+    guest.receive(old)
+    assert not guest.fresh
+    guest.receive(host.datagrams(PING)[0])
+    assert guest.fresh
+
+
 def test_a_sure_message_is_small() -> None:
     with pytest.raises(ProtocolError):
         two()[0].send({"kind": "x", "text": "a" * ROOM})

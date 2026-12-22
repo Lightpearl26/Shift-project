@@ -69,9 +69,15 @@ class Duo:
             soon(lambda: not self.link._session._sure or not self.link.alive)
         run(self.host, DT)
         if self.host.joined and self.link.alive:
-            seen = self.host._link._session._states
+            seen = self.said()
             soon(lambda: self.seen() >= seen or not self.link.alive)
         self.guest._late = self.host._late = False
+
+    def said(self) -> int:
+        """The last picture the host has sent, once it has left."""
+        session = self.host._link._session
+        soon(lambda: session._state is None or not self.host._link.alive)
+        return session._states
 
     def seen(self) -> int:
         """The last picture that has come to the guest."""
@@ -374,6 +380,46 @@ def test_a_paused_guest_holds_nothing(world) -> None:
     here = pos(duo.host, "sora")
     run(duo.host, 0.5)
     assert pos(duo.host, "sora") == here
+
+
+def test_a_pause_does_not_store_sounds(world, monkeypatch) -> None:
+    duo = world()
+    duo.together(0.2)
+    heard = []
+    monkeypatch.setattr(duo.guest, "_play", lambda sound: heard.append(sound["name"]))
+    for _ in range(40):                         # the screen of Sora is paused
+        AudioManager.play_se("gate")
+        run(duo.host, DT)
+        sleep(0.003)
+    seen = duo.said()
+    soon(lambda: duo.seen() >= seen and not duo.host._link._session._sure)
+    run(duo.guest, DT)
+    assert heard == []
+
+
+def test_presses_during_the_pause_of_kael_do_not_count(world) -> None:
+    duo = world()
+    duo.together(0.2)
+    duo.host.leave()
+    for down in (True, False, True, False):
+        duo.keys = {"FUSION"} if down else set()
+        run(duo.guest, DT)
+    soon(lambda: not duo.link._session._sure)
+    duo.host.enter()
+    pressed = []
+    for _ in range(6):
+        run(duo.host, DT)
+        pressed.append(duo.host.partner_keys.get("FUSION"))
+    assert KeyState.PRESSED not in pressed
+
+
+@pytest.mark.parametrize("place", [[float("inf"), 0], [1], 3, ["a", 0]])
+def test_a_bad_sound_ends_the_game_of_sora(world, place) -> None:
+    duo = world()
+    duo.together(0.2)
+    duo.link._inbox.append({"kind": "sound", "category": "se", "name": "gate", "volume": 1, "place": place})
+    duo.settle()
+    assert duo.guest.ended == "La connexion est perdue"
 
 
 def test_a_dialog_is_copied(world) -> None:
