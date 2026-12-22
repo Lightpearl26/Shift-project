@@ -19,6 +19,7 @@ import pyvkgame as pv
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.ecs_core.engine import Engine
 from game_libs.managers.display import DisplayManager
+from game_libs.rendering.level_renderer import LevelRenderer
 
 pytestmark = pytest.mark.gpu
 
@@ -97,3 +98,79 @@ def test_dlss_reset_on_level_load(dm, monkeypatch) -> None:
     monkeypatch.setattr(DisplayManager, "reset_history", classmethod(lambda cls: calls.append(1)))
     AssetsRegistry.load_level("Tuto-1", Engine())
     assert calls == [1]
+
+
+# ----- DLSS motion vectors ----- #
+@pytest.fixture
+def dlss(dm, monkeypatch):
+    dm.set_dlss(True)
+    monkeypatch.setattr(DisplayManager, "dlss_available", classmethod(lambda cls: True))
+    dm.enter_gameplay()
+    return dm
+
+
+def _motion_frame(dm, camera, things=()):
+    """One frame with the world camera at camera, and things: (key, x, y, w, h)."""
+    def draw(gfx):
+        gfx.set_world_camera(*camera)
+        with gfx.world():
+            for thing in things:
+                gfx.track_motion(*thing)
+    _frame(dm, draw)
+
+
+def _records(dm) -> np.ndarray:
+    buffer, count = dm.renderer.motion_sprites
+    return np.frombuffer(buffer.read(count * 32), np.float32).reshape(count, 8)
+
+
+def _to_canvas(matrix, x, y) -> np.ndarray:
+    clip = matrix @ np.array([x, y, 0, 1])
+    return (clip[:2] / clip[3] * 0.5 + 0.5) * (1920, 1080)
+
+
+def test_dlss_motion_follows_the_moving_camera(dlss) -> None:
+    """The motion camera must be the one of each frame, not the one of the gameplay entry."""
+    for x in (0, 8, 300):
+        _motion_frame(dlss, (x, 5))
+        assert np.allclose(_to_canvas(dlss.renderer.motion_view_proj, 500, 105),
+                           (500 - x, 100), atol=0.01)
+    _motion_frame(dlss, (100, 0, 2.0))      # zoomed around the centre of the canvas
+    assert np.allclose(_to_canvas(dlss.renderer.motion_view_proj, 100 + 960 + 10, 540),
+                       (980, 540), atol=0.01)
+    assert dlss.renderer.motion_depth.size == (1920, 1080)
+
+
+def test_dlss_motion_of_entities(dlss) -> None:
+    """An entity followed by the camera does not move on screen; one standing still does."""
+    _motion_frame(dlss, (0, 0), [("player", 900, 400, 50, 80), ("block", 300, 500, 64, 64)])
+    _motion_frame(dlss, (8, 0), [("player", 908, 400, 50, 80), ("block", 300, 500, 64, 64)])
+    records = {tuple(r[:4]): tuple(r[6:]) for r in _records(dlss)}
+    assert records == {(900, 400, 950, 480): (0, 0), (292, 500, 356, 564): (8, 0)}
+
+
+def test_dlss_motion_forgets_absent_entities(dlss) -> None:
+    """No vector for an entity seen for the first time or coming back."""
+    _motion_frame(dlss, (0, 0), [("a", 10, 10, 5, 5)])
+    assert dlss.renderer.motion_sprites is None
+    _motion_frame(dlss, (0, 0))
+    _motion_frame(dlss, (0, 0), [("a", 900, 10, 5, 5)])
+    assert dlss.renderer.motion_sprites is None
+
+
+def test_no_motion_data_without_dlss(dlss) -> None:
+    _motion_frame(dlss, (0, 0), [("a", 10, 10, 5, 5)])
+    _motion_frame(dlss, (0, 0), [("a", 12, 10, 5, 5)])
+    dlss.leave_gameplay()
+    r = dlss.renderer
+    assert r.motion_view_proj is None and r.motion_depth is None and r.motion_sprites is None
+    _motion_frame(dlss, (0, 0), [("a", 14, 10, 5, 5)])
+    assert r.motion_view_proj is None and r.motion_sprites is None
+
+
+def test_level_entities_are_tracked(dlss) -> None:
+    """The level renderer gives the player's motion."""
+    level = AssetsRegistry.load_level("Tests", Engine())
+    for _ in range(2):
+        _frame(dlss, lambda gfx: LevelRenderer.render(gfx, level, 1.0))
+    assert len(_records(dlss)) == len(level.entities) + 1

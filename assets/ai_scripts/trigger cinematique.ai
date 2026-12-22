@@ -1,0 +1,8 @@
+# Trigger a dialog once when the player is close
+
+page:
+    condition: True
+    commands:
+        if not(variable(memoire==True)):
+            cinematic tests
+            set_variable memoire True

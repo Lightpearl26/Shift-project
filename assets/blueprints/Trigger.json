@@ -1,0 +1,25 @@
+{
+    "label": "Trigger",
+    "sprite": null,
+    "components": [
+        "Hitbox",
+        "Velocity",
+        "NextPosition",
+        "State",
+        "Properties",
+        "EntityCollision",
+        "Mass",
+        "MapCollision",
+        "XDirection",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {"width": 48, "height": 48},
+        "Velocity": {"x": 0, "y": 0},
+        "NextPosition": {"x": 0, "y": 0},
+        "EntityAction": {"action_name": "push_block"},
+        "Mass": {"value": 60.0},
+        "XDirection": {"value": 0},
+        "AI": {"name": "AIPageLogic", "script": "dialog_trigger", "args": {}}
+    }
+}

@@ -66,8 +66,11 @@ class EntityRenderer:
         x, y = int(px + (cx - px) * alpha), int(py + (cy - py) * alpha)
         sprite = entity.sprite
         if sprite is None:
+            gfx.track_motion(entity.eid, x, y, *hitbox.size)
             gfx.draw_rect((x, y, *hitbox.size), color)
             return
         xdir = engine.get_component(entity.eid, C.XDIRECTION)
-        gfx.draw_image(sprite.image, x, y, src=sprite.get_frame(entity.eid, engine),
+        frame = sprite.get_frame(entity.eid, engine)
+        gfx.track_motion(entity.eid, x, y, *frame[2:])
+        gfx.draw_image(sprite.image, x, y, src=frame,
                        flip_x=xdir is not None and xdir.value < 0)

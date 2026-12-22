@@ -210,7 +210,7 @@ class DisplayManager:
         r = cls.renderer
         dlss = cls._dlss and cls.dlss_available()
         r.scale_mode = pv.ScaleMode.DLSS if dlss else pv.ScaleMode.FIT
-        r.motion_camera = cls.gfx.world_camera if dlss else None
+        cls.gfx.use_motion(dlss)
         cls.gfx.use_ui_layer(dlss)
         cls.reset_history()
         logger.info(f"[DisplayManager] Gameplay: {r.scale_mode.name} at {r.logical_size}")
@@ -218,8 +218,8 @@ class DisplayManager:
     @classmethod
     def leave_gameplay(cls) -> None:
         """Back to the canvas fitted to the window, without DLSS."""
-        r = cls.renderer
-        r.scale_mode, r.motion_camera = pv.ScaleMode.FIT, None
+        cls.renderer.scale_mode = pv.ScaleMode.FIT
+        cls.gfx.use_motion(False)
         cls.gfx.use_ui_layer(False)
 
     @classmethod

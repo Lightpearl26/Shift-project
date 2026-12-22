@@ -21,7 +21,7 @@ ________________________________________________________________________________
 # import needed built-in modules
 from __future__ import annotations
 from contextlib import contextmanager
-from typing import Iterator, Sequence
+from typing import Hashable, Iterator, Sequence
 
 # import external modules
 import numpy as np
@@ -32,6 +32,7 @@ from .. import logger
 
 Color = Sequence[int]
 COLOR_GRADE_SHADER: str = "assets/shaders/color_grade.frag"
+MOTION_BUFFERS: int = 3     # one more than the frames in flight: never rewrite one being read
 _ALIGN = {"left": pv.TextAlign.LEFT, "center": pv.TextAlign.CENTER, "right": pv.TextAlign.RIGHT}
 
 
@@ -63,11 +64,12 @@ class Gfx:
         self._in_ui: bool = False
         self._target: pv.Texture | None = None      # render target of the innermost layer()
         self._polygons: dict[tuple, tuple[pv.Texture, tuple[int, int]]] = {}
-
-    @property
-    def world_camera(self) -> pv.Camera:
-        """Camera of the world pass (DLSS motion vectors follow it)."""
-        return self._world_camera
+        # DLSS motion: canvas rectangles (x0, y0, x1, y1) of this frame and of the previous one
+        self._motion: bool = False
+        self._motion_depth: pv.Texture | None = None
+        self._motion_buffers: list[pv.Buffer | None] = [None] * MOTION_BUFFERS
+        self._moving: dict[Hashable, tuple[float, float, float, float]] = {}
+        self._last_moving: dict[Hashable, tuple[float, float, float, float]] = {}
 
     def use_ui_layer(self, enabled: bool) -> None:
         """Draw the interface into a full-resolution layer over the scaled canvas, or not."""
@@ -76,6 +78,59 @@ class Gfx:
         if enabled:
             self._ui_layer = self.renderer.create_render_target(*self.renderer.swapchain_size)
             self.renderer.set_ui_layer(self._ui_layer)
+
+    # ----- DLSS motion ----- #
+    def use_motion(self, enabled: bool) -> None:
+        """Tell DLSS every frame how the world camera and the tracked things moved, or not."""
+        self._motion = enabled
+        self._moving, self._last_moving = {}, {}
+        self.renderer.motion_view_proj = self.renderer.motion_depth = None
+        self.renderer.set_motion_sprites(None)
+
+    def track_motion(self, key: Hashable, x: float, y: float, w: float, h: float) -> None:
+        """
+        Something drawn at this place of the world (under the world camera) moves by itself:
+        without this DLSS believes that it moves with the scenery, and smears it.
+
+        Args:
+            - key (Hashable): Identifies it from one frame to the next.
+            - x, y, w, h (float): Its rectangle, in world units.
+        """
+        if not self._motion:
+            return
+        cam, (cw, ch) = self._world_camera, self.size
+        x0 = (x - cam.x - cw / 2) * cam.zoom + cw / 2
+        y0 = (y - cam.y - ch / 2) * cam.zoom + ch / 2
+        self._moving[key] = (x0, y0, x0 + w * cam.zoom, y0 + h * cam.zoom)
+
+    def _send_motion(self) -> None:
+        """
+        Give this frame's motion to DLSS. pyvkgame only takes per-sprite motion along with a
+        view-projection and a depth: the 2D camera as a matrix, and a constant depth.
+        """
+        r, cam, (cw, ch) = self.renderer, self._world_camera, self.size
+        if self._motion_depth is None or self._motion_depth.size != (cw, ch):
+            self._motion_depth = r.create_depth_target(cw, ch)      # stays at 1.0
+        sx, sy = 2 * cam.zoom / cw, 2 * cam.zoom / ch
+        r.motion_view_proj = np.array([[sx, 0, 0, -(cam.x + cw / 2) * sx],
+                                       [0, sy, 0, -(cam.y + ch / 2) * sy],
+                                       [0, 0, 1, 0], [0, 0, 0, 1]])
+        r.motion_depth = self._motion_depth
+        # the first matching rectangle wins: the last drawn, on top, goes first
+        records = [(*rect, 1.0, 0.0, last[0] - rect[0], last[1] - rect[1])
+                   for key, rect in reversed(self._moving.items())
+                   if (last := self._last_moving.get(key)) is not None]
+        self._last_moving, self._moving = self._moving, {}
+        if not records:
+            r.set_motion_sprites(None)
+            return
+        data = np.array(records, np.float32)
+        buffer = self._motion_buffers.pop(0)
+        if buffer is None or buffer.size < data.nbytes:
+            buffer = r.create_buffer(data.nbytes * 2, memory=pv.BufferMemory.DYNAMIC)
+        self._motion_buffers.append(buffer)
+        buffer.write(data)
+        r.set_motion_sprites(buffer, len(data))
 
     # ----- Frame and passes ----- #
     def begin(self) -> None:
@@ -98,6 +153,8 @@ class Gfx:
     def end(self) -> None:
         """Finish drawing a frame."""
         self.renderer.camera = None
+        if self._motion:
+            self._send_motion()
 
     def set_world_camera(self, x: float, y: float, zoom: float = 1.0) -> None:
         """Place the world camera: (x, y) is the world point at the top-left of the view."""

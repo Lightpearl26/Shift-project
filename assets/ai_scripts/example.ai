@@ -8,9 +8,4 @@ args:
 page:
     condition: True
     commands:
-        if distance_to_player(<200):
-            move_to_player
-        else:
-            move_to $target_x $target_y
-        wait $wait_time
-        jump
+        move_to player

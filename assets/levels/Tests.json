@@ -45,14 +45,19 @@
                     "name": "AIPageLogic",
                     "script": "example"
                 }
-            }
+            },
+            "id": "e1"
         },
         {
             "name": "pushable_block",
             "overrides": {
-                "Hitbox": {"x": 120, "y": 275}
+                "Hitbox": {
+                    "x": 120,
+                    "y": 275
+                }
             },
-            "sprite": "cave_bricks"
+            "sprite": "cave_bricks",
+            "id": "e2"
         },
         {
             "name": "TestAI",
@@ -88,6 +93,19 @@
                 "AI": {
                     "name": "AIPageLogic",
                     "script": "dialog_trigger",
+                    "args": {}
+                }
+            }
+        },
+        {
+            "name": "Trigger",
+            "overrides": {
+                "Hitbox": {
+                    "x": 24,
+                    "y": 168
+                },
+                "AI": {
+                    "script": "trigger cinematique",
                     "args": {}
                 }
             }

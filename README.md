@@ -40,6 +40,8 @@ pip install A:\PyProjects\PyVkGame A:\PyProjects\PyAudioGame
 python game.py
 ```
 
+In the game, F3 shows or hides the number of frames per second.
+
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 
 ## Level Editor
