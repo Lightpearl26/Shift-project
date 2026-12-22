@@ -31,6 +31,7 @@ from .managers.cinematic import CinematicManager
 from .managers.dialog import DialogManager
 from .managers.display import DisplayManager
 from .managers.event import EventManager, KeyState
+from .rendering.action_prompt import draw_prompt
 from .rendering.level_renderer import LevelRenderer
 from .rendering.tilemap_renderer import TilemapRenderer
 
@@ -222,6 +223,10 @@ class LevelSession:
         if self.level is None:
             return
         LevelRenderer.render(gfx, self.level, self._alpha)
+        near = self.level.action.near
+        if near is not None:
+            with gfx.ui():
+                draw_prompt(gfx, self.level, near, self._alpha, EventManager.label_of("ACTION"))
         if self.cinematic is not None:
             self.cinematic.render(gfx, self._alpha)
         if self._dialog and self._dialog.active:

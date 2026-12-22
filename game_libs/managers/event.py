@@ -124,6 +124,14 @@ class EventManager:
         return _BUTTON_LABELS.get(name, name)
 
     @classmethod
+    def label_of(cls, action: str) -> str:
+        """What the player presses for an action: a button when a gamepad is plugged in, else a key."""
+        buttons, codes = cls._buttons.get(action), cls._keys.get(action)
+        if buttons and cls.window.gamepad(0).connected:
+            return cls.button_label(buttons[0].name)
+        return cls.key_label(codes[0]) if codes else "?"
+
+    @classmethod
     def last_key_pressed(cls) -> int | None:
         """First key that went down this frame, if any."""
         return next((e.key for e in cls.window.events if e.type == pv.EventType.KEY_DOWN), None)

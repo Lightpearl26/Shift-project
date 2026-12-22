@@ -10,14 +10,20 @@ ________________________________________________________________________________
 """
 
 # import external modules
+import numpy as np
 import pyaudiogame as pa
 import pytest
 
 # import game_libs
+from game_libs.geometry import Vector2
+from game_libs.header import ComponentTypes as C
 from game_libs.managers.audio import AudioManager
 from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
+from game_libs.managers.event import EventManager
 from game_libs.navigation import service
+from game_libs.rendering.action_prompt import prompt_place
+from game_libs.rendering.level_renderer import LevelRenderer
 
 from .helpers_scene import (FLOOR_Y, HERO, LEVER, Hands, actor, entity, forget_prison, memory, open_prison, pos, run,
                             scene)
@@ -163,3 +169,47 @@ def test_space_still_jumps_near_a_lever(hands) -> None:
     hands.down.add("SPACE")
     run(session, 0.2)
     assert pos(session, "player")[1] < ground[1] and memory(session, "e1") == {}
+
+
+# ----- The sign ----- #
+def draw(dm, session) -> np.ndarray:
+    """The pixels of a frame of the game."""
+    assert dm.begin_frame()
+    session.render(dm.gfx)
+    dm.gfx.end()
+    return dm.renderer.end_frame(capture=True)[..., :3].copy()
+
+
+def test_the_sign_is_above_who_answers(dm, hands) -> None:
+    session = open_prison(lever(), scripts={"lever": LEVER})
+    run(session, 0.5)
+    box = session.engine.get_component(session.level.find("e1").eid, C.HITBOX).rect
+    draw(dm, session)
+    center, _ = LevelRenderer.shown
+    x, y = prompt_place((1920, 1080), session.level, session.level.action.near, 1.0)
+    assert (x, y) == pytest.approx((box.centerx - center.x + 960, box.top - center.y + 540 - 14), abs=1)
+
+
+def test_the_sign_stays_on_the_screen(dm, hands) -> None:
+    session = open_prison(lever(), scripts={"lever": LEVER})
+    session.engine.get_component(session.level.find("e1").eid, C.HITBOX).pos = Vector2(-50, -50)
+    LevelRenderer.forget()
+    LevelRenderer.shown = (Vector2(960, 540), 1.0)
+    x, y = prompt_place((1920, 1080), session.level, session.level.find("e1").eid, 1.0)
+    assert x > 20 and y > 40
+
+
+def test_the_sign_is_drawn_only_when_it_answers(dm, hands) -> None:
+    session = open_prison(lever(), scripts={"lever": LEVER})
+    run(session, 0.5)
+    shown = draw(dm, session)
+    session.level.action.near = None
+    changed = np.argwhere((shown != draw(dm, session)).any(axis=2))
+    assert 300 < len(changed) < 6000
+
+
+def test_label_of_an_action(hands) -> None:
+    assert EventManager.label_of("ACTION") == "E"
+    hands.pad()
+    assert EventManager.label_of("ACTION") == "A"
+    assert EventManager.label_of("nothing") == "?"
