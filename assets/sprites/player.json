@@ -1,6 +1,6 @@
 {
   "name": "player",
-  "image": "player_test.png",
+  "image": "heros.png",
   "frame_width": 48,
   "frame_height": 48,
   "animation_nb_frames": 4,
