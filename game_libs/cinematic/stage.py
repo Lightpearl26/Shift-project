@@ -280,6 +280,7 @@ def restart(level: Level, eid: int) -> None:
     """The script of an entity goes back to its first action; what it remembers stays."""
     ai = level.engine.get_component(eid, C.AI)
     ai._cmd_state.clear()
+    level.action.answering.discard(eid)
     if hasattr(ai.logic, "command_index"):
         ai.logic.command_index = 0
     controlled = level.engine.get_component(eid, C.CONTROLLED)

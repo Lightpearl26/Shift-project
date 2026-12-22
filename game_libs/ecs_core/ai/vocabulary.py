@@ -110,6 +110,8 @@ CONDITIONS: tuple[Phrase, ...] = (
     Phrase("distance_to_player", "la distance du joueur {operator} {distance}", "Joueur",
            {"operator": _OPERATOR, "distance": _DISTANCE}, offered=False),
     Phrase("line_of_sight", "je vois le joueur", "Joueur"),
+    Phrase("action_pressed", "le joueur appuie sur Action près de moi, à moins de {distance}", "Joueur",
+           {"distance": Param("Distance", "number", 96, "px")}),
     Phrase("collision_at", "je touche {direction}", "Décor", {"direction": _SIDE}),
     Phrase("variable", "je n'ai pas pu arriver", "Déplacement",
            fixed={"name": "move_failed", "operator": "==", "value": True}),

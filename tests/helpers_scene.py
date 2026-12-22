@@ -10,12 +10,16 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import built-in modules
+from types import SimpleNamespace
+
 # import external modules
 from pyvkgame import keys
 
 # import game_libs
 from game_libs import config
 from game_libs.assets_registry import AssetsRegistry
+from game_libs.header import ComponentTypes as C
 from game_libs.level_session import LevelSession
 from game_libs.managers.event import EventManager
 
@@ -30,6 +34,11 @@ SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voilà enfin !\n    <
 QUESTION = ('<dialog "question">\n    <choice>\n        <paragraph "Acolyte">\n            Je te sors de là ?\n'
             '        </paragraph>\n        <option "Oui">\n        </option>\n        <option "Non">\n'
             '        </option>\n    </choice>\n</dialog>\n')
+
+
+LEVER = ("page:\n    condition: and(action_pressed(96), not(variable(tire==True)))\n    commands:\n"
+         "        set_variable debut True\n        wait 1\n        set_variable tire True\n\n"
+         "page:\n    condition: True\n    commands:\n        idle\n")
 
 
 def tiles() -> list[list[int]]:
@@ -138,11 +147,22 @@ def run(session: LevelSession, seconds: float) -> None:
         session.update(DT + 1e-9)
 
 
+def pos(session: LevelSession, id: str) -> tuple[float, float]:
+    """Where an entity of the level is."""
+    return tuple(session.engine.get_component(session.level.find(id).eid, C.HITBOX).pos)
+
+
+def memory(session: LevelSession, id: str) -> dict:
+    """What the script of an entity remembers."""
+    return session.engine.get_component(session.level.find(id).eid, C.AI)._ai_state
+
+
 class Hands:
     """What the player holds: hands.down |= {"JUMP"}, or "SPACE" for this key alone. Replaces the keyboard of the window."""
 
     def __init__(self, monkeypatch) -> None:
         self.down: set[str] = set()
+        self.buttons: set[str] | None = None        # None: no gamepad
         monkeypatch.setattr(EventManager, "window", self)
         EventManager._down = set()
 
@@ -151,9 +171,13 @@ class Hands:
         return Hands.Keyboard({code for name in self.down
                                for code in ([keys.SPACE] if name == "SPACE" else EventManager._keys[name])})
 
-    @staticmethod
-    def gamepad(index: int):
-        return type("Pad", (), {"connected": False})
+    def gamepad(self, index: int):
+        held = self.buttons
+        return SimpleNamespace(connected=held is not None, left_stick=(0.0, 0.0), down=lambda b: b.name in held)
+
+    def pad(self, *buttons: str) -> None:
+        """Plug a gamepad in and hold these buttons only."""
+        self.buttons = set(buttons)
 
     class Keyboard:
         def __init__(self, codes: set[int]) -> None:

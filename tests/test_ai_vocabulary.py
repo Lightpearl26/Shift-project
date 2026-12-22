@@ -48,6 +48,14 @@ def test_no_internal_name_outside_advanced() -> None:
             assert "_" not in re.sub(r"\{\w+\}", "", phrase.text)
 
 
+def test_action_can_be_chosen() -> None:
+    from game_libs.ecs_core.ai.components import parse_condition
+    assert parse_condition("action_pressed(96)") == {"type": "action_pressed", "params": {"distance": 96}}
+    phrase = phrase_of("action_pressed", {"distance": 96}, CONDITIONS)
+    assert phrase.offered and phrase.text == "le joueur appuie sur Action près de moi, à moins de {distance}"
+    assert phrase.params["distance"].default == 96
+
+
 def test_most_precise_phrase() -> None:
     def text(name: str, params: dict, phrases=CONDITIONS) -> str:
         return phrase_of(name, params, phrases).text

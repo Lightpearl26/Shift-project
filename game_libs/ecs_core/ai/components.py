@@ -9,7 +9,7 @@ ________________________________________________________________________________
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Any, TYPE_CHECKING
+from typing import Any, Iterator, TYPE_CHECKING
 import re
 
 from .registry import AI_CMD_ARGS, AI_COND_ARGS
@@ -87,14 +87,35 @@ class AIPage:
         )
 
 
+def _presses(kind: str, params: dict) -> Iterator[float]:
+    """Distances of the conditions about the Action key found in a condition."""
+    if kind == "action_pressed":
+        distance = params.get("distance")
+        yield distance if isinstance(distance, (int, float)) else 0
+    inner = params.get("condition")
+    for other in [*(params.get("conditions") or ()), *([inner] if inner else ())]:
+        yield from _presses(other["type"], other.get("params", {}))
+
+
 class AIPageLogic(Logic):
-    """AI Page Logic."""
+    """
+    AI Page Logic. calls: for each page, whether its condition is about the Action key; reach: from
+    how far the player may call it, 0 when it never answers.
+    """
     def __init__(self: AIPageLogic, pages: list[AIPage], **kwargs: dict) -> None:
         super().__init__(**kwargs)
         self.pages = pages
         self.current_page = 0
         self.command_index = 0
         self._jumped = False
+        asked = [list(_presses(page.condition.type, page.condition.params)) for page in pages]
+        self.calls: list[bool] = [bool(distances) for distances in asked]
+        self.reach: float = max((distance for distances in asked for distance in distances), default=0)
+
+    def page_for(self: AIPageLogic, eid: int, engine: Engine, level: Level, runtime: AIRuntime) -> int:
+        """The first page whose condition is true, or -1."""
+        return next((i for i, page in enumerate(self.pages)
+                     if page.condition.resolve(runtime, eid, engine, level)), -1)
 
     def goto(self: AIPageLogic, index: int) -> None:
         """Continue the current page at command `index` (used by jump_to)."""
@@ -102,10 +123,13 @@ class AIPageLogic(Logic):
         self._jumped = True
 
     def __call__(self: AIPageLogic, eid: int, engine: Engine, level: Level, dt: float, runtime: AIRuntime) -> None:
-        active_page = next(
-            (i for i, page in enumerate(self.pages)
-             if page.condition.resolve(runtime, eid, engine, level)), -1
-        )
+        active_page = self.page_for(eid, engine, level, runtime)
+        if self.reach:
+            called = active_page != -1 and self.calls[active_page]
+            if called and level.action.asked == eid:
+                level.action.answering.add(eid)
+            elif not called:
+                level.action.answering.discard(eid)
 
         if active_page != self.current_page:
             self.current_page = active_page
@@ -130,6 +154,8 @@ class AIPageLogic(Logic):
                 self.command_index += 1
         else:
             self.command_index = 0
+            if self.reach:
+                level.action.answering.discard(eid)
 
     @classmethod
     def from_dict(cls, data: dict) -> "AIPageLogic":

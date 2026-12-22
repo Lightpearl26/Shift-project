@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Callable
 from . import config, logger
 from .assets_registry import AssetsRegistry
 from .dialog.runtime import DialogRuntime
+from .ecs_core.ai.action import look
 from .ecs_core.engine import Engine
 from .header import ComponentTypes as C
 from .managers.audio import AudioManager
@@ -158,8 +159,8 @@ class LevelSession:
         LevelRenderer.update(self.level)
         self._start_cinematic()
         scene = self.cinematic
+        busy = scene is not None and scene.active
         if scene is not None:
-            busy = scene.active
             scene.tick(keys, dt)
             while self.cinematic is not scene:  # another one follows it at once, or several when skipping
                 scene = self.cinematic
@@ -171,9 +172,17 @@ class LevelSession:
                     self._waited = {key for key in DIALOG_KEYS if keys.get(key)}
                 keys = {}
         self._waited = {key for key in self._waited if keys.get(key) or not keys}
-        apply_player_controls(self.engine, {key: KeyState.RELEASED if key in self._waited else state
-                                            for key, state in keys.items()})
+        keys = {key: KeyState.RELEASED if key in self._waited else state for key, state in keys.items()}
+        action = self.level.action
+        action.near = None if busy else look(self.level)
+        if action.near is not None and keys.get("ACTION") == KeyState.PRESSED:
+            action.asked = action.near
+            if keys.get("JUMP") == KeyState.PRESSED:        # the same button: it answers, and does not jump
+                keys["JUMP"] = KeyState.RELEASED
+                self._waited.add("JUMP")
+        apply_player_controls(self.engine, keys)
         self.engine.update(self.level, dt)
+        action.asked = None
 
     def _start_cinematic(self) -> None:
         """Play the next scene asked for, once the previous one is over."""

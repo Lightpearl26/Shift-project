@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Optional
 from .entity import EntityData, Player
 from .tilemap import TilemapData
 from .components import Camera
+from ..ecs_core.ai.action import ActionKey
 from ..geometry import Rect
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ class Level:
     ai_errors: dict[int, str] = field(default_factory=dict)     # eid -> why its AI was stopped
     cinematic: str = ""                  # scene played when the level starts
     camera_held: bool = False            # a scene moves the camera
+    action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
 
     def find(self, id: str) -> EntityData | None:
         """
