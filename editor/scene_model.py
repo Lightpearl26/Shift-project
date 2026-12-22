@@ -12,6 +12,8 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from copy import deepcopy
+from typing import Iterator
 
 # import game_libs
 from game_libs.cinematic.script import CinematicError, parse
@@ -84,6 +86,16 @@ class SceneActions:
         return sorted((name for (kind, name), doc in self.documents.items() if kind == "cinematic" and doc.dirty),
                       key=str.casefold)
 
+    def rename_answer(self, dialogs: set[str], old: str, new: str) -> None:
+        """An answer of these dialogs changes its text: the scenes of the level still lead where they did."""
+        for name in self.scenes_here():
+            data = deepcopy(self.cinematic(name))
+            for key in _keys(data):
+                answers = key.get("answers", {})
+                if key.get("dialog") in dialogs and old in answers:
+                    key["answers"] = {new if answer == old else answer: target for answer, target in answers.items()}
+            self.set_cinematic(name, data, "Changer une réponse")
+
     # ----- Level ----- #
     def set_start_cinematic(self, name: str | None) -> None:
         """Choose the scene played when the level starts; None: no scene."""
@@ -140,6 +152,13 @@ def named(data: dict) -> set[str]:
                 found.add(track["entity"])
             found |= {key["follow"] for key in track.get("keys") or () if key.get("follow")}
     return found
+
+
+def _keys(data: dict) -> Iterator[dict]:
+    """Every key of a scene."""
+    for passage in data["passages"]:
+        for track in passage.get("tracks") or ():
+            yield from track.get("keys") or ()
 
 
 def check_cinematic(name: str, data: dict) -> None:

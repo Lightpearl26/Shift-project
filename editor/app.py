@@ -1038,7 +1038,7 @@ class EditorApp:
                 then(name)
                 return
             self.open_speech(name)
-            self.speech.typing = 0
+            self.speech.typing = "before", 0
 
         self._show(NameDialog("Nouveau dialogue", "", create, "Un seul mot, sans espace : c'est aussi le nom de "
                               "son fichier."))

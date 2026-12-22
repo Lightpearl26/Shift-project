@@ -16,7 +16,7 @@ ________________________________________________________________________________
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional, Sequence
 from os.path import join
 
 from .. import config, logger
@@ -71,6 +71,7 @@ class DialogRuntime:
         self._dialog_name: Optional[str] = None
         self.selected: int = 0
         self.answers: list[str] = []
+        self._still: list[str] = []             # answers of a question only shown
         self._shown_for: float = 0.0            # time since the answers show
 
     @classmethod
@@ -92,13 +93,15 @@ class DialogRuntime:
     @property
     def options(self) -> list[str]:
         """Answers of the choice reached, or nothing."""
-        node = self._current.node if self._current is not None else None
+        if self._current is None:
+            return self._still
+        node = self._current.node
         return node.options_names[:MAX_ANSWERS] if isinstance(node, DialogOption) else []
 
     @property
     def choosing(self) -> bool:
         """The question is written, and the player has to answer."""
-        return bool(self.options) and self.waiting
+        return bool(self.options) and (self._current is None or self.waiting)
 
     def start_autorun(self, dialog_name: str) -> None:
         """Start an autorun dialog by name."""
@@ -147,13 +150,15 @@ class DialogRuntime:
         self.answers = []
         self._prepare_current()
 
-    def show(self, lines: list[str], speaker: str = "") -> None:
-        """Show a whole paragraph, still."""
+    def show(self, lines: list[str], speaker: str = "", options: Sequence[str] = (), selected: int = 0) -> None:
+        """Show a whole paragraph, still, with the answers of a question."""
+        self._current, self._still, self.selected = None, list(options[:MAX_ANSWERS]), selected
         self._active, self._lines, self._speaker = True, lines or [""], speaker
         self._char_index = self._total_chars()
 
     def stop(self) -> None:
         """Stop the current dialog."""
+        self._still = []
         self._active = False
         self._current = None
         self._lines = []

@@ -16,6 +16,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from copy import deepcopy
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
@@ -25,7 +26,8 @@ from game_libs.dialog.runtime import MAX_LINES, DialogRuntime
 
 # import editor
 from .blocks import Unreadable, Unwritable
-from .speech import Speech, finder, gotos, loops, read, write
+from .speech import (Answer, Choice, Speech, answers_of, finder, following, loops, reaches, read,
+                     write)
 from .storage import StorageError
 
 if TYPE_CHECKING:
@@ -34,6 +36,11 @@ if TYPE_CHECKING:
     from game_libs.rendering.gfx import Gfx
     from .app import EditorApp
     from .documents import Change
+
+
+Part = str | int                # "before", "question", "after", or the rank of an answer
+Place = tuple[Part, int]        # a text: its part, its rank there
+REST: float = 1.2               # seconds left to read a text, in the preview of a dialog with a choice
 
 
 # ----- SpeechEditor class ----- #
@@ -47,8 +54,8 @@ class SpeechEditor:
         - file, name (str | None): Dialog opened.
         - speech (Speech | None): What it says, only to be shown: edit() changes the text.
         - problem (Unreadable | None): Why its file can only be shown as a text.
-        - paragraph (int): The one the preview shows.
-        - typing (int | None): Paragraph about to take the keyboard.
+        - paragraph (Place): The text the preview shows: (part, rank).
+        - typing (Place | None): Text about to take the keyboard.
         - playing (bool): The preview runs as in the game.
     """
     SCREEN: tuple[int, int] = config.WINDOW_SIZE        # of the game
@@ -64,9 +71,11 @@ class SpeechEditor:
         self.problem: Unreadable | None = None
         self.uses: list[str] = []
         self.endless: bool = False              # the dialogs that follow come back to it
-        self.paragraph: int = 0
-        self.typing: int | None = None
+        self.paragraph: Place = "before", 0
+        self.shown_answer: int = 0              # the one selected in the preview of the question
+        self.typing: Place | None = None
         self.playing: bool = False
+        self._rest: float = 0.0                 # before going on with a dialog that has a choice
         self._files: dict[str, list[Speech] | None] = {}    # None: unreadable
         self._find: Callable[[str], Speech | None] = lambda name: None
         self._runtime: DialogRuntime | None = None
@@ -97,7 +106,7 @@ class SpeechEditor:
         """Show no dialog."""
         self.stop()
         self.file = self.name = self.speech = self.problem = self.typing = None
-        self.paragraph, self.uses, self.siblings = 0, [], []
+        self.paragraph, self.uses, self.siblings = ("before", 0), [], []
 
     def _load(self) -> None:
         """Take the text again; the dialog may be gone."""
@@ -119,8 +128,18 @@ class SpeechEditor:
         self.speech = next((s for s in speeches if s.name == self.name), None)
         self.siblings = [s.name for s in speeches if s.name != self.name]
         if self.speech is not None:
-            self.paragraph = max(0, min(self.paragraph, len(self.speech.paragraphs) - 1))
+            self.paragraph = self._near(self.paragraph)
             self.endless = loops(self.name, finder(self.file, self._files.get))
+
+    def _near(self, place: Place) -> Place:
+        """The same text, or one that still exists."""
+        part, rank = place
+        choice = self.speech.choice
+        if part != "before" and (choice is None or type(part) is int and part >= len(choice.answers)):
+            return "before", max(0, len(self.speech.paragraphs) - 1)
+        if part == "question":
+            return place
+        return part, max(0, min(rank, len(texts_of(self.speech, part)[0]) - 1))
 
     def count_uses(self) -> None:
         """Look again for what says this dialog."""
@@ -157,36 +176,107 @@ class SpeechEditor:
             return False
         return True
 
-    def set_paragraph(self, rank: int, text: str) -> None:
-        """Change a text."""
-        self.edit("Changer un texte", lambda speech: speech.paragraphs.__setitem__(rank, text))
+    def set_paragraph(self, place: Place | int, text: str) -> None:
+        """Change a text; an int is the rank of one before the choice."""
+        part, rank = _place(place)
 
-    def add_paragraph(self) -> None:
-        """Add a text at the end, ready to be typed."""
+        def change(speech: Speech) -> None:
+            if part == "question":
+                speech.choice.question = text
+            else:
+                texts_of(speech, part)[0][rank] = text
+
+        self.edit("Changer un texte", change)
+
+    def add_paragraph(self, part: Part = "before") -> None:
+        """Add a text at the end of a part, ready to be typed."""
         def add(speech: Speech) -> None:
-            speech.paragraphs.append("")
-            speech.speakers.append("")
+            for values in texts_of(speech, part):
+                values.append("")
 
-        if not self.edit("Ajouter un texte", add):
-            return
-        self.paragraph = self.typing = len(self.speech.paragraphs) - 1
+        if self.edit("Ajouter un texte", add):
+            self.paragraph = self.typing = part, len(texts_of(self.speech, part)[0]) - 1
 
-    def move_paragraph(self, rank: int, step: int) -> None:
-        """Move a text up (-1) or down (1)."""
+    def move_paragraph(self, place: Place | int, step: int) -> None:
+        """Move a text up (-1) or down (1) in its part."""
+        part, rank = _place(place)
+
         def move(speech: Speech) -> None:
-            for values in (speech.paragraphs, speech.speakers):
+            for values in texts_of(speech, part):
                 values.insert(rank + step, values.pop(rank))
 
         if self.edit("Déplacer un texte", move):
-            self.paragraph = rank + step
+            self.paragraph = part, rank + step
 
-    def remove_paragraph(self, rank: int) -> None:
+    def remove_paragraph(self, place: Place | int) -> None:
         """Remove a text."""
-        self.edit("Supprimer un texte", lambda speech: (speech.paragraphs.pop(rank), speech.speakers.pop(rank)))
+        part, rank = _place(place)
+        self.edit("Supprimer un texte", lambda speech: [values.pop(rank) for values in texts_of(speech, part)])
 
-    def set_speaker(self, rank: int, name: str) -> None:
+    def set_speaker(self, place: Place | int, name: str) -> None:
         """Change who says a text; empty: nobody in particular."""
-        self.edit("Changer qui parle", lambda speech: speech.speakers.__setitem__(rank, name.strip()))
+        part, rank = _place(place)
+
+        def change(speech: Speech) -> None:
+            if part == "question":
+                speech.choice.speaker = name.strip()
+            else:
+                texts_of(speech, part)[1][rank] = name.strip()
+
+        self.edit("Changer qui parle", change)
+
+    # ----- Choice ----- #
+    def add_choice(self) -> None:
+        """Ask the player something after the texts."""
+        if self.edit("Ajouter un choix", lambda speech: setattr(speech, "choice", Choice(
+                answers=[Answer("Oui"), Answer("Non")]))):
+            self.paragraph = self.typing = "question", 0
+
+    def remove_choice(self) -> None:
+        """Remove the question and its answers; the texts after it stay."""
+        def remove(speech: Speech) -> None:
+            speech.paragraphs += speech.choice.paragraphs
+            speech.speakers += speech.choice.speakers
+            speech.choice = None
+
+        self.edit("Supprimer un choix", remove)
+
+    def add_answer(self) -> None:
+        """Add an answer, with a text no other has."""
+        texts = [answer.text for answer in self.speech.choice.answers]
+        number = len(texts) + 1
+        while f"Réponse {number}" in texts:
+            number += 1
+        self.edit("Ajouter une réponse", lambda speech: speech.choice.answers.append(Answer(f"Réponse {number}")))
+
+    def set_answer(self, rank: int, text: str) -> None:
+        """Change the text of an answer; the scenes of the level that use it follow."""
+        model, text = self.app.model, text.strip()
+        old = self.speech.choice.answers[rank].text
+        saying = {name for name in model.storage.names("dialog")
+                  if reaches(name, finder(name, self._files.get), self.file, self.name)}
+        model.history.begin("Changer une réponse")
+        try:
+            if self.edit("Changer une réponse", lambda speech: setattr(speech.choice.answers[rank], "text", text)):
+                model.rename_answer(saying, old, text)
+        except StorageError as e:               # a scene was changed by another program
+            model.history.cancel()
+            self.app.notify(str(e), error=True)
+        finally:
+            model.history.end()
+
+    def move_answer(self, rank: int, step: int) -> None:
+        """Move an answer up (-1) or down (1)."""
+        self.edit("Déplacer une réponse", lambda speech: speech.choice.answers.insert(
+            rank + step, speech.choice.answers.pop(rank)))
+
+    def remove_answer(self, rank: int) -> None:
+        """Remove an answer and what is said then."""
+        self.edit("Supprimer une réponse", lambda speech: speech.choice.answers.pop(rank))
+
+    def set_answer_goto(self, rank: int, name: str | None) -> None:
+        """Change the dialog an answer leads to; None: what comes after the choice."""
+        self.edit("Changer la suite d'une réponse", lambda speech: setattr(speech.choice.answers[rank], "goto", name))
 
     def set_goto(self, name: str | None) -> None:
         """Change what comes next."""
@@ -200,13 +290,16 @@ class SpeechEditor:
     def tied(self) -> bool:
         """It goes on with dialogs only its file has: a copy elsewhere would lose them."""
         speech = self.speech
-        following = gotos(speech.blocks) if speech.blocks is not None else [speech.goto]
-        return any(name in self.siblings for name in following)
+        return any(name in self.siblings for name in following(speech))
 
     def copy_text(self, name: str) -> str:
         """Text of a file holding a copy of this dialog under another name."""
-        goto = name if self.speech.goto == self.name else self.speech.goto
-        return write([Speech(name, self.speech.paragraphs, goto, self.speech.blocks, self.speech.speakers)])
+        copied = deepcopy(self.speech)
+        copied.name = name
+        for part in (copied, *(copied.choice.answers if copied.choice else ())):
+            if part.goto == self.name:
+                part.goto = name
+        return write([copied])
 
     # ----- Preview ----- #
     @property
@@ -241,8 +334,9 @@ class SpeechEditor:
     def play(self) -> None:
         """Say the dialog as the game does."""
         self._find = finder(self.file, self._files.get)
-        self.playing = True
-        self._run(self.runtime.start_autorun, self.name)
+        self.playing, self._rest = True, REST
+        asks = bool(answers_of(self.name, finder(self.file, self._files.get)))
+        self._run(self.runtime.start if asks else self.runtime.start_autorun, self.name)
 
     def stop(self) -> None:
         """Stop saying it."""
@@ -254,6 +348,16 @@ class SpeechEditor:
         """Go on with what is being said."""
         if self.playing:
             self._run(self.runtime.update, dt)
+        if self.playing and self.runtime.waiting and not self.runtime.choosing:     # a dialog with a choice
+            self._rest -= dt
+            if self._rest <= 0:
+                self._rest = REST
+                self._run(lambda _: self.runtime.press(), None)
+
+    def answer(self, rank: int) -> None:
+        """Give an answer to what is being said."""
+        self.runtime.selected = rank
+        self._run(lambda _: self.runtime.press(), None)
 
     def _run(self, step: Callable[[object], None], value: object) -> None:
         try:
@@ -264,6 +368,16 @@ class SpeechEditor:
 
 
 # ----- Helpers ----- #
+def _place(place: Place | int) -> Place:
+    return ("before", place) if type(place) is int else place
+
+
+def texts_of(speech: Speech, part: Part) -> tuple[list[str], list[str]]:
+    """(texts, who says them) of a part of a dialog, but the question."""
+    owner = speech if part == "before" else speech.choice if part == "after" else speech.choice.answers[part]
+    return owner.paragraphs, owner.speakers
+
+
 def _said(speech: Speech | None, name: str) -> SpokenDialog:
     if speech is None:
         raise ValueError(f"Unknown dialog: {name}")

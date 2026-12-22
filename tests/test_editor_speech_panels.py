@@ -122,13 +122,16 @@ def test_goto(talk) -> None:
     assert said(app).goto is None
 
 
-def test_dialog_with_a_choice_is_read_only(app) -> None:
+def test_dialog_with_a_choice_in_an_answer_is_read_only(app) -> None:
     app.open_level("Tests")
     app.dialog = None
-    app.open_speech("Main")
+    choice = '<choice>\n<option "Oui">\n{}</option>\n</choice>\n'
+    app.model.create_text("dialog", "double", f'<dialog "double">\n{choice.format(choice.format(""))}</dialog>\n')
+    app.refresh_files()
+    app.open_speech("double")
     app.drive.frame(2)
     assert app.speech.speech.blocks is not None
-    assert not {id for id in app.drive.rects if id.startswith(("speech:Main", "speech:add", "speech:goto"))}
+    assert not {id for id in app.drive.rects if id.startswith(("speech:double", "speech:add", "speech:goto"))}
 
 
 def test_unreadable_file(app) -> None:
