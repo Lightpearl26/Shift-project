@@ -182,7 +182,8 @@ def test_copy_paste(model, box) -> None:
 
 def test_cut_then_paste_in_another_level(model, box) -> None:
     box.entities.chosen = [A]
-    box.cut()
+    box.copy()
+    box.delete()
     assert len(model.entities()) == 2
     model.open_level("Tuto-1")
     box.entities.paste((216, 312))

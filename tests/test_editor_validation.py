@@ -23,6 +23,7 @@ from editor.storage import Storage
 from editor.validation import Problem, check
 
 from .helpers_editor import copy_project
+from .helpers_scene import BARS, COMPANION, FLOOR_Y, actor, entity, evasion, prison, scene
 
 
 @pytest.fixture
@@ -346,7 +347,7 @@ def test_behaviour_opened_but_not_used(model) -> None:
 
 @pytest.mark.parametrize("lines, blocking, message", [
     ((*SAY, "<choice>", '<option "Oui">', '<goto "rien" />', "</option>", "</choice>"), False,
-     "Le dialogue « A » contient un choix : il s'arrêtera là, en attendant les cinématiques."),
+     "Le dialogue « A » contient un choix : il s'arrêtera là, les choix ne se jouent pas encore."),
     ((*SAY, '<goto "B" />'), True, "Le dialogue « A » renvoie vers « B », introuvable."),
     ((*SAY, '<goto "A" />'), False, "Le dialogue « A » recommence sans fin."),
     (("<paragraph>", *"12345", "</paragraph>"), False, "Un texte du dialogue « A » dépasse de la boîte."),
@@ -384,3 +385,137 @@ def test_rows_of_the_box(model) -> None:
 def test_dialogs_not_said_are_ignored(model) -> None:
     _dialog(model, "A")
     assert not [p for p in check(model) if p.dialog]
+
+
+# ----- Scenes ----- #
+@pytest.fixture
+def staged(model):
+    """staged(*tracks, **options): the prison starting with a scene made of these tracks; its problems."""
+    def run(*tracks, start: str = "evasion", opened: str | None = None, people=(), data=None, **options) -> list[Problem]:
+        data = data or scene(*tracks, length=options.pop("length", 4))
+        for (kind, name), content in prison(*people, start=start, scenes={"evasion": data}, **options).items():
+            model.storage.write(kind, name, content if isinstance(content, dict) else {"text": content})
+        model.open_level("Prison")
+        return [p for p in check(model, scene=opened) if "calm" not in p.message]
+    return run
+
+
+def said(problems: list[Problem]) -> list[tuple]:
+    return [(p.blocking, p.message, p.scene) for p in problems]
+
+
+def test_scene_without_problem(staged, model) -> None:
+    for path in ("se/gate.wav", "bgm/run.wav"):
+        (model.storage.root / "assets/audio" / path).parent.mkdir(parents=True, exist_ok=True)
+        (model.storage.root / "assets/audio" / path).write_bytes(b"")
+    data = evasion()
+    data["passages"][0]["tracks"][2]["keys"][1]["pos"] = [500, FLOOR_Y]
+    assert staged(data=data) == []
+
+
+def test_missing_things_block(staged) -> None:
+    here = "La cinématique « evasion » "
+    assert said(staged(start="absente")) == [(True, "La cinématique « absente » est introuvable.", None)]
+    assert said(staged(actor("e9", {"t": 1, "pos": [500, FLOOR_Y]}))) == [
+        (True, here + "utilise un personnage qui n'est plus dans le niveau.", ("evasion", 1))]
+    assert said(staged({"kind": "camera", "keys": [{"t": 2, "follow": "e9"}]})) == [
+        (True, here + "utilise un personnage qui n'est plus dans le niveau.", ("evasion", 2))]
+    assert said(staged(actor("e1", {"t": 1, "sprite": "rien"}))) == [
+        (True, here + "utilise l'apparence « rien », introuvable.", ("evasion", 1))]
+    assert said(staged({"kind": "dialog", "keys": [{"t": 2, "dialog": "absent"}]})) == [
+        (True, "Le dialogue « absent » est introuvable.", ("evasion", 2))]
+    script = "page:\n    condition: True\n    commands:\n        cinematic perdue\n"
+    found = staged(start="", people=(entity(*COMPANION, script="chef"),), scripts={"chef": script})
+    assert [(p.message, p.blocking, p.entity) for p in found] == [
+        ("La cinématique « perdue » est introuvable.", True, 0)]
+
+
+def test_scene_that_cannot_be_read(staged, model) -> None:
+    assert staged() == []
+    model.storage.write("cinematic", "evasion", {"level": "Prison", "passages": 3})
+    problem, = [p for p in check(model) if "evasion" in p.message]
+    assert problem.blocking and problem.scene == ("evasion", 0)
+
+
+def test_an_unused_scene_only_warns(staged) -> None:
+    track = {"kind": "dialog", "keys": [{"t": 2, "dialog": "absent"}]}
+    assert staged(track, start="") == []
+    assert said(staged(track, start="", opened="evasion")) == [
+        (False, "Le dialogue « absent » est introuvable.", ("evasion", 2))]
+    assert len(staged(track, opened="evasion")) == 1
+
+
+def test_a_scene_launched_by_a_script_is_checked(staged) -> None:
+    script = "page:\n    condition: True\n    commands:\n        cinematic evasion\n"
+    people = tuple(entity(x, FLOOR_Y, id, script="chef") for x, id in ((900, "e1"), (1200, "e2")))
+    found = staged({"kind": "dialog", "keys": [{"t": 2, "dialog": "absent"}]}, start="", people=people,
+                   scripts={"chef": script})
+    assert said(found) == [(True, "Le dialogue « absent » est introuvable.", ("evasion", 2))]
+
+
+def test_a_scene_of_another_level_warns(staged) -> None:
+    assert said(staged(data=scene(actor("e9", {"t": 0, "pos": None}), level="Tests"))) == [
+        (False, "La cinématique « evasion » se passe dans le niveau « Tests » : elle ne se jouera pas ici.",
+         ("evasion", 0))]
+
+
+def test_a_character_through_a_wall(staged) -> None:
+    walk = actor("e1", {"t": 0, "pos": [900, FLOOR_Y]}, {"t": 2, "pos": [150, FLOOR_Y]})
+    through = "« Poursuivant » traverse un mur dans la cinématique « evasion »."
+    problem, = staged(walk)
+    assert (problem.blocking, problem.message, problem.scene[0]) == (False, through, "evasion")
+    assert 1.1 < problem.scene[1] < 1.4 and 390 < problem.position[0] < 460
+    bars = {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 1.1, "cells": BARS}]}
+    assert staged(walk, bars) == []
+    late = {**bars, "keys": [{"t": 1.5, "cells": BARS}]}
+    assert [p.message for p in staged(walk, late)] == [through]
+    hidden = actor("e1", {"t": 0, "pos": [900, FLOOR_Y], "visible": False}, {"t": 2, "pos": [150, FLOOR_Y]})
+    assert staged(hidden) == []
+    over = actor("e1", {"t": 0, "pos": [900, FLOOR_Y]}, {"t": 2, "pos": [150, FLOOR_Y], "ease": "step"})
+    assert staged(over) == []
+    jump = actor("e1", {"t": 0, "pos": [900, 100]}, {"t": 2, "pos": [1100, 100], "ease": "jump"})
+    assert [p.message for p in staged(jump)] == [through]
+
+
+def test_a_character_left_in_a_wall(staged) -> None:
+    into = "« Poursuivant » finit dans un mur dans la cinématique « evasion »."
+    assert said(staged(actor("e1", {"t": 0, "pos": [900, FLOOR_Y]}, {"t": 2, "pos": [400, FLOOR_Y]}))) == [
+        (False, into, ("evasion", 4))]
+    closed = {"kind": "tiles", "name": "Porte", "keys": [{"t": 3, "cells": [[20, 23, 0]]}]}
+    stays = actor("e1", {"t": 0, "pos": [980, FLOOR_Y]})
+    assert staged(stays) == [] and [p.message for p in staged(stays, closed)] == [into]
+
+
+def test_scene_ending_in_black_and_missing_sound(staged) -> None:
+    found = staged({"kind": "screen", "keys": [{"t": 0, "black": 0}, {"t": 4, "black": 1}]},
+                   {"kind": "sound", "keys": [{"t": 1, "se": "rien"}, {"t": 3, "bgm": ""}, {"t": 3, "bgs": "vent"}]})
+    assert said(found) == [
+        (False, "Le son « rien » de la cinématique « evasion » est introuvable.", ("evasion", 1)),
+        (False, "L'ambiance sonore « vent » de la cinématique « evasion » est introuvable.", ("evasion", 3)),
+        (False, "La cinématique « evasion » finit au noir : l'image reviendra d'un coup.", ("evasion", 4))]
+
+
+def test_dialog_with_a_choice_in_a_scene(staged) -> None:
+    choice = ('<dialog "evasion">\n<choice>\n<paragraph>\nAlors ?\n</paragraph>\n<option "Oui">\n<paragraph>\nBien.\n'
+              '</paragraph>\n</option>\n</choice>\n</dialog>\n')
+    problem, = staged({"kind": "dialog", "keys": [{"t": 2, "dialog": "evasion"}]}, dialogs={"evasion": choice})
+    assert not problem.blocking and "contient un choix" in problem.message
+    assert problem.dialog == ("evasion", "evasion")
+
+
+def test_checking_stays_quick(staged, model) -> None:
+    """20 scenes of 10 tracks of 10 keys, all of them launched by the level."""
+    keys = [{"t": t, "pos": [600 + 40 * (t % 10), FLOOR_Y], **({"ease": "smooth"} if t else {})} for t in range(10)]
+    data = scene(*(actor(f"e{i}", *keys) for i in range(10)), length=10)
+    names = [f"scene{i}" for i in range(20)]
+    script = "page:\n    condition: True\n    commands:\n" + "".join(f"        cinematic {name}\n" for name in names)
+    staged(people=[entity(900 + 60 * i, FLOOR_Y, f"e{i}", script="chef") for i in range(10)], scripts={"chef": script})
+    for name in names:
+        model.storage.write("cinematic", name, data)
+    assert not [p for p in check(model) if p.scene]
+    times = []
+    for _ in range(5):
+        start = perf_counter()
+        check(model)
+        times.append(perf_counter() - start)
+    assert median(times) < 0.050

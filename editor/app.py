@@ -53,7 +53,7 @@ from .speech import Speech, write
 from .speech_editor import SpeechEditor
 from .speech_panels import speech_list, speech_panel, speech_view
 from .dialogs import Choose, Confirm, Dialog, ImportSprite, NameDialog, NewLevel, OpenLevel
-from .model import Change, Document, EditorModel
+from .model import PLAYER, Change, Document, EditorModel
 from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
 from .panels import panel_area, problems_bar
 from .play import PlayMode
@@ -349,8 +349,8 @@ class EditorApp:
             level_panel(self, rect)
 
     def check(self) -> list[Problem]:
-        """Problems of the level and of the behaviour opened."""
-        return check(self.model, self.blocks.name, self.speech.rows_of)
+        """Problems of the level, of the behaviour and of the scene opened."""
+        return check(self.model, self.blocks.name, self.speech.rows_of, self.scene.name)
 
     def _check_level(self, dt: float) -> None:
         """Look for problems once the user has stopped for a moment."""
@@ -433,7 +433,7 @@ class EditorApp:
             self.scene.shortcuts()
             return
         tools = self.tools
-        for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", tools.cut), ("delete", tools.delete),
+        for combo, action in (("ctrl+c", tools.copy), ("ctrl+x", self._cut), ("delete", self.remove_selection),
                               ("escape", tools.cancel),
                               ("ctrl+v", self._paste), ("ctrl+d", self._duplicate)):
             if frame.shortcut(combo):
@@ -450,6 +450,24 @@ class EditorApp:
             return None
         point = view.world_at(mouse)
         return point if self.on_level(point) else None
+
+    def _cut(self) -> None:
+        self.tools.copy()
+        self.remove_selection()
+
+    def remove_selection(self) -> None:
+        """Erase what is selected, after asking when a scene uses it."""
+        chosen = self.tools.entities.chosen if self.tools.tool == "entity" else []
+        scenes = sorted({name for index in chosen if index != PLAYER for name in self.model.scenes_of_entity(index)})
+        if not scenes:
+            self.tools.delete()
+            return
+        used = ("la cinématique {}, qui ne se jouera" if len(scenes) == 1
+                else "les cinématiques {}, qui ne se joueront").format(quoted(scenes))
+        self._show(Confirm("Supprimer un personnage d'une cinématique ?",
+                           f"Il sert dans {used} plus tant que sa piste n'en est pas retirée. Annuler (Ctrl+Z) le "
+                           "ramène.",
+                           (("Supprimer", self.tools.delete), ("Annuler", None))))
 
     def _duplicate(self) -> None:
         if self.tools.tool == "entity":
@@ -878,6 +896,11 @@ class EditorApp:
         """Show what a problem is about, if the level has not changed since it was found."""
         if self.check_in is not None and problem not in self.check() + self.play_problems:
             self.check_in = 0.0
+            return
+        if problem.scene is not None and problem.dialog is None:
+            self.open_scene(problem.scene[0])
+            self.scene.move_cursor(problem.scene[1])
+            self._point = problem.position
             return
         if problem.position is not None:
             self.show_point(problem.position)

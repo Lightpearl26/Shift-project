@@ -12,6 +12,7 @@ ________________________________________________________________________________
 # import external modules
 import numpy as np
 import pytest
+from pyvkgame import keys
 
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
@@ -235,3 +236,37 @@ def test_scene_created_from_a_behaviour(stage) -> None:
     app.ask_new_scene(given.append)
     _name(app, "autre")
     assert given == ["autre"] and app.scene.name is None and "autre" in app.cinematics
+
+
+# ----- Problems ----- #
+def test_removing_an_entity_of_a_scene_asks_first(stage) -> None:
+    app = stage(entity(*COMPANION, "e1"), entity(1500, COMPANION[1]))
+    app.select_entity(1)
+    app.drive.key(keys.DELETE)
+    assert app.dialog is None and len(app.model.entities()) == 1
+    for remove in (lambda: app.drive.key(keys.DELETE), lambda: app.drive.ctrl("x"),
+                   lambda: _click(app, "entity:delete")):
+        app.select_entity(0)
+        app.drive.frame(2)
+        remove()
+        assert "« evasion »" in app.dialog.text and len(app.model.entities()) == 1
+        app.drive.click_on("dialog:1")
+        app.drive.frame()
+        assert app.dialog is None and len(app.model.entities()) == 1
+    app.drive.ctrl("x")
+    app.drive.click_on("dialog:0")
+    assert app.model.entities() == []
+    app.undo()
+    assert app.model.scenes_of_entity(0) == ["evasion"]
+
+
+def test_a_problem_opens_the_scene_at_its_instant(stage) -> None:
+    app = stage(opened=None, start="evasion", scenes={"evasion": scene(actor("e9", {"t": 1.5, "pos": [500, 500]}))})
+    app.drive.frame(40)
+    app.show_problem(next(p for p in app.problems if p.scene))
+    app.drive.frame()
+    assert (app.tab, app.scene.name, app.scene.cursor) == ("scenes", "evasion", 1.5)
+    assert app.scene.level is not None and 0 in app.scene.broken
+    _click(app, "tab:scenery")
+    app.drive.key(keys.F5)
+    assert app.mode == "edit" and app.message_error

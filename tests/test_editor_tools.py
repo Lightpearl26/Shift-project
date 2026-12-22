@@ -170,7 +170,8 @@ def test_select_move_copy_paste(model, box) -> None:
     box.paste((10, 10))
     assert _painted(model) == moved | {(x, y): 3 for x in (10, 11) for y in (10, 11)}
     assert box.selection == ((10, 10), (11, 11))
-    box.cut()
+    box.copy()
+    box.delete()
     assert _painted(model) == moved
     box.paste((0, 0))
     assert len(_painted(model)) == 8
@@ -199,7 +200,7 @@ def test_select_delete_and_unselect(model, box) -> None:
     assert set(_painted(model)) == {(4, 2)}
     box.cancel()
     assert box.selection is None
-    box.copy(), box.cut(), box.delete(), box.paste((0, 0))      # nothing selected nor copied
+    box.copy(), box.delete(), box.paste((0, 0))      # nothing selected nor copied
     assert set(_painted(model)) == {(4, 2)}
 
 

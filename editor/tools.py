@@ -197,11 +197,6 @@ class ToolBox:
         elif self.selection:
             self._copied = copy_block(self.model.painted.data["tiles"], *self.selection)
 
-    def cut(self) -> None:
-        """Remember what is selected and erase it."""
-        self.copy()
-        self.delete()
-
     def delete(self) -> None:
         """Erase what is selected."""
         if self.tool == "entity":

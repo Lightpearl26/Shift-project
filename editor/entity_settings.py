@@ -252,7 +252,7 @@ def _buttons(app: EditorApp, lines: Lines) -> None:
     if app.ui.button("entity:duplicate", cut_right(left, 4)[1], "Dupliquer", tooltip="Ctrl+D"):
         tool.duplicate()
     elif app.ui.button("entity:delete", right, "Supprimer", tooltip="Suppr"):
-        tool.delete()
+        app.remove_selection()
 
 
 # ----- Type ----- #

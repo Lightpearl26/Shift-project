@@ -64,7 +64,8 @@ def test_selection_outside_the_map_holds_nothing(model, corner) -> None:
     box.drag((x + 4, y + 4), WORLD)
     box.release()
     box.copy()
-    box.cut()
+    box.copy()
+    box.delete()
     assert model.map.data["tiles"] == before
 
 
