@@ -22,8 +22,8 @@ from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
 from game_libs.navigation import service
 
-from .helpers_scene import (BARS, COMPANION, DT, FLOOR_Y, HERO, Hands, actor, entity, evasion, forget_prison,
-                            open_prison, run, scene)
+from .helpers_scene import (BARS, COMPANION, DT, FLOOR_Y, HERO, Hands, actor, answer, asks, choice_scene, entity,
+                            evasion, forget_prison, hold, open_prison, passage, run, scene, to_choice)
 
 pytestmark = pytest.mark.gpu
 IDLE = entity(*COMPANION, "e1", None)
@@ -409,3 +409,158 @@ def test_two_scripts_ask_for_the_same_scene(hands) -> None:
     run(session, 3)
     assert memory(session)["after"] and memory(session, "e2")["after"]
     assert CinematicManager.finished("short") == 1
+
+
+# ----- Answers ----- #
+def asking(hands, name: str = "evasion", **scenes):
+    """The game, a choice showing."""
+    session = open_prison(IDLE, start=name, scenes={"evasion": choice_scene(), **scenes})
+    to_choice(session, hands)
+    return session
+
+
+def played(hands, reply: str) -> tuple:
+    """What the scene leaves when it is watched to its end."""
+    session = asking(hands)
+    answer(session, hands, reply)
+    run(session, 6)
+    assert session.cinematic is None
+    return end_state(session)
+
+
+def two_choices():
+    """« deux » asks twice: a or rien, then b or rien."""
+    def choice(name: str, inside: str) -> str:
+        return (f'<choice>\n<paragraph>\n?\n</paragraph>\n<option "{name}">\n</option>\n<option "rien">\n</option>\n'
+                f'</choice>\n{inside}')
+
+    text = f'<dialog "deux">\n{choice("a", choice("b", ""))}</dialog>\n'
+    data = scene(passages=[passage("Début", asks(0, "deux", a="A", b="B")), passage("A"), passage("B")])
+    return open_prison(IDLE, start="evasion", scenes={"evasion": data}, dialogs={"deux": text})
+
+
+def again_scene() -> dict:
+    return scene(passages=[passage("Début", asks(1, Oui="Fin", Non="Début")), passage("Fin", length=1)])
+
+
+def missing_dialog_then_bars() -> dict:
+    return scene(asks(3, "absent"), {"kind": "tiles", "name": "b", "keys": [{"t": 3.5, "cells": BARS}]})
+
+
+def test_an_answer_leads_to_its_passage(hands) -> None:
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": choice_scene()})
+    answer(session, hands, "Oui")
+    run(session, 0.2)
+    assert session.cinematic.passage.name == "Aider" and session.cinematic.t < 0.5
+    run(session, 1.2)
+    assert opened(session) and pos(session, "e1")[0] == 900 and session.bgm == "run"
+
+
+def test_an_answer_without_passage_goes_on(hands) -> None:
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": choice_scene()})
+    answer(session, hands, "Non")
+    run(session, 1.2)
+    assert session.cinematic.passage.name == "Début" and pos(session, "e1")[0] == 700 and not opened(session)
+
+
+def test_jump_does_not_answer_but_up_chooses(hands) -> None:
+    """Up is a jump key too."""
+    session = asking(hands)                     # the choice shows, past the delay
+    hands.tap(session, "SPACE")
+    assert session.cinematic.dialog.answers == []
+    hands.press(session, "UP", "JUMP")
+    assert session.cinematic.dialog.selected == 1 and session.cinematic.dialog.answers == []
+
+
+@pytest.mark.parametrize("reply", ["Oui", "Non"])
+@pytest.mark.parametrize("when", ["start", "after"])
+def test_skipping_waits_for_the_answer_and_ends_the_same(hands, reply, when) -> None:
+    watched = played(hands, reply)              # end_state() of the scene watched to its end
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": choice_scene()})
+    if when == "start":
+        hold(session, hands, 1.6)
+        assert session.cinematic.active and session.cinematic.dialog.choosing and session.cinematic.skip == 0
+        run(session, 2)                         # still held: neither answers nor skips
+        assert session.cinematic.dialog.answers == []
+    answer(session, hands, reply)
+    hold(session, hands, 1.6)
+    run(session, 1)
+    assert end_state(session) == watched
+
+
+def test_the_last_answer_with_a_passage_wins(hands) -> None:
+    """Two choices in one dialog: the first leads to « A », the second to « B », then to nothing."""
+    for replies, expected in ((("a", "b"), "B"), (("a", "rien"), "A"), (("rien", "rien"), "Début")):
+        session = two_choices()
+        for reply in replies:
+            answer(session, hands, reply)
+        run(session, 0.1)
+        assert session.cinematic.passage.name == expected
+
+
+def test_asking_again(hands) -> None:
+    """« Non » leads back to « Début »."""
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": again_scene()})
+    for _ in range(3):
+        answer(session, hands, "Non")
+        run(session, DT)
+        assert session.cinematic.passage.name == "Début" and session.cinematic.t < 0.2
+    answer(session, hands, "Oui")
+    finish(session, hands)
+    assert session.cinematic is None and not session.engine.held
+
+
+def test_skipping_passages_going_round_ends(hands) -> None:
+    loop = scene(passages=[passage("A", next={"passage": "B"}), passage("B", next={"passage": "A"})])
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": loop})
+    hold(session, hands, 1.7)
+    assert session.cinematic is None or not session.cinematic.active
+
+
+def test_a_dialog_that_cannot_be_read_is_skipped(hands) -> None:
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": missing_dialog_then_bars()})
+    hold(session, hands, 1.6)
+    assert opened(session)
+
+
+def test_another_scene_follows(hands) -> None:
+    first = scene({"kind": "screen", "keys": [{"t": 0, "black": 1}]}, length=1)
+    first["passages"][0]["next"] = {"cinematic": "suite"}
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": first, "suite": scene(length=2)})
+    seen = []
+    for _ in range(30):
+        run(session, DT)
+        seen.append((session.cinematic.name, session.cinematic.active, session.cinematic.black))
+    assert [name for name, *_ in seen] == sorted(name for name, *_ in seen) and seen[-1][0] == "suite"
+    assert all(active and black == 1 for _, active, black in seen)      # never a flash of the game
+
+
+@pytest.mark.parametrize("name", ["absente", "evasion"])
+def test_a_scene_that_cannot_follow_gives_the_hand_back(hands, name) -> None:
+    first = scene(length=1)
+    first["passages"][0]["next"] = {"cinematic": name}
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": first})
+    run(session, 3)
+    assert session.cinematic is None and not session.engine.held
+
+
+def test_scenes_going_round_end_when_skipped(hands) -> None:
+    """Each of two scenes that can be played again leads to the other."""
+    pair = {}
+    for name, other in (("evasion", "suite"), ("suite", "evasion")):
+        pair[name] = scene(length=2, replay=True)
+        pair[name]["passages"][0]["next"] = {"cinematic": other}
+    session = open_prison(IDLE, start="evasion", scenes=pair)
+    run(session, 5)
+    assert session.cinematic.active
+    hold(session, hands, 1.6)                   # longer than what is left of the one being played
+    run(session, 1)
+    assert session.cinematic is None
+
+
+def test_the_camera_stays_from_scene_to_scene(hands) -> None:
+    first = scene({"kind": "camera", "keys": [{"t": 0, "pos": [1500, 700]}]}, length=1)
+    first["passages"][0]["next"] = {"cinematic": "suite"}
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": first, "suite": scene(length=2)})
+    run(session, 2)
+    assert session.cinematic.name == "suite" and round(session.level.camera.pos.x) == 1500

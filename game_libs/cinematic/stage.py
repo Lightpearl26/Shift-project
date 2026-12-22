@@ -68,7 +68,8 @@ class Stage:
     release() everything the scene holds.
     """
 
-    def __init__(self, level: Level, cinematic: Cinematic) -> None:
+    def __init__(self, level: Level, cinematic: Cinematic, left: Frame | None = None) -> None:
+        """left: what another scene, just before this one, has left on the screen."""
         self.level: Level = level
         self.cinematic: Cinematic = cinematic
         self.passage: Passage | None = None
@@ -76,9 +77,9 @@ class Stage:
         self._cast: dict[str, _Cast] = {}
         self._tiles: dict[Cell, int] = {}           # cells changed -> tile they had
         self._before: Frame | None = None           # what the passages gone through left
-        self._shown: Frame | None = None
+        self._shown: Frame | None = left
         self._first_view: Point | None = None       # of the camera, before the scene
-        self.moves_camera: bool = False
+        self.moves_camera: bool = left is not None and level.camera_held
         for passage in cinematic.passages:
             for track in passage.tracks:            # everything is there before anything moves
                 self._check(track)

@@ -37,6 +37,11 @@ class CinematicManager:
         return asked
 
     @classmethod
+    def begin(cls, name: str) -> None:
+        """A scene starts right after another one, without having been asked for."""
+        cls._active = name
+
+    @classmethod
     def mark_done(cls, name: str) -> None:
         """The scene is over, played or not."""
         cls._finished[name] += 1

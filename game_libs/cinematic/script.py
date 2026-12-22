@@ -365,6 +365,12 @@ def stops(passage: Passage) -> list[tuple[float, str]]:
     return sorted(said, key=lambda item: item[0])
 
 
+def answers_at(passage: Passage, t: float, dialog: str) -> dict[str, str]:
+    """answer -> passage it leads to, for a dialog said at an instant."""
+    return {answer: target for track in passage.tracks if track.kind == "dialog" for key in track.keys
+            if key.t == t and key.values["dialog"] == dialog for answer, target in key.values.get("answers", {}).items()}
+
+
 def _sounds(passage: Passage) -> list[tuple[float, str, str]]:
     found = [(key.t, name, value) for track in passage.tracks if track.kind == "sound"
              for key in track.keys for name, value in key.values.items()]

@@ -163,6 +163,9 @@ class LevelSession:
         if scene is not None:
             busy = scene.active
             scene.tick(keys, dt)
+            if self.cinematic is not scene:     # another one follows it at once
+                scene = self.cinematic
+                scene.tick(keys, 0.0)
             if scene.done:
                 self.cinematic = None
             if busy:
@@ -176,22 +179,36 @@ class LevelSession:
 
     def _start_cinematic(self) -> None:
         """Play the next scene asked for, once the previous one is over."""
-        from .cinematic.player import CinematicPlayer       # the managers import this module
         while self.cinematic is None and (asked := CinematicManager.request_next()):
             name, by = asked
-            if self.scenes and name not in self._played:
-                try:
-                    self.cinematic = CinematicPlayer(self, name, by)
-                except Exception as e:          # whatever a damaged file causes: the game goes on
-                    logger.error(f"Cinematic [{name}] not played: {e}")
-                if self.cinematic is None or not self.cinematic.replay:
-                    self._played.add(name)
+            self.cinematic = self._open_cinematic(name, by)
             if self.cinematic is None:
                 CinematicManager.mark_done(name)
             elif self._dialog and self._dialog.active:
                 self._dialog.stop()
                 DialogManager.mark_done(self._dialog_name)
                 self._dialog_name = None
+
+    def _open_cinematic(self, name: str, by: int | None, last: CinematicPlayer | None = None) -> CinematicPlayer | None:
+        """A scene ready to be played, or None when it is not to be."""
+        from .cinematic.player import CinematicPlayer       # the managers import this module
+        if not self.scenes or name in self._played:
+            return None
+        scene = None
+        try:
+            scene = CinematicPlayer(self, name, by, last)
+        except Exception as e:                  # whatever a damaged file causes: the game goes on
+            logger.error(f"Cinematic [{name}] not played: {e}")
+        if scene is None or not scene.replay:
+            self._played.add(name)
+        return scene
+
+    def follow(self, last: CinematicPlayer, name: str, by: int | None) -> bool:
+        """A scene goes on with another one. False when that one cannot be played."""
+        scene = self._open_cinematic(name, by, last)
+        if scene is not None:
+            self.cinematic = scene
+        return scene is not None
 
     def render(self, gfx: Gfx) -> None:
         """Draw the level using interpolated transforms, then the scene or the dialog box."""

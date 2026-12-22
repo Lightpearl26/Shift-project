@@ -10,6 +10,9 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import external modules
+from pyvkgame import keys
+
 # import game_libs
 from game_libs import config
 from game_libs.assets_registry import AssetsRegistry
@@ -24,6 +27,9 @@ BARS = [[8, y, -1] for y in range(1, 24)]           # cells removed when the bar
 FOLLOW = "page:\n    condition: True\n    commands:\n        move_to player\n"
 SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voilà enfin !\n    </paragraph>\n'
           '    <paragraph>\n        Sors-moi de là !\n    </paragraph>\n</dialog>\n')
+QUESTION = ('<dialog "question">\n    <choice>\n        <paragraph "Acolyte">\n            Je te sors de là ?\n'
+            '        </paragraph>\n        <option "Oui">\n        </option>\n        <option "Non">\n'
+            '        </option>\n    </choice>\n</dialog>\n')
 
 
 def tiles() -> list[list[int]]:
@@ -72,6 +78,17 @@ def evasion() -> dict:
         {"kind": "sound", "keys": [{"t": 3, "se": "gate"}, {"t": 3, "bgm": "run"}]})
 
 
+def choice_scene() -> dict:
+    """« Début » asks « question » at 2 s; « Oui » leads to « Aider », where the bars open."""
+    return scene(passages=[
+        passage("Début", asks(2, Oui="Aider"),
+                actor("e1", {"t": 0, "pos": [500, FLOOR_Y]}, {"t": 3, "pos": [700, FLOOR_Y], "ease": "step"})),
+        passage("Aider", actor("e1", {"t": 0, "pos": None}, {"t": 1, "pos": [900, FLOOR_Y]}),
+                {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 1, "cells": BARS}]},
+                {"kind": "sound", "keys": [{"t": 1, "bgm": "run"}]},
+                {"kind": "screen", "keys": [{"t": 0, "black": 0}, {"t": 2, "black": 1}]})])
+
+
 def prison(*entities: dict, start: str = "", hero: tuple[float, float] = HERO, scenes: dict | None = None,
            scripts: dict | None = None, dialogs: dict | None = None) -> dict[tuple[str, str], dict | str]:
     """The level and what it uses: (kind, name) -> content of the file."""
@@ -84,7 +101,7 @@ def prison(*entities: dict, start: str = "", hero: tuple[float, float] = HERO, s
                               "parallax": []})
     for name, text in {"follow": FOLLOW, **(scripts or {})}.items():
         put("ai_script", name, text)
-    for name, text in {"evasion": SPEECH, **(dialogs or {})}.items():
+    for name, text in {"evasion": SPEECH, "question": QUESTION, **(dialogs or {})}.items():
         put("dialog", name, text)
     for name, data in {"evasion": evasion(), **(scenes or {})}.items():
         put("cinematic", name, data)
@@ -122,7 +139,7 @@ def run(session: LevelSession, seconds: float) -> None:
 
 
 class Hands:
-    """What the player holds: hands.down |= {"JUMP"}. Replaces the keyboard of the window."""
+    """What the player holds: hands.down |= {"JUMP"}, or "SPACE" for this key alone. Replaces the keyboard of the window."""
 
     def __init__(self, monkeypatch) -> None:
         self.down: set[str] = set()
@@ -131,7 +148,8 @@ class Hands:
 
     @property
     def keyboard(self) -> "Hands.Keyboard":
-        return Hands.Keyboard({code for name in self.down for code in EventManager._keys[name]})
+        return Hands.Keyboard({code for name in self.down
+                               for code in ([keys.SPACE] if name == "SPACE" else EventManager._keys[name])})
 
     @staticmethod
     def gamepad(index: int):
@@ -150,3 +168,43 @@ class Hands:
         run(session, DT)
         self.down.discard(name)
         run(session, DT)
+
+    def press(self, session: LevelSession, *names: str) -> None:
+        """tap() several keys together."""
+        self.down |= set(names)
+        run(session, DT)
+        self.down -= set(names)
+        run(session, DT)
+
+
+def to_choice(session: LevelSession, hands: Hands) -> None:
+    """Let everything go until answers can be given."""
+    hands.down = set()
+    for _ in range(400):
+        talk = session.cinematic and session.cinematic.dialog
+        if talk and talk.choosing:
+            run(session, 0.4)
+            return
+        if talk and talk.waiting:
+            hands.tap(session, "ACTION")
+        run(session, DT)
+    raise AssertionError("no choice")
+
+
+def answer(session: LevelSession, hands: Hands, text: str) -> None:
+    """Wait for a choice, then give this answer."""
+    to_choice(session, hands)
+    talk = session.cinematic.dialog
+    for _ in talk.options:
+        if talk.options[talk.selected] != text:
+            hands.tap(session, "DOWN")
+    assert talk.options[talk.selected] == text
+    hands.tap(session, "ACTION")
+
+
+def hold(session: LevelSession, hands: Hands, seconds: float) -> None:
+    """Let Action go for a tick, then hold it, and keep holding it."""
+    hands.down.discard("ACTION")
+    run(session, DT)
+    hands.down.add("ACTION")
+    run(session, seconds)
