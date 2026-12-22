@@ -19,13 +19,13 @@ import pytest
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.cinematic.script import CinematicError, parse
-from game_libs.cinematic.stage import STEP, Stage, scenes_of
+from game_libs.cinematic.stage import STEP, Stage, maps_of, scenes_of
 from game_libs.header import ComponentTypes as C
 from game_libs.managers.audio import AudioManager
 from game_libs.navigation import service
 
 from .helpers_scene import (BARS, COMPANION, FLOOR_Y, HERO, actor, entity, evasion, forget_prison, open_prison,
-                            run, scene)
+                            passage, run, scene)
 
 pytestmark = pytest.mark.gpu
 
@@ -267,3 +267,67 @@ def test_who_has_no_track_is_not_walled_in() -> None:
     for id in ("player", "e2"):
         assert not tilemap.colliderect(get(session, id, C.HITBOX).rect)
     assert pos(session, "player") != HERO and pos(session, "e1") == COMPANION
+
+
+# ----- Passages ----- #
+def two(session, *second) -> Stage:
+    data = scene(passages=[
+        passage("A", actor("e1", {"t": 0, "pos": [600, FLOOR_Y]}), {"kind": "camera", "keys": [{"t": 0, "pos": [900, 700]}]},
+                {"kind": "tiles", "name": "b", "keys": [{"t": 1, "cells": BARS}]}, next={"passage": "B"}),
+        passage("B", *second)])
+    stage = Stage(session.level, parse("s", data))
+    stage.start(stage.cinematic.passages[0])
+    stage.show(4)
+    stage.start(stage.cinematic.passages[1])
+    return stage
+
+
+def test_the_next_passage_goes_on() -> None:
+    session = open_prison(IDLE)
+    before = [row[:] for row in session.level.tilemap.grid]
+    stage = two(session)
+    stage.show(0)
+    e1 = session.level.find("e1").eid
+    assert e1 in session.engine.held and pos(session, "e1") == (600, FLOOR_Y) and session.level.camera_held
+    assert all(session.level.tilemap.grid[y][x] == -1 for x, y, _ in BARS)
+    stage.rewind()
+    assert pos(session, "e1") == COMPANION and session.level.tilemap.grid == before and not session.engine.held
+
+
+def test_everyone_is_given_back_at_the_end() -> None:
+    session = open_prison(IDLE)
+    stage = two(session, actor("player", {"t": 0, "pos": None}))
+    stage.show(4)
+    stage.release()
+    assert not session.engine.held and not session.level.camera_held
+    assert all(session.level.tilemap.grid[y][x] == -1 for x, y, _ in BARS)
+
+
+def test_a_place_not_said_is_where_the_passage_starts() -> None:
+    session = open_prison(IDLE)
+    stage = two(session, actor("e1", {"t": 0, "pos": None}, {"t": 2, "pos": [800, FLOOR_Y]}))
+    stage.show(1)
+    assert pos(session, "e1") == (700, FLOOR_Y)
+
+
+def test_follow_gives_the_state_at_the_start_of_a_passage() -> None:
+    session = open_prison(IDLE)
+    stage = Stage(session.level, parse("s", scene(passages=[
+        passage("A", actor("e1", {"t": 0, "pos": [600, FLOOR_Y]}, {"t": 4, "pos": [1000, FLOOR_Y]}), next={"passage": "B"}),
+        passage("B")])))
+    stage.follow((("A", 2),))
+    stage.start(stage.cinematic.passage("B"))
+    stage.show(0)
+    assert pos(session, "e1") == (800, FLOOR_Y)
+
+
+def test_maps_of_each_answer() -> None:
+    """Two answers changing different tiles never happen together."""
+    halves = (BARS[:12], BARS[12:])
+    say = {"kind": "dialog", "keys": [{"t": 0, "dialog": "d", "answers": {"Oui": "A", "Non": "B"}}]}
+    parts = [passage(name, {"kind": "tiles", "name": "x", "keys": [{"t": 0, "cells": cells}]})
+             for name, cells in zip("AB", halves)]
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": scene(passages=[passage("Début", say), *parts])})
+    parts[0]["next"] = {"cinematic": "suite"}
+    opened = [{(x, y) for x, y, _ in BARS if tilemap.grid[y][x] == -1} for tilemap in maps_of(session.level)]
+    assert opened == [{(x, y) for x, y, _ in half} for half in halves]

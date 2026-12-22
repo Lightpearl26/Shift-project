@@ -13,7 +13,7 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from dataclasses import dataclass, replace
-from itertools import permutations
+from itertools import islice, permutations, product
 from typing import TYPE_CHECKING, Iterator
 
 # import game_libs
@@ -24,7 +24,8 @@ from ..geometry import Rect, Vector2
 from ..header import ComponentTypes as C
 from ..level.components import clamp_camera
 from ..rendering.tilemap_renderer import TilemapRenderer
-from .script import CAMERA, Actor, Bases, Cell, Cinematic, CinematicError, Frame, Passage, Point, Shot, frame_at
+from .script import (CAMERA, Actor, Bases, Cell, Cinematic, CinematicError, Frame, Passage, Point, Shot, Way,
+                     frame_at, links)
 
 if TYPE_CHECKING:
     from ..level.entity import EntityData
@@ -42,6 +43,7 @@ MOVES: tuple[str, ...] = tuple({flag: None for flags in FLAGS.values() for flag 
     "RUNNING": None, "WALL_SLIDING": None})
 STEP: int = 8               # pixels between two places tried to get out of a wall
 MIXED: int = 3              # scenes changing tiles whose every order is prepared
+MAPS: int = 24              # ways through a scene, and maps of a level, that are prepared
 REACH: int = 10             # tiles around which a free place is looked for
 
 
@@ -62,7 +64,8 @@ class Stage:
     """
     Stage object
 
-    start() a passage, show() any instant of it in any order, then release() what it holds.
+    start() a passage, show() any instant of it in any order, start() the next one from there, then
+    release() everything the scene holds.
     """
 
     def __init__(self, level: Level, cinematic: Cinematic) -> None:
@@ -72,6 +75,9 @@ class Stage:
         self.bases: Bases = {}
         self._cast: dict[str, _Cast] = {}
         self._tiles: dict[Cell, int] = {}           # cells changed -> tile they had
+        self._before: Frame | None = None           # what the passages gone through left
+        self._shown: Frame | None = None
+        self._first_view: Point | None = None       # of the camera, before the scene
         self.moves_camera: bool = False
         for passage in cinematic.passages:
             for track in passage.tracks:            # everything is there before anything moves
@@ -100,30 +106,46 @@ class Stage:
 
     # ----- Passage ----- #
     def start(self, passage: Passage) -> None:
-        """Take the places everything has now, and hold what the passage moves."""
+        """
+        Take the places everything has now, and hold what the passage moves. What the passages
+        before it have placed stays held.
+        """
         engine, camera = self.level.engine, self.level.camera
-        self.passage, self._cast = passage, {}
+        self.passage, self._before, self._shown = passage, self._shown, None
         self.bases = {CAMERA: (camera.pos.x, camera.pos.y)}
+        if self._first_view is None:
+            self._first_view = self.bases[CAMERA]
         for track in passage.tracks:
             if track.kind != "entity":
                 continue
             entity = self._entity(track.target)
             place = tuple(engine.get_component(entity.eid, C.HITBOX).pos)
+            self.bases[track.target] = place
+            held = any(key.values.keys() & {"pos", "anim"} for key in track.keys)
+            if held:
+                engine.held.add(entity.eid)
+            cast = self._cast.get(track.target)
+            if cast is not None:
+                if held and not cast.held:
+                    cast.held, cast.place = True, place
+                continue
             xdir = engine.get_component(entity.eid, C.XDIRECTION)
             state = engine.get_component(entity.eid, C.STATE)
-            held = any(key.values.keys() & {"pos", "anim"} for key in track.keys)
-            self.bases[track.target] = place
             self._cast[track.target] = _Cast(entity, held, place, xdir.value if xdir else 1.0,
                                              entity.eid in engine.absent, entity.sprite,
                                              state.flags if state else 0)
-            if held:
-                engine.held.add(entity.eid)
-        self.moves_camera = any(track.kind == "camera" and track.keys for track in passage.tracks)
+        self.moves_camera = self.moves_camera or any(track.kind == "camera" and track.keys for track in passage.tracks)
         self.level.camera_held = self.moves_camera
+
+    def follow(self, way: Way) -> None:
+        """Go at once through passages, each until an instant."""
+        for name, t in way:
+            self.start(self.cinematic.passage(name))
+            self.show(t)
 
     def show(self, t: float) -> Frame:
         """Put the level in the state of the passage at t."""
-        frame = frame_at(self.passage, t, self.bases)
+        frame = self._shown = frame_at(self.passage, t, self.bases, self._before)
         for id, asked in frame.actors.items():
             self._place(self._cast[id], asked)
         if self.moves_camera:
@@ -179,7 +201,7 @@ class Stage:
 
     # ----- End ----- #
     def rewind(self) -> None:
-        """Put everything back as start() found it: the editor shows another version of the scene."""
+        """Put everything back as the first start() found it: the editor shows another version of the scene."""
         engine = self.level.engine
         for cast in self._cast.values():
             eid = cast.entity.eid
@@ -195,8 +217,10 @@ class Stage:
                 xdir.value = cast.facing
         self._set_tiles({})
         if self.moves_camera:
-            self.level.camera.pos = Vector2(self.bases[CAMERA])
+            self.level.camera.pos = Vector2(self._first_view)
         self._cast, self._tiles, self.passage, self.level.camera_held = {}, {}, None, False
+        self._before = self._shown = self._first_view = None
+        self.moves_camera = False
 
     def release(self, keep: int | None = None) -> None:
         """
@@ -313,8 +337,9 @@ def _asked(commands: list[dict]) -> Iterator[str]:
 
 def maps_of(level: Level) -> Iterator[TilemapData]:
     """
-    The map of a level each time one of its scenes changes some tiles, alone or after others. With
-    more than MIXED of them, only the order in which they are found is looked at.
+    The map of a level each time one of its scenes changes some tiles, alone or after others,
+    whatever is answered. With more than MIXED of them, only the order in which they are found is
+    looked at; no more than MAPS maps.
     """
     tilemap, scenes = level.tilemap, []
     for name in scenes_of(level):
@@ -323,21 +348,42 @@ def maps_of(level: Level) -> Iterator[TilemapData]:
         except (OSError, ValueError) as e:          # said again when it is asked for
             logger.warning(f"Cinematic [{name}] not prepared: {e}")
             continue
-        keys = [key for passage in cinematic.passages for key in sorted(
-            (key for track in passage.tracks if track.kind == "tiles" for key in track.keys), key=lambda key: key.t)]
-        if keys and cinematic.level == level.name:
-            scenes.append(keys)
+        found = [changes for changes in islice(_changes(cinematic), MAPS) if changes]
+        if found and cinematic.level == level.name:
+            scenes.append(found)
     orders = (permutations(scenes) if len(scenes) <= MIXED else
-              [scenes, *([keys] for keys in scenes[1:])])
+              [scenes, *([found] for found in scenes[1:])])
     seen = {tuple(map(tuple, tilemap.grid))}
-    for order in orders:
+    for played in islice((played for order in orders for played in product(*order)), MAPS ** 2):
         grid = [row[:] for row in tilemap.grid]
-        for key in (key for keys in order for key in keys):
-            for (x, y), tile in key.values["cells"].items():
+        for cells in (cells for changes in played for cells in changes):
+            for (x, y), tile in cells.items():
                 if (0 <= x < tilemap.width and 0 <= y < tilemap.height
                         and -1 <= tile < len(tilemap.tileset.tiles)):
                     grid[y][x] = tile
             state = tuple(map(tuple, grid))
-            if state not in seen:
-                seen.add(state)
-                yield replace(tilemap, grid=[row[:] for row in grid])
+            if state in seen:
+                continue
+            if len(seen) > MAPS:
+                logger.warning(f"Level [{level.name}]: too many maps made by its scenes, some are not prepared")
+                return
+            seen.add(state)
+            yield replace(tilemap, grid=[row[:] for row in grid])
+
+
+def _changes(cinematic: Cinematic) -> Iterator[list[dict[Cell, int]]]:
+    """The tiles changed, one key after the other, for each way through a scene."""
+    def until(passage: Passage, t: float) -> list[dict[Cell, int]]:
+        keys = [key for track in passage.tracks if track.kind == "tiles" for key in track.keys if key.t <= t]
+        return [key.values["cells"] for key in sorted(keys, key=lambda key: key.t)]
+
+    def along(passage: Passage, crossed: tuple[str, ...]) -> Iterator[list[dict[Cell, int]]]:
+        crossed = *crossed, passage.name
+        for t, target in links(passage):
+            if target not in crossed:
+                for changes in along(cinematic.passage(target), crossed):
+                    yield until(passage, t) + changes
+        if passage.next is None or passage.next[0] == "cinematic" or passage.next[1] in crossed:
+            yield until(passage, passage.length)
+
+    return along(cinematic.passages[0], ())
