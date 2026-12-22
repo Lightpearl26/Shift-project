@@ -12,9 +12,13 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from bisect import bisect_right
 from collections import deque
 from dataclasses import dataclass, replace
+from functools import cached_property
+from itertools import takewhile
 from math import isfinite
+from operator import attrgetter
 from typing import Callable, Iterator
 
 Point = tuple[float, float]
@@ -48,6 +52,12 @@ class Track:
     kind: str
     target: str
     keys: tuple[Key, ...]
+
+    @cached_property
+    def about(self) -> dict[str, tuple[Key, ...]]:
+        """Its keys that say something about each value."""
+        names = dict.fromkeys(name for key in self.keys for name in key.values)
+        return {name: tuple(key for key in self.keys if name in key.values) for name in names}
 
 
 @dataclass(frozen=True)
@@ -230,18 +240,18 @@ def frame_at(passage: Passage, t: float, bases: Bases, before: Frame | None = No
 
 def _reached(track: Track, t: float, name: str) -> Iterator[Key]:
     """Keys already passed that say something about name."""
-    return (key for key in track.keys if key.t <= t and name in key.values)
+    return takewhile(lambda key: key.t <= t, track.about.get(name, ()))
+
+
+_time = attrgetter("t")
 
 
 def _around(track: Track, t: float, *names: str) -> tuple[Key | None, Key | None, float]:
     """(key before, key after, share of the way between them, eased) for one of these values."""
-    before = after = None
-    for key in track.keys:
-        if any(name in key.values for name in names):
-            if key.t > t:
-                after = key
-                break
-            before = key
+    keys = (track.about.get(names[0], ()) if len(names) == 1 else
+            [key for key in track.keys if any(name in key.values for name in names)])
+    rank = bisect_right(keys, t, key=_time)
+    before, after = keys[rank - 1] if rank else None, keys[rank] if rank < len(keys) else None
     if before is None or after is None:
         return before, after, 0.0
     u = (t - before.t) / (after.t - before.t)
@@ -310,12 +320,14 @@ def _facing(track: Track, t: float, place: Callable[[Key], Point]) -> int | None
     since, facing = -1.0, None
     for key in _reached(track, t, "facing"):
         since, facing = key.t, key.values["facing"]
-    keys = [key for key in track.keys if "pos" in key.values]
-    for a, b in zip(keys, keys[1:]):
-        dx = place(b)[0] - place(a)[0]
+    keys = track.about.get("pos", ())
+    for a, b in zip(keys[-2::-1], keys[:0:-1]):         # from the last movement
         started = b.t if b.ease == "step" else a.t
-        if dx and started <= t and started > since:
-            facing = 1 if dx > 0 else -1
+        if started <= since:
+            break
+        dx = place(b)[0] - place(a)[0] if started <= t else 0
+        if dx:
+            return 1 if dx > 0 else -1
     return facing
 
 

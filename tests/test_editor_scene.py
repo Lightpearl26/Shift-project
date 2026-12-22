@@ -275,6 +275,27 @@ def test_a_problem_opens_the_scene_at_its_instant(stage) -> None:
     assert app.mode == "edit" and app.message_error
 
 
+def test_trying_shows_what_changing_would(stage) -> None:
+    """Only what is tried is read again: the result has to be the one of the whole scene."""
+    walk = actor("e1", {"t": 0, "pos": [600, 500]}, {"t": 3, "pos": [700, 500]})
+    app = stage(scenes={"evasion": scene(passages=[
+        passage("Début", walk, asks(1, Oui="Aider", Non="Aider")),
+        passage("Aider", actor("player", {"t": 1, "pos": [300, 500]}), walk, asks(2, Oui="Début"))])})
+    app.drive.frame()
+    app.scene.show_passage("Aider")
+    app.drive.frame()
+    for action in (lambda data: edits.put(data, 1, 6, {"pos": [900, 500]}), lambda data: edits.set_length(data, 2),
+                   lambda data: edits.put(data, 0, 0, {"facing": -1}), lambda data: data["tracks"].pop(0),
+                   lambda data: data["tracks"].insert(0, actor("e1", {"t": 0, "visible": False})),
+                   lambda data: data["tracks"].clear()):
+        app.scene.try_out(action)
+        app.scene.sync()
+        assert app.scene._parsed() == parse("evasion", app.scene.whole)
+    app.scene.stop()
+    app.scene.sync()
+    assert app.scene.whole == app.model.cinematic("evasion") and not app.model.dirty
+
+
 def test_a_problem_opens_its_passage(stage) -> None:
     app = stage(opened=None, start="evasion", scenes={"evasion": scene(passages=[
         passage("Début", asks(1, Oui="Aider", Non="Aider")), passage("Aider", actor("e9", {"t": 1.5, "pos": [500, 500]}))])})

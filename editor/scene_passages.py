@@ -89,7 +89,7 @@ def _tabs(app: EditorApp, row: Rect) -> str | None:
         for name, text, start, width in zip(names, texts, starts, widths):
             tab = Rect(row.x + start - offset, row.y, width, row.h)
             if ui.button(f"passage:{name}", tab, text, selected=name == scene.shown,
-                         tooltip="Aucune réponse n'y mène" if name in scene.lost else "") and name != scene.shown:
+                         tooltip="Aucune réponse n'y mène" if name in scene.lost else ""):
                 result = name
     return result
 

@@ -58,8 +58,8 @@ game: what it shows is what the game draws. Its interface is in French.
   actions…** to see what it does as blocks. Drag actions from the left, click a block to change its
   values on the right. A situation (« Quand… ») repeats its actions while it is the first one that
   is true. ⚙ turns a value into a setting that each entity can have its own value for.
-- **Dialogues**: the texts entities say, with the box of the game below. A dialog with a choice can
-  only be read for now.
+- **Dialogues**: the texts entities say, with the box of the game below. A dialog can end with a
+  question and its answers.
 - **Cinématiques**: scenes where characters, camera, tiles, dialogs, sounds and black follow a
   timeline. See below.
 - **Right panel**: what is selected or, with nothing selected, the level: size of the map, tileset,
@@ -101,6 +101,22 @@ game: what it shows is what the game draws. Its interface is in French.
    will see. F5 plays the real game.
 
 In the game, Jump or Action goes on with a dialog, and holding Action skips the scene.
+
+### Asking the player
+
+The player can answer only during a scene: a dialog said by a behaviour stops at its question.
+
+1. **Dialogues** tab, in the dialog: **Ajouter un choix**, write the question and up to 4 answers.
+   Under each answer: what is said next, and the dialog that follows.
+2. In the scene, add this dialog to the **Dialogues** track and click its point. The right panel lists
+   the answers: « La scène continue », or « Nouveau passage » for what happens only after this answer.
+3. Each passage has a tab above the timeline and its own time. It starts where the one before stopped.
+   Click its tab for its settings; **À la fin** says what comes next: the hand given back, another
+   passage (the one of the question, to ask it again) or another scene.
+4. When several ways lead to a passage, **Vu après** chooses the one shown on the map.
+5. ▶ plays the scene through its passages: click an answer, or use Up, Down and Space.
+
+In the game, Up and Down choose an answer and Action gives it. Skipping a scene stops at each question.
 
 Unsaved work is copied to `cache/editor/` every minute and offered at the next start after a
 crash.

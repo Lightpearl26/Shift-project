@@ -22,14 +22,16 @@ from pyvkgame import keys
 # import game_libs
 from game_libs import config
 from game_libs.header import ComponentTypes as C
+from game_libs.level_session import LevelSession
 from game_libs.managers.audio import AudioManager
 
 # import editor
 from editor import scene_edits as edits
 from editor.entity_settings import behaviours
 
-from .helpers_scene import FLOOR_Y, actor, entity, run, scene
+from .helpers_scene import FLOOR_Y, actor, entity, passage, run, scene
 from .test_editor_scene import stage            # noqa: F401 (fixture)
+from .test_editor_scene_passages import pick as choose
 from .test_editor_timeline import spot
 
 pytestmark = pytest.mark.gpu
@@ -75,6 +77,14 @@ def fill(app, id: str, text: str) -> None:
     app.drive.frame()
 
 
+def fill_text(app, id: str, text: str) -> None:
+    """A text of several lines."""
+    app.drive.click_on(id)
+    app.drive.type(text)
+    app.drive.key(keys.TAB)
+    app.drive.frame()
+
+
 def add_track(app, label: str) -> None:
     pick(app, "timeline:add", label, [name for name, _ in app.scene.timeline.additions()])
 
@@ -117,14 +127,10 @@ def hold(window, session, key: int, seconds: float) -> None:
     run(session, 0.1)
 
 
-def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
+def make_prison(app) -> tuple[float, float]:
+    """A new level: the hero behind bars, the companion outside. The size of the companion."""
     drive = app.drive
-    assert Path.cwd() != Path(__file__).parents[1]          # a copy of the project
-    beep("se", "grille")
-    app.refresh_files()
     drive.frame()
-
-    # the level: the hero behind bars, the companion outside
     drive.click_on("new")
     drive.frame()
     drive.type("Prison")
@@ -147,15 +153,48 @@ def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
     pick(app, "entity:0:script", "templates/poursuite", [name for name, _ in behaviours(app)])
     size = app.model.hitbox(0)[2:]
     assert app.model.hitbox(0)[1] == GROUND - size[1] / 2
+    return size
 
-    # a scene for its start: black, then the image comes
-    drive.key(keys.ESCAPE)
+
+def make_scene(app) -> None:
+    """A new scene for the start of the level."""
+    app.drive.key(keys.ESCAPE)
     click(app, "tab:scenery")
     click(app, "start_scene")
     click(app, f"start_scene:list:{1 + len(app.cinematics)}")
     name(app, "evasion")
-    assert app.model.level.data["cinematic"] == "evasion"
     click(app, "start_scene:open")
+
+
+def new_dialog(app) -> None:
+    """A dialog for the instant shown, opened."""
+    add_track(app, "Dialogues")
+    click(app, "track:dialog")
+    click(app, f"track:dialog:list:{len(app.dialogs)}")
+    name(app, "evasion")
+    click(app, "track:dialog:open")
+
+
+def play(app) -> LevelSession:
+    """Launch the game with F5."""
+    app.drive.key(keys.F5)
+    while app.play.session is None:
+        app.drive.frame()
+    return app.play.session
+
+
+def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
+    drive = app.drive
+    assert Path.cwd() != Path(__file__).parents[1]          # a copy of the project
+    beep("se", "grille")
+    app.refresh_files()
+    drive.frame()
+
+    size = make_prison(app)
+
+    # a scene for its start: black, then the image comes
+    make_scene(app)
+    assert app.model.level.data["cinematic"] == "evasion"
     assert (app.tab, app.scene.name) == ("scenes", "evasion")
     add_track(app, "Image")
     fill(app, "track:black", "100")
@@ -170,11 +209,7 @@ def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
     assert edits.tracks(app.scene.data)[1]["keys"][1]["pos"] == [arrives, GROUND - size[1] / 2]
 
     # they speak: written on the spot
-    add_track(app, "Dialogues")
-    click(app, "track:dialog")
-    click(app, f"track:dialog:list:{len(app.dialogs)}")
-    name(app, "evasion")
-    click(app, "track:dialog:open")
+    new_dialog(app)
     fill(app, "speech:evasion:evasion:0:speaker", "Mia")
     drive.click_on("speech:evasion:evasion:0")
     drive.type("Recule, j'ouvre !")
@@ -213,10 +248,7 @@ def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
     # played as in the game
     heard = []
     monkeypatch.setattr(AudioManager, "play_se", lambda sound, *args, **kwargs: heard.append(sound))
-    drive.key(keys.F5)
-    while app.play.session is None:
-        drive.frame()
-    session = app.play.session
+    session = play(app)
     hero = session.engine.get_component(session.level.player.eid, C.HITBOX)
     friend = session.engine.get_component(session.level.entities[0].eid, C.HITBOX)
     run(session, 0.1)
@@ -243,6 +275,123 @@ def test_the_prison_from_an_empty_level(app, window, monkeypatch) -> None:
     assert hero.pos.x < before - 48
     drive.key(keys.ESCAPE)
     assert app.mode == "edit" and not app.model.dirty
+
+
+def test_the_prison_with_a_choice(app, window) -> None:
+    drive = app.drive
+    size = make_prison(app)
+    floor = GROUND - size[1] / 2
+    bars, near, away = 14 * 48 + 24, 1300, 16 * 48 + 24
+
+    # the companion walks to the bars and asks
+    make_scene(app)
+    go_to(app, 2)
+    drag(app, drive.screen(*app.model.hitbox(0)[:2]), drive.screen(bars, floor))
+    new_dialog(app)
+    drive.click_on("speech:evasion:evasion:0")
+    drive.type("Psst !")
+    click(app, "speech:choice")
+    fill(app, "speech:evasion:evasion:question:0:speaker", "Mia")
+    fill_text(app, "speech:evasion:evasion:question:0", "Je te sors de là ?")
+    fill(app, "speech:answer:0", "Oui")
+    fill(app, "speech:answer:1", "Pas encore")
+    click(app, "tab:scenes")
+
+    # « Oui »: the bars open, and the companion goes first
+    choose(app, "answer:0:to", "Nouveau passage")
+    assert app.scene.shown == "Oui"
+    go_to(app, 1)
+    drag(app, drive.cell(BAR, ROOF + 1), drive.cell(BAR, FLOOR - 1))
+    click(app, "tile:none")
+    go_to(app, 3)
+    drag(app, drive.screen(bars, floor), drive.screen(away, floor))
+
+    # « Pas encore »: the companion waits, then asks again
+    click(app, "passage:Début")
+    go_to(app, 2)
+    app.scene.placed((edits.tracks(app.scene.data).index(next(track for track in edits.tracks(app.scene.data)
+                                                              if track["kind"] == "dialog")), 2))
+    drive.frame(2)
+    choose(app, "answer:1:to", "Nouveau passage")
+    go_to(app, 2)
+    drag(app, drive.screen(bars, floor), drive.screen(near, floor))
+    click(app, "passage:Pas encore")
+    choose(app, "passage:next", "Début")
+    app.check_in = 0.0
+    drive.frame(2)
+    assert app.problems == [] and app.scene.broken == {}
+
+    # saved, then opened again
+    drive.ctrl("s")
+    assert not app.model.dirty and app.message_error is False
+    made = app.model.cinematic("evasion")
+    assert [(one["name"], one.get("next")) for one in made["passages"]] == [
+        ("Début", None), ("Oui", None), ("Pas encore", {"passage": "Début"})]
+    app.open_level("Tests")
+    drive.frame()
+    app.open_level("Prison")
+    drive.frame()
+    assert app.model.storage.read("cinematic", "evasion") == made
+
+    # played as in the game, then again without waiting
+    ends = []
+    for skipping in (False, True):
+        session = play(app)
+        hero, friend = (session.engine.get_component(eid, C.HITBOX)
+                        for eid in (session.level.player.eid, session.level.entities[0].eid))
+        run(session, 0.1)
+        scene_played = session.cinematic
+
+        def reach_question() -> None:
+            for _ in range(200):
+                if scene_played.dialog is not None and scene_played.dialog.choosing:
+                    return
+                if skipping:
+                    window.inject_key(keys.E)
+                    window.poll_events()
+                    run(session, 0.1)
+                elif scene_played.dialog is not None and scene_played.dialog.active:
+                    hold(window, session, keys.SPACE, 0.1)
+                else:
+                    run(session, 0.1)
+            raise AssertionError(f"no question at {scene_played.t} of {scene_played.passage.name}")
+
+        def answer(*moves: int) -> None:
+            window.inject_key(keys.E, down=False)
+            window.poll_events()
+            run(session, 0.6)                   # a choice does not hear a key at once
+            for key in (*moves, keys.E):
+                hold(window, session, key, 0.1)
+
+        reach_question()
+        assert friend.pos.x == bars and session.level.tilemap.grid[FLOOR - 1][BAR] == 0
+        answer(keys.S)
+        assert scene_played.passage.name == "Pas encore"
+        reach_question()
+        assert scene_played.passage.name == "Début" and friend.pos.x == bars
+        answer()
+        assert scene_played.passage.name == "Oui"
+        for _ in range(100):
+            if not scene_played.active:
+                break
+            if skipping:
+                window.inject_key(keys.E)
+                window.poll_events()
+            run(session, 0.05)
+        window.inject_key(keys.E, down=False)
+        window.poll_events()
+        ends.append((tuple(friend.pos), tuple(hero.pos), [list(row) for row in session.level.tilemap.grid]))
+        assert friend.pos.x == pytest.approx(away, abs=8) and hero.pos.x == INSIDE
+        assert session.level.tilemap.grid[FLOOR - 1][BAR] == -1
+
+        # the hand is given back, and the companion follows the hero
+        run(session, 2)
+        assert session.cinematic is None and not session.engine.held
+        run(session, 6)
+        assert friend.pos.x < BAR * 48 and session.level.ai_errors == {}
+        drive.key(keys.ESCAPE)
+        assert app.mode == "edit" and not app.model.dirty
+    assert ends[0][1:] == ends[1][1:] and ends[0][0] == pytest.approx(ends[1][0], abs=8)
 
 
 # ----- Same scene in the editor and in the game ----- #
@@ -279,14 +428,18 @@ def test_same_places_in_the_editor_and_in_the_game(stage) -> None:     # noqa: F
 
 
 # ----- Speed ----- #
-def test_a_long_scene_stays_fluid(stage) -> None:      # noqa: F811
-    """10 tracks of 50 keys on a map of 300x100."""
+@pytest.mark.parametrize("passages", [1, 8])
+def test_a_long_scene_stays_fluid(stage, passages) -> None:      # noqa: F811
+    """The last passage of a scene, each of 10 tracks of 50 keys, on a map of 300x100."""
     keys_of = [{"t": t, "pos": [600 + 40 * (t % 10), FLOOR_Y], **({"ease": "smooth"} if t else {})} for t in range(50)]
-    data = scene(*(actor(f"e{i}", *keys_of) for i in range(10)), length=50)
+    tracks = [actor(f"e{i}", *keys_of) for i in range(10)]
+    data = scene(passages=[passage(f"P{n}", *tracks, length=50, next={"passage": f"P{n + 1}"} if n < passages else None)
+                           for n in range(1, passages + 1)])
     app = stage(*(entity(900 + 60 * i, FLOOR_Y, f"e{i}") for i in range(10)), scenes={"evasion": data})
     app.model.resize(0, 0, 240, 74)
     app.model.paint({(x, y): 0 for y in range(60, 100) for x in range(300)})
     app.check_in = None
+    app.scene.show_passage(f"P{passages}")
     app.drive.frame(3)
     app.scene.track = 0
     for state in ("moving the cursor", "changing the scene", "playing"):

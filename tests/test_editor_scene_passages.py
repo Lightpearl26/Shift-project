@@ -159,6 +159,16 @@ def test_what_comes_after_a_passage(branches) -> None:   # noqa: F811
     assert "next" not in app.model.cinematic("evasion")["passages"][1]
 
 
+def test_its_tab_gives_back_the_settings_of_a_passage(branches) -> None:    # noqa: F811
+    app = branches()
+    _click(app, "passage:Aider")
+    _click(app, "timeline:track:0")
+    assert app.scene.track == 0 and not shown(app, "passage:next")
+    app.scene.move_cursor(1)
+    _click(app, "passage:Aider")
+    assert shown(app, "passage:next") and app.scene.track is None and app.scene.cursor == 1
+
+
 def test_rename_a_passage(branches) -> None:        # noqa: F811
     app = branches()
     _click(app, "passage:Aider")

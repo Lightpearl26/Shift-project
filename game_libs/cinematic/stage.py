@@ -85,16 +85,16 @@ class Stage:
                 self._check(track)
 
     def _check(self, track) -> None:
-        for key in track.keys:
-            follow, sprite = key.values.get("follow"), key.values.get("sprite")
-            if follow is not None:
-                self._entity(follow)
-            if sprite is not None:
+        for name in ("follow", "sprite"):
+            for asked in dict.fromkeys(key.values[name] for key in track.about.get(name, ())):
+                if name == "follow":
+                    self._entity(asked)
+                    continue
                 try:
-                    AssetsRegistry.load_spritesheet(sprite)
+                    AssetsRegistry.load_spritesheet(asked)
                 except Exception as e:              # whatever a damaged file causes
                     raise CinematicError(f"La cinématique « {self.cinematic.name} » utilise l'apparence "
-                                         f"« {sprite} », introuvable ou abîmée.") from e
+                                         f"« {asked} », introuvable ou abîmée.") from e
         if track.kind == "entity":
             self._entity(track.target)
 
