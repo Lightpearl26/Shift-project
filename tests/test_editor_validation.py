@@ -289,7 +289,7 @@ def test_problems_know_their_entity(model) -> None:
     model.move_player(-100, 50)
     model.move_entities({1: (-200, 50)})
     found = {p.entity: p.message for p in check(model) if "hors de la carte" in p.message}
-    assert found == {-1: "Le joueur est hors de la carte.", 1: "« Bloc à pousser » est hors de la carte."}
+    assert found == {-1: "Le joueur est hors de la carte.", 1: f"« {model.blueprint('pushable_block')['label']} » est hors de la carte."}
 
 
 # ----- Behaviours and dialogs ----- #

@@ -121,7 +121,7 @@ In the game, Up and Down choose an answer and Action gives it. Skipping a scene 
 ### Pressing Action, other levels
 
 1. **An entity answers Action.** In its behaviour, choose « le joueur appuie sur Action près de moi » as
-   the condition of a situation (« Quand… »), above « toujours ». Or start from the behaviour « Répond à
+   the condition of a situation (« Quand… »), above « toujours ». Or start from the behaviour « Repond a
    la touche Action », which says a dialog. In the game, the key to press is shown above the entity while
    the player is close enough; only the nearest one answers.
 2. **A flashback** is a scene of another level. Open that level and make the scene there. Then come back,

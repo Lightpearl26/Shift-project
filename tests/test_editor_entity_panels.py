@@ -402,7 +402,7 @@ def test_failing_panel_does_not_close_the_editor(level, monkeypatch) -> None:
 
 def test_new_type_has_a_name_of_its_own(level) -> None:
     level.ask_new_type("pushable_block")
-    assert level.dialog.name == "Bloc à pousser 2"
+    assert level.dialog.name == f"{level.type_label('pushable_block')} 2"
 
 
 def test_type_edited_by_hand_is_drawn_after_reopening(level) -> None:

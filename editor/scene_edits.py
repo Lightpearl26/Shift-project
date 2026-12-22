@@ -28,7 +28,7 @@ LENGTH: float = 5
 
 def new_scene(level: str) -> dict:
     """An empty scene of a level."""
-    return {"level": level, "replay": False, "passages": [{"name": "Début", "length": LENGTH, "tracks": []}]}
+    return {"level": level, "replay": False, "passages": [{"name": "Debut", "length": LENGTH, "tracks": []}]}
 
 
 def tidy(data: dict) -> dict:

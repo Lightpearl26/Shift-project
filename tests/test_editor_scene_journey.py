@@ -308,7 +308,7 @@ def test_the_prison_with_a_choice(app, window) -> None:
     drag(app, drive.screen(bars, floor), drive.screen(away, floor))
 
     # « Pas encore »: the companion waits, then asks again
-    click(app, "passage:Début")
+    click(app, "passage:Debut")
     go_to(app, 2)
     app.scene.placed((edits.tracks(app.scene.data).index(next(track for track in edits.tracks(app.scene.data)
                                                               if track["kind"] == "dialog")), 2))
@@ -317,7 +317,7 @@ def test_the_prison_with_a_choice(app, window) -> None:
     go_to(app, 2)
     drag(app, drive.screen(bars, floor), drive.screen(near, floor))
     click(app, "passage:Pas encore")
-    choose(app, "passage:next", "Début")
+    choose(app, "passage:next", "Debut")
     app.check_in = 0.0
     drive.frame(2)
     assert app.problems == [] and app.scene.broken == {}
@@ -327,7 +327,7 @@ def test_the_prison_with_a_choice(app, window) -> None:
     assert not app.model.dirty and app.message_error is False
     made = app.model.cinematic("evasion")
     assert [(one["name"], one.get("next")) for one in made["passages"]] == [
-        ("Début", None), ("Oui", None), ("Pas encore", {"passage": "Début"})]
+        ("Debut", None), ("Oui", None), ("Pas encore", {"passage": "Debut"})]
     app.open_level("Tests")
     drive.frame()
     app.open_level("Prison")
@@ -369,7 +369,7 @@ def test_the_prison_with_a_choice(app, window) -> None:
         answer(keys.S)
         assert scene_played.passage.name == "Pas encore"
         reach_question()
-        assert scene_played.passage.name == "Début" and friend.pos.x == bars
+        assert scene_played.passage.name == "Debut" and friend.pos.x == bars
         answer()
         assert scene_played.passage.name == "Oui"
         for _ in range(100):

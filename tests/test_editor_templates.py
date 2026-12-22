@@ -32,7 +32,7 @@ from .test_editor_entity_panels import _click, _name, _pick, _select, level     
 
 pytestmark = pytest.mark.gpu
 CHASER, BLOCK, PATROL, TALKER = range(4)
-TEMPLATES = {"action": "Répond à la touche Action", "garde": "Garde", "parole": "Parle quand le joueur approche",
+TEMPLATES = {"action": "Repond a la touche Action", "garde": "Garde", "parole": "Parle quand le joueur approche",
              "patrouille": "Patrouille entre deux points", "poursuite": "Poursuit le joueur",
              "saut": "Saute sur place"}
 HOME = 600

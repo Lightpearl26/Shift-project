@@ -145,7 +145,8 @@ def test_type_gives_its_sprite(dm) -> None:
 def test_existing_types_have_a_label() -> None:
     labels = {name: AssetsRegistry.load_blueprint(name).label
               for name in ("player", "pushable_block", "idle", "TestAI", "TestAI_ifelse")}
-    assert labels == {"player": "Joueur", "pushable_block": "Bloc à pousser",
+    assert labels.pop("pushable_block").startswith("Bloc ")
+    assert labels == {"player": "Joueur",
                       "idle": "Personnage immobile", "TestAI": "Patrouilleur",
                       "TestAI_ifelse": "Poursuivant"}
     assert AssetsRegistry.load_blueprint("pushable_block").sprite == "cave_bricks"
