@@ -24,8 +24,8 @@ from typing import Callable, Iterable
 
 # import game_libs
 from game_libs import config
-from game_libs.dialog.parser import ChoiceBlock, DialogError, ParagraphBlock, parse_dialog_blocks
-from game_libs.dialog.runtime import MAX_LINES
+from game_libs.dialog.parser import ChoiceBlock, DialogError, parse_dialog_blocks
+from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES
 
 # import editor
 from .block_edits import Path, path_of
@@ -36,6 +36,7 @@ from .scene_checks import SOUNDS, check_scene
 from .script_model import CHANGES
 from .scripts import Needs, ScriptError, needs, points, settings
 from .sentences import block_text, incomplete
+from .speech import Speech, answers_in, finder, gotos, paragraphs, read as read_speeches
 from .storage import StorageError
 
 Point = tuple[float, float]
@@ -51,6 +52,7 @@ class Problem:
     script: tuple[str, Path] | None = None          # behaviour, and its block or situation
     dialog: tuple[str, str] | None = None           # file, dialog
     scene: tuple[str, float] | None = None          # scene, and its instant
+    passage: str = ""                               # of this scene
 
 
 def quoted(names: Iterable[str]) -> str:
@@ -75,8 +77,11 @@ class _Checker:
 
     def __init__(self, model: EditorModel, rows: Callable[[str], int], scenes: bool) -> None:
         self.model, self.storage, self.rows, self.scenes = model, model.storage, rows, scenes
-        self._said: set[str] = set()            # dialogs already checked
+        self._said: set[tuple[str, str, bool]] = set()      # dialogs already checked: (where, name, in a scene)
+        self._read_texts: set[tuple[str, str]] = set()      # those whose texts have been looked at
+        self._speeches: dict[str, list[Speech] | None] = {}
         self._scenes: set[str] = set()          # scenes already checked
+        self.rings: set[frozenset[str]] = set()             # scenes going round, already said
         self._broken: dict[str, bool] = {}      # behaviours already checked -> the game cannot read them
         self.problems: list[Problem] = []
         self._files: dict[tuple[str, str], dict | str] = {}
@@ -251,7 +256,7 @@ class _Checker:
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
         for dialog in sorted(needed.dialogs):
-            self.dialog(dialog, found)
+            self.dialog(dialog, found, str(name))
         for scene in sorted(needed.cinematics):
             self._scene(scene, found.entity)
         for sound in sorted(needed.sounds - set(self.names("se"))):
@@ -304,6 +309,10 @@ class _Checker:
                                 script=(name, path_of(script, block)))
 
     # ----- Scenes ----- #
+    def next_scene(self, name: str, used: bool) -> None:
+        """Check a scene that another one goes on with."""
+        self._scene(name, None, used)
+
     def _scene(self, name: str | None, entity: int | None, used: bool = True) -> None:
         """Check a scene, once. entity: the one that plays it. used: False: nothing stops the level."""
         if not self.scenes or not name or name in self._scenes:
@@ -313,66 +322,94 @@ class _Checker:
             _Found(self, None, entity).block(f"La cinématique « {name} » est introuvable.")
             return
 
-        def at(t: float, position: Point | None = None) -> _Found:
-            found = _Found(self, position, None, (name, t))
+        def at(t: float, position: Point | None = None, passage: str = "") -> _Found:
+            found = _Found(self, position, None, (name, t), passage)
             if not used:
                 found.block = found.warn
             return found
-        check_scene(self, name, at)
+        check_scene(self, name, at, used)
 
     # ----- Dialogs ----- #
-    def dialog(self, name: str, found: _Found) -> None:
-        """Check a dialog that something says."""
+    def dialog(self, name: str, found: _Found, script: str | None = None) -> None:
+        """Check a dialog that something says. script: the behaviour, when it is not a scene."""
         if name in self.names("dialog"):
-            self._dialog(name, found)
+            self._dialog(name, found, script)
         else:
             found.block(f"Le dialogue « {name} » est introuvable.")
 
-    def _dialog(self, name: str, found: _Found) -> None:
-        """Check a dialog and those that follow, as the game goes through them."""
-        file, current, seen = name, name, []
-        while current not in self._said or current in seen:
-            if current in seen:
-                found.warn(f"Le dialogue « {current} » recommence sans fin.", dialog=(file, current))
-                return
-            seen.append(current)
-            self._said.add(current)
-            for place in (file, current):       # one of the same file, or the one of another file
-                dialogs = self._dialogs(place, found) if place in self.names("dialog") else {}
-                if dialogs is None:
-                    return
-                if current in dialogs:
-                    file = place
+    def finder(self, name: str) -> finder:
+        """What follows a dialog as the game does."""
+        return finder(name, self._read_speeches)
+
+    def _read_speeches(self, file: str) -> list[Speech] | None:
+        if file not in self._speeches:
+            try:
+                self._speeches[file] = read_speeches(self.model.text("dialog", file))
+            except (StorageError, Unreadable):
+                self._speeches[file] = None
+        return self._speeches[file]
+
+    def _dialog(self, name: str, found: _Found, script: str | None) -> None:
+        """Check a dialog and all those it can lead to; a behaviour never goes beyond a choice."""
+        waiting, straight = [(name, name, "")], {}
+        while waiting:
+            near, current, last = waiting.pop(0)
+            if (near, current, script is None) in self._said:
+                continue
+            self._said.add((near, current, script is None))
+            for file in (near, current):        # one of the same file, or the one of another file
+                dialogs = self._dialogs(file, found) if file in self.names("dialog") else {}
+                if dialogs is None or current in dialogs:
                     break
             else:
-                if len(seen) == 1:
-                    found.block(f"Le fichier « {name} » ne contient pas de dialogue « {name} ».", dialog=(file, name))
+                if last:
+                    found.block(f"Le dialogue « {last} » renvoie vers « {current} », introuvable.", dialog=(near, last))
                 else:
-                    found.block(f"Le dialogue « {seen[-2]} » renvoie vers « {current} », introuvable.",
-                                dialog=(file, seen[-2]))
-                return
-            following = self._speech(file, current, dialogs[current], found)
-            if following is None:
-                return
-            current = following
-
-    def _speech(self, file: str, name: str, blocks: list, found: _Found) -> str | None:
-        """Check what a dialog says; returns the one that follows."""
-        texts, following, choice = [], None, False
-        for block in blocks:
-            if isinstance(block, ParagraphBlock):
-                texts.append("\n".join(block.lines))
+                    found.block(f"Le fichier « {name} » ne contient pas de dialogue « {name} ».", dialog=(name, name))
                 continue
-            choice, following = isinstance(block, ChoiceBlock), getattr(block, "target", None)
-            break
+            if dialogs is None:
+                continue
+            blocks = dialogs[current]
+            self._texts(file, current, blocks, found)
+            if any(isinstance(block, ChoiceBlock) for block in blocks):
+                if script is not None:
+                    found.warn(f"Le dialogue « {current} » contient un choix : dit par un comportement, il s'arrêtera "
+                               "là. Le joueur ne répond que pendant une cinématique.", dialog=(file, current),
+                               script=(script, ()))
+                    continue
+            following = list(dict.fromkeys(gotos(blocks)))
+            if following and not answers_in(blocks):
+                straight[current] = file, following[0]
+            waiting += [(file, after, current) for after in following]
+        self._rounds(straight, found)
+
+    @staticmethod
+    def _rounds(straight: dict[str, tuple[str, str]], found: _Found) -> None:
+        """Dialogs that follow one another for ever. straight: dialog -> (its file, the only one after it)."""
+        told: set[str] = set()
+        for current in straight:
+            seen = []
+            while current in straight and current not in seen and current not in told:
+                seen.append(current)
+                current = straight[current][1]
+            if current in seen:
+                found.warn(f"Le dialogue « {current} » recommence sans fin.", dialog=(straight[current][0], current))
+            told.update(seen)
+
+    def _texts(self, file: str, name: str, blocks: list, found: _Found) -> None:
+        """Check what a dialog says, once."""
+        if (file, name) in self._read_texts:
+            return
+        self._read_texts.add((file, name))
+        texts = ["\n".join(block.lines) for block in paragraphs(blocks)]
         if any(self.rows(text) > MAX_LINES for text in texts):
             found.warn(f"Un texte du dialogue « {name} » dépasse de la boîte.", dialog=(file, name))
-        if choice:
-            found.warn(f"Le dialogue « {name} » contient un choix : il s'arrêtera là, les choix ne se "
-                       "jouent pas encore.", dialog=(file, name))
-        elif following is None and not any(text.strip() for text in texts):
+        answers = max((len(block.options) for block in blocks if isinstance(block, ChoiceBlock)), default=0)
+        if answers > MAX_ANSWERS:
+            found.warn(f"Le dialogue « {name} » propose {answers} réponses : seules les {MAX_ANSWERS} premières "
+                       "s'affichent.", dialog=(file, name))
+        if not answers and not gotos(blocks) and not any(text.strip() for text in texts):
             found.warn(f"Le dialogue « {name} » est vide.", dialog=(file, name))
-        return following
 
     def _dialogs(self, file: str, found: _Found) -> dict[str, list] | None:
         """Dialogs of a file, None after having said what is wrong with it."""
@@ -435,13 +472,16 @@ class _Found:
     """Where the problems of one entity, or of an instant of a scene, are said to be."""
 
     def __init__(self, checker: _Checker, position: Point | None, entity: int | None,
-                 scene: tuple[str, float] | None = None) -> None:
+                 scene: tuple[str, float] | None = None, passage: str = "") -> None:
         self.checker, self.position, self.entity, self.scene = checker, position, entity, scene
+        self.passage = passage
 
     def block(self, message: str, **about) -> None:
         """The game could not run. about: script or dialog, as in Problem."""
-        self.checker.problems.append(Problem(True, message, self.position, self.entity, scene=self.scene, **about))
+        self.checker.problems.append(Problem(True, message, self.position, self.entity, scene=self.scene,
+                                             passage=self.passage, **about))
 
     def warn(self, message: str, **about) -> None:
         """Worth a look."""
-        self.checker.problems.append(Problem(False, message, self.position, self.entity, scene=self.scene, **about))
+        self.checker.problems.append(Problem(False, message, self.position, self.entity, scene=self.scene,
+                                             passage=self.passage, **about))

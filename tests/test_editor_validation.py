@@ -23,7 +23,7 @@ from editor.storage import Storage
 from editor.validation import Problem, check
 
 from .helpers_editor import copy_project
-from .helpers_scene import BARS, COMPANION, FLOOR_Y, actor, entity, evasion, prison, scene
+from .helpers_scene import BARS, COMPANION, FLOOR_Y, actor, asks, entity, evasion, passage, prison, scene
 
 
 @pytest.fixture
@@ -347,7 +347,8 @@ def test_behaviour_opened_but_not_used(model) -> None:
 
 @pytest.mark.parametrize("lines, blocking, message", [
     ((*SAY, "<choice>", '<option "Oui">', '<goto "rien" />', "</option>", "</choice>"), False,
-     "Le dialogue « A » contient un choix : il s'arrêtera là, les choix ne se jouent pas encore."),
+     "Le dialogue « A » contient un choix : dit par un comportement, il s'arrêtera là. Le joueur ne répond que "
+     "pendant une cinématique."),
     ((*SAY, '<goto "B" />'), True, "Le dialogue « A » renvoie vers « B », introuvable."),
     ((*SAY, '<goto "A" />'), False, "Le dialogue « A » recommence sans fin."),
     (("<paragraph>", *"12345", "</paragraph>"), False, "Un texte du dialogue « A » dépasse de la boîte."),
@@ -391,9 +392,11 @@ def test_dialogs_not_said_are_ignored(model) -> None:
 @pytest.fixture
 def staged(model):
     """staged(*tracks, **options): the prison starting with a scene made of these tracks; its problems."""
-    def run(*tracks, start: str = "evasion", opened: str | None = None, people=(), data=None, **options) -> list[Problem]:
+    def run(*tracks, start: str = "evasion", opened: str | None = None, people=(), data=None, others=None,
+            **options) -> list[Problem]:
         data = data or scene(*tracks, length=options.pop("length", 4))
-        for (kind, name), content in prison(*people, start=start, scenes={"evasion": data}, **options).items():
+        scenes = {"evasion": data, **(others or {})}
+        for (kind, name), content in prison(*people, start=start, scenes=scenes, **options).items():
             model.storage.write(kind, name, content if isinstance(content, dict) else {"text": content})
         model.open_level("Prison")
         return [p for p in check(model, scene=opened) if "calm" not in p.message]
@@ -503,18 +506,156 @@ def test_scene_ending_without_the_hero(staged) -> None:
     assert staged(gone) == []
 
 
-def test_dialog_with_a_choice_in_a_scene(staged) -> None:
-    choice = ('<dialog "evasion">\n<choice>\n<paragraph>\nAlors ?\n</paragraph>\n<option "Oui">\n<paragraph>\nBien.\n'
-              '</paragraph>\n</option>\n</choice>\n</dialog>\n')
-    problem, = staged({"kind": "dialog", "keys": [{"t": 2, "dialog": "evasion"}]}, dialogs={"evasion": choice})
-    assert not problem.blocking and "contient un choix" in problem.message
-    assert problem.dialog == ("evasion", "evasion")
+# ----- Passages and answers ----- #
+def dialog(name: str, *answers: tuple[str, str]) -> str:
+    """The text of a dialog asking something: (answer, dialog it leads to, or empty)."""
+    options = "".join(f'<option "{text}">\n' + (f'<goto "{goto}" />\n' if goto else "") + "</option>\n"
+                      for text, goto in answers)
+    return f'<dialog "{name}">\n<choice>\n<paragraph>\nAlors ?\n</paragraph>\n{options}</choice>\n</dialog>\n'
+
+
+def full(problems: list[Problem]) -> list[tuple]:
+    return [(p.blocking, p.message, p.scene, p.passage) for p in problems]
+
+
+def goes(x: float) -> dict:
+    return actor("e1", {"t": 0, "pos": [x, FLOOR_Y]})
+
+
+def test_a_scene_with_a_choice_without_problem(staged) -> None:
+    assert staged(data=scene(passages=[passage("Début", asks(2, Oui="Aider", Non="Fuir")), passage("Aider"),
+                                       passage("Fuir")])) == []
+
+
+def test_a_choice_is_a_problem_only_outside_scenes(staged) -> None:
+    people = (entity(*COMPANION, script="parle"),)
+    found = staged(asks(2), people=people,
+                   scripts={"parle": "page:\n    condition: True\n    commands:\n        dialog question\n"})
+    assert [(p.script, p.entity, "contient un choix" in p.message) for p in found] == [(("parle", ()), 0, True)]
+
+
+def test_each_answer_is_followed(staged) -> None:
+    problem, = staged(asks(2), dialogs={"question": dialog("question", ("Oui", ""), ("Non", "perdu"))})
+    assert full([problem]) == [(True, "Le dialogue « question » renvoie vers « perdu », introuvable.", ("evasion", 2),
+                                "Début")] and problem.dialog == ("question", "question")
+
+
+def test_texts_of_the_answers_are_looked_at(staged) -> None:
+    text = dialog("question", ("Oui", "")).replace('<option "Oui">\n', '<option "Oui">\n<paragraph>\n' + "a\n" * 5
+                                                   + "</paragraph>\n")
+    assert [p.message for p in staged(asks(2), dialogs={"question": text})] == [
+        "Un texte du dialogue « question » dépasse de la boîte."]
+
+
+def test_dialogs_going_round_with_a_choice_are_fine(staged) -> None:
+    assert staged(asks(2), dialogs={"question": dialog("question", ("Oui", ""), ("Non", "question"))}) == []
+
+
+def test_too_many_answers(staged) -> None:
+    text = dialog("question", *((f"R{i}", "") for i in range(5)))
+    assert full(staged(asks(2), dialogs={"question": text})) == [
+        (False, "Le dialogue « question » propose 5 réponses : seules les 4 premières s'affichent.", ("evasion", 2),
+         "Début")]
+
+
+def test_a_scene_that_follows_is_missing(staged) -> None:
+    data = scene(passages=[passage("Début", next={"cinematic": "suite"})])
+    assert full(staged(data=data)) == [
+        (True, "La cinématique « evasion » mène à « suite », introuvable.", ("evasion", 4), "Début")]
+    assert [p.blocking for p in staged(data=data, start="", opened="evasion")] == [False]
+
+
+def test_a_scene_that_follows_is_elsewhere(staged) -> None:
+    data = scene(passages=[passage("Début", next={"cinematic": "suite"})])
+    assert full(staged(data=data, others={"suite": scene(level="Tests")})) == [
+        (False, "La cinématique « evasion » mène à « suite », qui se passe dans un autre niveau : elle ne se jouera pas.",
+         ("evasion", 4), "Début")]
+
+
+def test_a_scene_that_follows_is_checked(staged) -> None:
+    data = scene(passages=[passage("Début", next={"cinematic": "suite"})])
+    problem, = staged(data=data, others={"suite": scene({"kind": "dialog", "keys": [{"t": 1, "dialog": "absent"}]})})
+    assert problem.blocking and problem.scene == ("suite", 1)
+
+
+def test_a_passage_never_reached(staged) -> None:
+    assert full(staged(data=scene(passages=[passage("Début"), passage("Perdu", goes(400))]))) == [
+        (False, "Aucune réponse ne mène au passage « Perdu » de la cinématique « evasion ».", ("evasion", 0), "Perdu")]
+
+
+def test_an_answer_without_a_passage(staged) -> None:
+    def data(**answers) -> dict:
+        return scene(passages=[passage("Début", asks(2, **answers)), passage("Aider")])
+    text = "La réponse « Non » n'a pas de suite alors que d'autres en ont une : la scène continuera."
+    assert full(staged(data=data(Oui="Aider"))) == [(False, text, ("evasion", 2), "Début")]
+    nested = {"question": dialog("question", ("Oui", ""), ("Non", "encore")), "encore": dialog("encore", ("Si", ""))}
+    assert staged(data=data(Oui="Aider", Si="Aider"), dialogs=nested) == []
+    assert [p.message for p in staged(data=data(Oui="Aider"), dialogs=nested)] == [text.replace("Non", "Si")]
+    same = {"question": dialog("question", ("Oui", "fin"), ("Non", "fin")), "fin": '<dialog "fin">\n<paragraph>\nBon.\n'
+            '</paragraph>\n</dialog>\n'}
+    assert [p.message for p in staged(data=data(Oui="Aider"), dialogs=same)] == [text]
+
+
+def test_an_answer_that_is_gone(staged) -> None:
+    data = scene(passages=[passage("Début", asks(2, Oui="Aider", Non="Aider", Peut="Aider")), passage("Aider")])
+    assert full(staged(data=data)) == [
+        (False, "La réponse « Peut » n'existe plus dans le dialogue « question ».", ("evasion", 2), "Début")]
+
+
+def test_passages_without_end(staged) -> None:
+    def data(**answers) -> dict:
+        return scene(passages=[passage("Début", next={"passage": "A"}), passage("A", next={"passage": "B"}),
+                               passage("B", asks(1, **answers), next={"passage": "A"}), passage("Fin", next=None)])
+    assert ("Les passages « A » et « B » se suivent sans fin.", "A") in [(p.message, p.passage) for p in staged(data=data())]
+    assert not [p for p in staged(data=data(Oui="Fin")) if "sans fin" in p.message]
+    alone = scene(passages=[passage("Début", next={"passage": "Début"})])
+    assert [p.message for p in staged(data=alone)] == ["Le passage « Début » recommence sans fin."]
+
+
+def test_scenes_without_end(staged) -> None:
+    def ring(replay: bool) -> list[str]:
+        def one(after: str) -> dict:
+            return scene(passages=[passage("Début", next={"cinematic": after})], replay=replay)
+        return [p.message for p in staged(data=one("suite"), others={"suite": one("evasion")})]
+    assert ring(True) == ["Les cinématiques « evasion » et « suite » se relancent sans fin."] and ring(False) == []
+
+
+def crossing() -> dict:
+    """« Aider » opens the bars, « Fin » crosses them: right after « Aider », wrong after « Fuir »."""
+    bars = {"kind": "tiles", "name": "Barreaux", "keys": [{"t": 0, "cells": BARS}]}
+    after = {"passage": "Fin"}
+    return scene(passages=[passage("Début", asks(2, Oui="Aider", Non="Fuir"), goes(700)), passage("Aider", bars, next=after),
+                           passage("Fuir", next=after),
+                           passage("Fin", actor("e1", {"t": 0, "pos": None}, {"t": 2, "pos": [250, FLOOR_Y]}))])
+
+
+def test_walls_are_looked_for_from_where_each_passage_starts(staged) -> None:
+    problem, = staged(data=crossing())
+    assert problem.passage == "Fin" and "traverse un mur" in problem.message
+    assert problem.position[0] == pytest.approx(430, abs=50)
+    opened = crossing()
+    opened["passages"][2]["tracks"] = opened["passages"][1]["tracks"]
+    assert staged(data=opened) == []
+
+
+def test_the_end_is_that_of_the_last_passages(staged) -> None:
+    dark = {"kind": "screen", "keys": [{"t": 1, "black": 1}]}
+    clear = {"kind": "screen", "keys": [{"t": 1, "black": 0}]}
+    after = {"passage": "Fin"}
+    assert staged(data=scene(passages=[passage("Début", dark, next=after), passage("Fin", clear)])) == []
+    problem, = staged(data=scene(passages=[passage("Début", dark, next=after), passage("Fin")]))
+    assert "finit au noir" in problem.message and (problem.scene, problem.passage) == (("evasion", 4), "Fin")
+    left = scene(passages=[passage("Début", dark, asks(2, Oui="Fin", Non="Fin")), passage("Fin", clear)])
+    assert staged(data=left) == []              # the end of « Début » is never played
 
 
 def test_checking_stays_quick(staged, model) -> None:
-    """20 scenes of 10 tracks of 10 keys, all of them launched by the level."""
+    """20 scenes of 4 passages of 10 tracks of 10 keys, all of them launched by the level."""
     keys = [{"t": t, "pos": [600 + 40 * (t % 10), FLOOR_Y], **({"ease": "smooth"} if t else {})} for t in range(10)]
-    data = scene(*(actor(f"e{i}", *keys) for i in range(10)), length=10)
+    tracks = [actor(f"e{i}", *keys) for i in range(10)]
+    data = scene(passages=[passage("Début", asks(9, Oui="A", Non="B"), *tracks, length=10),
+                           *(passage(name, *tracks, length=10, next={"passage": "C"}) for name in "AB"),
+                           passage("C", *tracks, length=10)])
     names = [f"scene{i}" for i in range(20)]
     script = "page:\n    condition: True\n    commands:\n" + "".join(f"        cinematic {name}\n" for name in names)
     staged(people=[entity(900 + 60 * i, FLOOR_Y, f"e{i}", script="chef") for i in range(10)], scripts={"chef": script})
@@ -526,4 +667,4 @@ def test_checking_stays_quick(staged, model) -> None:
         start = perf_counter()
         check(model)
         times.append(perf_counter() - start)
-    assert median(times) < 0.050
+    assert median(times) < 0.100, f"{median(times) * 1000:.0f} ms"

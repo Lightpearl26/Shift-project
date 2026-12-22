@@ -16,16 +16,19 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from copy import copy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Callable, Iterator
 
 # import game_libs
-from game_libs.cinematic.script import CAMERA, MIN_ARC, Cell, Passage, Point, Track, frame_at, parse
+from game_libs.cinematic.script import (CAMERA, MIN_ARC, Cell, Cinematic, Frame, Passage, Point, Track, Way,
+                                          answers_at, frame_at, links, parse, stops, ways)
 
 # import editor
 from .entity_rules import display_name
 from .model import PLAYER, tile_size
 from .scene_model import HERO
+from .speech import answers_of, unanswered
 from .storage import StorageError
 
 if TYPE_CHECKING:
@@ -36,29 +39,167 @@ SOUNDS: dict[str, str] = {"se": "Le son", "bgm": "La musique", "bgs": "L'ambianc
 Solid = Callable[[float, float, float, float, dict[Cell, int]], bool]
 
 
-def check_scene(checker: _Checker, name: str, at: Callable[..., _Found]) -> None:
+def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: bool = True) -> None:
     """
-    Problems of a scene that exists. at(t, position=None): where those of an instant are said.
+    Problems of a scene that exists. at(t, position=None, passage=""): where those of an instant
+    are said. used: something plays it.
     """
     model = checker.model
     try:
-        doc = model.documents.get(("cinematic", name))
-        scene = parse(name, doc.data if doc else model.storage.read("cinematic", name))
+        scene = _read(checker, name)
     except (StorageError, ValueError) as e:
         at(0).block(str(e))
         return
-    said = f"la cinématique « {name} »"
     if scene.level != model.level.name:
         at(0).warn(f"La cinématique « {name} » se passe dans le niveau « {scene.level} » : elle ne se jouera pas ici.")
         return
-    for passage in scene.passages[:1]:          # the only one played for now
+    states = _States(model, scene)
+    ends = {passage.name: _ends(checker, passage) for passage in scene.passages}
+    _rounds(checker, scene, ends, at)
+    for passage in scene.passages:
+        def here(t: float, position: Point | None = None, passage: Passage = passage) -> _Found:
+            return at(t, position, passage.name)
+
         for track in passage.tracks:
-            _track(checker, track, name, said, at)
-        _moves(checker, passage, said, at)
-        end = frame_at(passage, passage.length, _Places(model))
-        if HERO in end.actors and end.actors[HERO].visible is False:
+            _track(checker, track, name, f"la cinématique « {name} »", here)
+        reached = ways(scene, passage.name)
+        if not reached:
+            here(0).warn(f"Aucune réponse ne mène au passage « {passage.name} » de la cinématique « {name} ».")
+            continue
+        _played(checker, passage, name, [states.at(way) for way in reached], here,
+                ends[passage.name] and passage.next is None)
+        if passage.next is not None and passage.next[0] == "cinematic":
+            _follower(checker, name, passage, here, used)
+
+
+def _read(checker: _Checker, name: str) -> Cinematic:
+    """A scene as it is now. StorageError or ValueError when it cannot be used."""
+    doc = checker.model.documents.get(("cinematic", name))
+    return parse(name, doc.data if doc else checker.model.storage.read("cinematic", name))
+
+
+# ----- What follows ----- #
+def _ends(checker: _Checker, passage: Passage) -> bool:
+    """A passage can reach its end: no dialog always leads elsewhere."""
+    return not any(answers and all(answer in linked for answer in answers)
+                   for t, dialog in stops(passage) if (linked := answers_at(passage, t, dialog))
+                   for answers in [answers_of(dialog, checker.finder(dialog))])
+
+
+def _follower(checker: _Checker, name: str, passage: Passage, at: Callable[..., _Found], used: bool) -> None:
+    """The scene played after a passage."""
+    follower = passage.next[1]
+    if follower not in checker.names("cinematic"):
+        at(passage.length).block(f"La cinématique « {name} » mène à « {follower} », introuvable.")
+        return
+    try:
+        elsewhere = _read(checker, follower).level != checker.model.level.name
+    except (StorageError, ValueError):
+        elsewhere = False                       # said when it is checked
+    if elsewhere:
+        at(passage.length).warn(f"La cinématique « {name} » mène à « {follower} », qui se passe dans un autre niveau : "
+                                "elle ne se jouera pas.")
+    else:
+        checker.next_scene(follower, used)
+
+
+def _outs(passage: Passage, ends: bool) -> set[str]:
+    """Passages that can follow one."""
+    return {target for t, target in links(passage) if ends or target in _answered(passage)}
+
+
+def _answered(passage: Passage) -> set[str]:
+    return {target for _, target in links(replace(passage, next=None))}
+
+
+def _rounds(checker: _Checker, scene: Cinematic, ends: dict[str, bool], at: Callable[..., _Found]) -> None:
+    """Passages, then scenes, that follow one another for ever."""
+    outs = {passage.name: _outs(passage, ends[passage.name]) for passage in scene.passages}
+    reached = _reach(outs, scene.passages[0].name)
+    over = {passage.name for passage in scene.passages
+            if ends[passage.name] and (passage.next is None or passage.next[0] == "cinematic")}
+    stuck = [name for name in outs if name in reached and not _reach(outs, name) & over
+             and any(name in _reach(outs, out) for out in outs[name])]
+    if stuck:
+        said = _together(stuck)
+        at(0, None, stuck[0]).warn(f"Les passages {said} se suivent sans fin." if len(stuck) > 1 else
+                                   f"Le passage {said} recommence sans fin.")
+    chain, current = [], scene.name
+    while current not in chain:
+        chain.append(current)
+        try:
+            one = scene if current == scene.name else _read(checker, current)
+        except (StorageError, ValueError):
+            return
+        if not one.replay or one.level != scene.level:
+            return
+        lasts = [passage for passage in one.passages if ways(one, passage.name, 1) and _ends(checker, passage)
+                 and (passage.next is None or passage.next[0] == "cinematic")]
+        follows = {passage.next and passage.next[1] for passage in lasts}
+        if len(follows) != 1 or None in follows:
+            return
+        current = follows.pop()
+    ring = chain[chain.index(current):]
+    if frozenset(ring) not in checker.rings and scene.name in ring:
+        checker.rings.add(frozenset(ring))
+        said = _together(ring)
+        at(0).warn(f"Les cinématiques {said} se relancent sans fin." if len(ring) > 1 else
+                   f"La cinématique {said} se relance sans fin.")
+
+
+def _reach(outs: dict[str, set[str]], start: str) -> set[str]:
+    """Passages that can be reached from one, which is one of them."""
+    found, waiting = {start}, [start]
+    while waiting:
+        new = outs[waiting.pop()] - found
+        found |= new
+        waiting += new
+    return found
+
+
+def _together(names: list[str]) -> str:
+    """Names in a sentence."""
+    said = [f"« {name} »" for name in names]
+    return " et ".join([", ".join(said[:-1]), said[-1]] if len(said) > 1 else said)
+
+
+# ----- A passage ----- #
+class _States:
+    """What the passages before one leave: (where the characters are, frame)."""
+
+    def __init__(self, model, scene: Cinematic) -> None:
+        self.scene, self._found = scene, {(): (_Places(model), None)}
+        self._model = model
+
+    def at(self, way: Way) -> tuple[_Places, Frame | None]:
+        """The state at the end of a way."""
+        if way not in self._found:
+            bases, before = self.at(way[:-1])
+            name, t = way[-1]
+            frame = frame_at(self.scene.passage(name), t, bases, before)
+            places = _Places(self._model)
+            places.update(bases)
+            places.update({id: actor.pos for id, actor in frame.actors.items() if actor.pos is not None})
+            self._found[way] = places, frame
+        return self._found[way]
+
+
+def _played(checker: _Checker, passage: Passage, name: str, states: list[tuple[_Places, Frame | None]],
+            at: Callable[..., _Found], last: bool) -> None:
+    """Problems that depend on where a passage starts, each one said once. last: the player then gets the hand."""
+    said, told = f"la cinématique « {name} »", set()
+    seen = replace(passage, tracks=tuple(track for track in passage.tracks
+                                         if track.kind == "screen" or track.target == HERO))
+    for bases, before in states:
+        _moves(checker, passage, said, at, bases, before, told)
+        if not last:
+            continue
+        end = frame_at(seen, passage.length, bases, before)
+        if HERO in end.actors and end.actors[HERO].visible is False and "hero" not in told:
+            told.add("hero")
             at(passage.length).warn(f"Le joueur est absent à la fin de {said} : il réapparaîtra d'un coup.")
-        if end.black >= 1:
+        if end.black >= 1 and "black" not in told:
+            told.add("black")
             at(passage.length).warn(f"La cinématique « {name} » finit au noir : l'image reviendra dès que le joueur "
                                     "aura la main.")
 
@@ -79,14 +220,29 @@ def _track(checker: _Checker, track: Track, name: str, said: str, at: Callable[.
             at(key.t).block(f"La cinématique « {name} » utilise l'apparence « {sprite} », introuvable.")
         if dialog:
             checker.dialog(dialog, at(key.t))
+            _links(checker, dialog, values.get("answers", {}), at(key.t))
         for kind, what in SOUNDS.items():
             if track.kind == "sound" and values.get(kind) and values[kind] not in checker.names(kind):
                 at(key.t).warn(f"{what} « {values[kind]} » de {said} est introuvable.")
 
 
+def _links(checker: _Checker, dialog: str, linked: dict[str, str], found: _Found) -> None:
+    """The answers linked are those of the dialog, and none is forgotten."""
+    find = checker.finder(dialog)
+    answers = answers_of(dialog, copy(find))
+    if not linked or find(dialog) is None:
+        return
+    for answer in linked:
+        if answer not in answers:
+            found.warn(f"La réponse « {answer} » n'existe plus dans le dialogue « {dialog} ».")
+    if any(answer in answers for answer in linked):
+        for answer in filter(None, unanswered(dialog, checker.finder(dialog), set(linked))):
+            found.warn(f"La réponse « {answer} » n'a pas de suite alors que d'autres en ont une : la scène continuera.")
+
+
 # ----- Walls ----- #
 class _Places(dict):
-    """Where the characters are before the scene."""
+    """Where the characters are before a passage; those it does not know are where the level puts them."""
 
     def __init__(self, model) -> None:
         super().__init__({CAMERA: (0, 0)})
@@ -98,23 +254,30 @@ class _Places(dict):
         return self[id]
 
 
-def _moves(checker: _Checker, passage: Passage, said: str, at: Callable[..., _Found]) -> None:
-    """No character is in a wall, with the tiles there are at that instant."""
+def _moves(checker: _Checker, passage: Passage, said: str, at: Callable[..., _Found], bases: _Places,
+           before: Frame | None, told: set) -> None:
+    """No character is in a wall, with the tiles there are at that instant. told: tracks already spoken of."""
     model, solid = checker.model, _solid(checker)
     if solid is None:
         return
     tiles = tuple(track for track in passage.tracks if track.kind == "tiles")
     painted = {cell: 0 for track in tiles for key in track.keys for cell, tile in key.values.get("cells", {}).items()
                if tile >= 0}
-    bases = _Places(model)
-    for track in passage.tracks:
+    if before is not None:
+        painted.update({cell: 0 for cell, tile in before.tiles.items() if tile >= 0})
+    for number, track in enumerate(passage.tracks):
         rank = model.rank_of(track.target) if track.kind == "entity" else None
-        if rank is None or not any("pos" in key.values for key in track.keys):
+        if rank is None or number in told or not any("pos" in key.values for key in track.keys):
             continue
-        size, alone = model.size_of(model.entity(rank)), replace(passage, tracks=(track, *tiles))
+        size = model.size_of(model.entity(rank))
+        if not solid(*_swept(track, bases[track.target], size), painted):
+            continue
+        alone = replace(passage, tracks=(track, *tiles))
+        left = before and Frame({id: one for id, one in before.actors.items() if id == track.target}, None,
+                                before.tiles, 0.0, 0.0)
 
         def place_in_wall(t: float) -> Point | None:
-            frame = frame_at(alone, t, bases)
+            frame = frame_at(alone, t, bases, left)
             actor = frame.actors[track.target]
             if actor.pos is None or actor.visible is False:
                 return None
@@ -124,13 +287,26 @@ def _moves(checker: _Checker, passage: Passage, said: str, at: Callable[..., _Fo
         shown = "Le joueur" if rank == PLAYER else (
             f"« {display_name(str(model.entity(rank).get('name')), model.type_of(rank))} »")
         if place:
+            told.add(number)
             at(passage.length, place).warn(f"{shown} finit dans un mur dans {said}.")
             continue
         for t in _instants(track, tiles, bases[track.target], size, solid, painted):
             place = place_in_wall(t) if t < passage.length else None
             if place:
+                told.add(number)
                 at(round(t, 2), place).warn(f"{shown} traverse un mur dans {said}.")
                 break
+
+
+def _swept(track: Track, base: Point, size: Point) -> tuple[float, float, float, float]:
+    """A rectangle holding every place of a character, given by its centre."""
+    keys = [key for key in track.keys if "pos" in key.values]
+    places = [base, *(key.values["pos"] or base for key in keys)]
+    xs, ys = zip(*places)
+    left, right, top, bottom = min(xs), max(xs), min(ys), max(ys)
+    if any(key.ease == "jump" for key in keys):
+        top -= max(MIN_ARC, (right - left) / 4)
+    return (left + right) / 2, (top + bottom) / 2, right - left + size[0] + 2, bottom - top + size[1]
 
 
 def _instants(track: Track, tiles: tuple[Track, ...], base: Point, size: Point, solid: Solid,

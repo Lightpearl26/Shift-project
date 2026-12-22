@@ -275,6 +275,14 @@ def test_a_problem_opens_the_scene_at_its_instant(stage) -> None:
     assert app.mode == "edit" and app.message_error
 
 
+def test_a_problem_opens_its_passage(stage) -> None:
+    app = stage(opened=None, start="evasion", scenes={"evasion": scene(passages=[
+        passage("Début", asks(1, Oui="Aider", Non="Aider")), passage("Aider", actor("e9", {"t": 1.5, "pos": [500, 500]}))])})
+    app.drive.frame(40)
+    app.show_problem(next(p for p in app.problems if p.scene))
+    assert (app.scene.shown, app.scene.cursor) == ("Aider", 1.5)
+
+
 # ----- The level changes under the scene ----- #
 def test_enlarging_the_map_under_an_opened_scene(stage) -> None:
     app = stage()

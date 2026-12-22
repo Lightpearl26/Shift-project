@@ -229,6 +229,18 @@ def gotos(blocks: list[Block]) -> list[str]:
     return found
 
 
+def paragraphs(blocks: list[Block]) -> list[ParagraphBlock]:
+    """Every paragraph of these blocks, questions and answers included."""
+    found = []
+    for block in blocks:
+        if isinstance(block, ParagraphBlock):
+            found.append(block)
+        elif isinstance(block, ChoiceBlock):
+            found += [block.prompt] if block.prompt else []
+            found += [one for option in block.options for one in paragraphs(option.blocks)]
+    return found
+
+
 def following(speech: Speech) -> list[str]:
     """Every dialog a dialog leads to."""
     return list(dict.fromkeys(gotos(blocks_of(speech))))
@@ -285,6 +297,36 @@ def answers_in(blocks: list[Block]) -> list[str]:
     """Answers of the choices of these blocks."""
     return [text for block in blocks if isinstance(block, ChoiceBlock) for option in block.options
             for text in (option.name, *answers_in(option.blocks))]
+
+
+def unanswered(name: str, find: Find, linked: set[str]) -> list[str]:
+    """
+    The last answer given on each way through a dialog, and those that follow it, on which no
+    answer of linked is given; "" for a way without any answer.
+    """
+    known: dict[tuple[str, str], list[str]] = {}
+
+    def follow(name: str, find: Find) -> list[str]:
+        find = copy(find)
+        speech = find(name)
+        if speech is None:
+            return [""]
+        key = name, getattr(find, "file", "")
+        if key not in known:
+            known[key] = []                     # it goes round: it does not end there
+            known[key] = go(blocks_of(speech), find)
+        return known[key]
+
+    def go(blocks: list[Block], find: Find) -> list[str]:
+        for i, block in enumerate(blocks):
+            if isinstance(block, GotoBlock):
+                return follow(block.target, find)
+            if isinstance(block, ChoiceBlock):
+                return list(dict.fromkeys(last or option.name for option in block.options if option.name not in linked
+                                          for last in go([*option.blocks, *blocks[i + 1:]], find)))
+        return [""]
+
+    return follow(name, find)
 
 
 def loops(name: str, find: Find) -> bool:

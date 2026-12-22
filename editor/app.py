@@ -920,6 +920,8 @@ class EditorApp:
             return
         if problem.scene is not None and problem.dialog is None:
             self.open_scene(problem.scene[0])
+            if problem.passage and self.scene.ready:
+                self.scene.show_passage(problem.passage)
             self.scene.move_cursor(problem.scene[1])
             self._point = problem.position
             return
