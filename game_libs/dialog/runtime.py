@@ -21,17 +21,29 @@ from os.path import join
 
 from .. import config, logger
 from ..assets_cache import AssetsCache
+from ..geometry import Rect
 from .component import Dialog, DialogParagraph, DialogOption, DialogGoto
 
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
 
 MAX_LINES: int = 4
+MAX_ANSWERS: int = 4
+MAX_ROWS: int = 3               # of an answer
+CHOICE_DELAY: float = 0.3       # before an answer can be given, not to give one by accident
+MAX_SKIPPED: int = 200          # paragraphs skipped before a dialog is said to be endless
 READING_TIME: float = 0.5       # left at the end of a line longer to type than its usual time
 
 
 class DialogRuntime:
-    """Runtime that shows dialog paragraphs without choices, one after the other."""
+    """
+    Runtime that shows dialog paragraphs one after the other. The player answers the choices of a
+    dialog begun by start(); one begun by start_autorun() stops there.
+
+    Attributes:
+        - selected (int): Rank of the answer about to be given.
+        - answers (list[str]): Answers given since the start.
+    """
 
     def __init__(
         self,
@@ -57,6 +69,9 @@ class DialogRuntime:
         self._char_index: int = 0
         self._active: bool = False
         self._dialog_name: Optional[str] = None
+        self.selected: int = 0
+        self.answers: list[str] = []
+        self._shown_for: float = 0.0            # time since the answers show
 
     @classmethod
     def for_game(cls, dialog_loader: Callable[[str], Dialog] | None = None) -> DialogRuntime:
@@ -74,6 +89,17 @@ class DialogRuntime:
         """The paragraph is written, and only press() goes on."""
         return self._active and not self._autorun and self._char_index >= self._total_chars()
 
+    @property
+    def options(self) -> list[str]:
+        """Answers of the choice reached, or nothing."""
+        node = self._current.node if self._current is not None else None
+        return node.options_names[:MAX_ANSWERS] if isinstance(node, DialogOption) else []
+
+    @property
+    def choosing(self) -> bool:
+        """The question is written, and the player has to answer."""
+        return bool(self.options) and self.waiting
+
     def start_autorun(self, dialog_name: str) -> None:
         """Start an autorun dialog by name."""
         self._start(dialog_name, True)
@@ -83,11 +109,31 @@ class DialogRuntime:
         self._start(dialog_name, False)
 
     def press(self) -> None:
-        """Write the rest of the paragraph, or go on when it is written."""
+        """Write the rest of the paragraph, or go on when it is written, with the answer selected."""
         if not self.waiting:
             self._char_index = self._total_chars()
-        else:
+        elif not self.choosing:
             self._advance()
+        elif self._shown_for >= CHOICE_DELAY:
+            self.answers.append(self.options[self.selected])
+            self._advance()
+
+    def move(self, step: int) -> None:
+        """Select another answer, from the last one to the first one too."""
+        if self.choosing:
+            self.selected = (self.selected + step) % len(self.options)
+
+    def skip(self) -> bool:
+        """Go at once to the next choice (True), or to the end of the dialog (False)."""
+        for _ in range(MAX_SKIPPED):
+            if not self._active:
+                return False
+            self._char_index = self._total_chars()
+            if self.choosing:
+                return True
+            self._advance()
+        self.stop()
+        return False
 
     def _start(self, dialog_name: str, autorun: bool) -> None:
         self._dialog_name = dialog_name
@@ -98,6 +144,7 @@ class DialogRuntime:
         self._time_left = 0.0
         self._char_time_left = 0.0
         self._char_index = 0
+        self.answers = []
         self._prepare_current()
 
     def show(self, lines: list[str], speaker: str = "") -> None:
@@ -133,6 +180,7 @@ class DialogRuntime:
                 self._char_index += 1
                 self._char_time_left += self._seconds_per_char
         if not self._autorun:
+            self._shown_for = self._shown_for + dt if self.choosing else 0.0
             return
         self._time_left -= dt
         if self._time_left <= 0.0:
@@ -175,10 +223,47 @@ class DialogRuntime:
         gfx.draw_text(self._font, "\n".join(shown[:MAX_LINES]), panel[0] + pad + 20, panel[1] + pad)
         if self._speaker:
             self._draw_speaker(gfx, panel)
-        if self.waiting and self._current is not None:
+        if self.waiting and self._current is not None and not self.options:
             for i, half in enumerate((8, 6, 4, 2)):         # a triangle pointing down
                 gfx.draw_rect((panel[0] + panel_w - 24 - half, panel[1] + panel[3] - 22 + i * 3, half * 2, 3),
                               self._border_color)
+
+        if self.choosing:
+            self._draw_answers(gfx, size or gfx.size)
+
+    # ----- Answers ----- #
+    def answer_places(self, size: tuple[int, int]) -> list[Rect]:
+        """Where each answer is drawn on a screen of this size: above the box, at its right."""
+        x, y, width, _ = self.panel(size)
+        texts = [self._answer_text(option, width) for option in self.options]
+        sizes = [self._font.measure(text) for text in texts]
+        w = round(max((w for w, _ in sizes), default=0)) + 52
+        bottom, places = round(y) - self.speaker_height - 4, []
+        for _, h in reversed(sizes):
+            places.insert(0, Rect(round(x) + width - w, bottom - round(h) - 8, w, round(h) + 8))
+            bottom = places[0].y - 4
+        return places
+
+    def answer_at(self, point: tuple[float, float], size: tuple[int, int]) -> int | None:
+        """The answer under a point of a screen of this size."""
+        if not self.choosing:
+            return None
+        return next((i for i, p in enumerate(self.answer_places(size))
+                     if p.x <= point[0] < p.right and p.y <= point[1] < p.bottom), None)
+
+    def _answer_text(self, option: str, width: int) -> str:
+        return "\n".join(self._font.wrap(option, width * 0.6)[:MAX_ROWS])
+
+    def _draw_answers(self, gfx: Gfx, size: tuple[int, int]) -> None:
+        width = self.panel(size)[2]
+        for i, (option, place) in enumerate(zip(self.options, self.answer_places(size))):
+            chosen = i == self.selected
+            gfx.draw_rect(tuple(place), (40, 40, 40, 235) if chosen else (0, 0, 0, 200))
+            gfx.draw_rect(tuple(place), (255, 255, 255, 255) if chosen else self._border_color, thickness=2)
+            if chosen:
+                for row, half in enumerate((8, 6, 4, 2)):       # a triangle pointing right
+                    gfx.draw_rect((place.x + 12 + row * 3, place.centery - half, 3, half * 2), (255, 255, 255, 255))
+            gfx.draw_text(self._font, self._answer_text(option, width), place.x + 36, place.y + 4)
 
     def _draw_speaker(self, gfx: Gfx, panel: tuple[float, float, int, int]) -> None:
         """Who speaks, in a small box above the left of the other one."""
@@ -194,7 +279,13 @@ class DialogRuntime:
             self.stop()
             return
         node = self._current.node
-        if isinstance(node, DialogParagraph):
+        if self.options and not self._autorun:
+            self._current = self._current.children[self.selected]
+            self._lines = []
+            self._char_index = 0
+            self._prepare_current()
+            return
+        if isinstance(node, DialogParagraph) or self._is_text(node):
             if not self._current.children:
                 self.stop()
                 return
@@ -231,8 +322,10 @@ class DialogRuntime:
         if node is None:
             self.stop()
             return
-        if isinstance(node, DialogParagraph):
-            self._lines, self._speaker = list(node.lines) or [""], node.speaker
+        if isinstance(node, DialogParagraph) or isinstance(node, DialogOption) and not self._autorun:
+            text = node.paragraph if isinstance(node, DialogOption) else node
+            self._lines, self._speaker = list(text.lines) or [""], text.speaker
+            self.selected, self._shown_for = 0, 0.0
             line_count = max(1, len(self._lines))
             total_chars = self._total_chars()
             self._time_left = max(self._seconds_per_line * line_count,
@@ -253,6 +346,10 @@ class DialogRuntime:
             self._prepare_current()
             return
         self.stop()
+
+    def _is_text(self, node: object) -> bool:
+        """A choice without any answer goes on as a text."""
+        return isinstance(node, DialogOption) and not node.options_names and not self._autorun
 
     def _total_chars(self) -> int:
         return sum(len(line) for line in self._lines)
