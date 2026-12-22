@@ -272,7 +272,8 @@ def camera_system(engine: Engine, level: Level, dt: float) -> None:
     if eid is None or getattr(level, "camera_held", False):
         return
 
-    rect: Rect = engine.get_component(eid, C.HITBOX).rect
+    watched = getattr(level, "watched", None)
+    rect: Rect = engine.get_component(eid if watched is None else watched, C.HITBOX).rect
     follow: CameraFollow = engine.get_component(eid, C.CAMERAFOLLOW)
 
     cam = level.camera

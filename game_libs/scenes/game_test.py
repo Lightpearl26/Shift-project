@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pyvkgame import keys
+
 from .. import logger
 from ..level_session import LevelSession, apply_player_controls
 from ..managers.event import KeyState
@@ -62,6 +64,8 @@ class GameTestScene(BaseScene):
 
     def handle_events(self) -> None:
         """Handle scene-specific events (inputs are applied during update)."""
+        if self.event_manager.window.keyboard.pressed(keys.F2):
+            self.session.swap()
         if self.event_manager.get_keys().get("PAUSE") == KeyState.PRESSED:
             self.scene_manager.get_scene("PauseMenu").paused = self.name
             self.scene_manager.change_scene('PauseMenu',

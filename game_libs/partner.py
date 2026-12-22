@@ -23,9 +23,7 @@ from typing import TYPE_CHECKING
 # import game_libs
 from . import logger
 from .assets_registry import AssetsRegistry
-from .cinematic.stage import move, restart
 from .ecs_core.ai.components import Idle
-from .ecs_core.physics import Body
 from .geometry import Vector2
 from .header import ComponentTypes as C
 
@@ -68,6 +66,8 @@ def summon(level: Level) -> EntityData | None:
     sora, engine = find(level), level.engine
     if sora is not None:
         return sora
+    from .cinematic.stage import move           # the physics import this module, through the managers
+    from .ecs_core.physics import Body
     known = set(engine.get_entities_with())
     try:
         sora = AssetsRegistry.new_entity(engine, {"name": KIND})
@@ -104,6 +104,7 @@ def give_back(level: Level) -> None:
 
 def _hand_over(level: Level, eid: int, source: str) -> None:
     """Change who directs an entity; nothing the last one had started goes on."""
+    from .cinematic.stage import restart        # as in summon()
     engine = level.engine
     if engine.has_component(eid, C.AI):
         restart(level, eid)

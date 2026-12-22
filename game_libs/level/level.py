@@ -45,6 +45,7 @@ class Level:
     ai_errors: dict[int, str] = field(default_factory=dict)     # eid -> why its AI was stopped
     cinematic: str = ""                  # scene played when the level starts
     camera_held: bool = False            # a scene moves the camera
+    watched: Optional[int] = None        # who the camera follows instead of the player
     action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
 
     def find(self, id: str) -> EntityData | None:

@@ -10,19 +10,26 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import built-in modules
+from types import SimpleNamespace
+
 # import external modules
 import pyaudiogame as pa
 import pytest
+from pyvkgame import keys
 
 # import game_libs
 from game_libs import partner
+from game_libs.assets_registry import AssetsRegistry
 from game_libs.header import ComponentTypes as C
 from game_libs.managers.audio import AudioManager
 from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
 from game_libs.navigation import service
+from game_libs.scenes.game_test import GameTestScene
 
-from .helpers_scene import CAVE_HERO, FLOOR_Y, Hands, entity, forget_prison, open_prison, pos, run
+from .helpers_scene import (CAVE_HERO, FLOOR_Y, HERO, LEVER, Hands, entity, forget_prison, open_prison, pos, run,
+                            write_cave)
 
 pytestmark = pytest.mark.gpu
 
@@ -41,6 +48,12 @@ def hands(dm, monkeypatch, tmp_path):
 def sora(x: float = 1200, id: str = "sora") -> dict:
     """Sora, whose script walks to the hero."""
     return entity(x, FLOOR_Y, id, kind="Acolyte")
+
+
+def seen(session, id: str) -> bool:
+    """The centre of an entity is in the picture."""
+    view = session.level.camera.rect
+    return view.left <= pos(session, id)[0] <= view.right
 
 
 # ----- Taken, given back ----- #
@@ -86,3 +99,100 @@ def test_sora_whose_script_failed_can_be_taken(hands) -> None:
     session = open_prison(sora())
     session.level.ai_errors[session.level.find("sora").eid] = "ValueError: x"
     assert partner.take(session.level)
+
+
+# ----- Alone: F2 ----- #
+def test_f2_gives_the_keys_to_sora_then_back(hands) -> None:
+    session = open_prison(sora())
+    hero, x = pos(session, "player")[0], pos(session, "sora")[0]
+    assert session.swap() and session.named == "Sora"
+    hands.down = {"RIGHT"}
+    run(session, 1)
+    assert pos(session, "sora")[0] > x + 50 and abs(pos(session, "player")[0] - hero) < 2
+    assert session.swap() and session.named == "Kael"
+    run(session, 1)
+    assert pos(session, "player")[0] > hero + 50
+
+
+def test_the_hero_left_does_not_go_on(hands) -> None:
+    session = open_prison(sora(), hero=CAVE_HERO)
+    hands.down = {"RIGHT", "JUMP"}
+    run(session, 0.1)
+    session.swap()
+    run(session, 1.5)
+    assert abs(pos(session, "player")[1] - FLOOR_Y) <= 1
+    x = pos(session, "player")[0]
+    run(session, 1)
+    assert abs(pos(session, "player")[0] - x) < 2
+
+
+def test_the_camera_follows_who_is_directed(hands) -> None:
+    session = open_prison(sora(2000))
+    session.swap()
+    run(session, 3)
+    assert seen(session, "sora")
+    session.swap()
+    run(session, 3)
+    assert seen(session, "player")
+
+
+def test_the_name_goes_away(hands) -> None:
+    session = open_prison(sora())
+    session.swap()
+    run(session, 1.9)
+    assert session.named == "Sora"
+    run(session, 0.2)
+    assert session.named == ""
+
+
+def test_no_swap_during_a_scene(hands) -> None:
+    session = open_prison(sora(), entity(1300, FLOOR_Y, "e1"), start="evasion")
+    run(session, 0.2)
+    assert session.cinematic.active and not session.swap()
+
+
+def test_no_swap_without_sora(hands, monkeypatch) -> None:
+    session = open_prison(entity(1200, FLOOR_Y, "e1"))
+
+    def missing(name: str):
+        raise FileNotFoundError(name)
+
+    monkeypatch.setattr(AssetsRegistry, "load_blueprint", missing)
+    assert not session.swap() and session.named == ""
+    run(session, 0.5)
+
+
+def test_the_hand_comes_back_when_sora_disappears(hands) -> None:
+    session = open_prison(sora())
+    session.swap()
+    session.engine.absent.add(session.level.find("sora").eid)
+    run(session, 0.1)
+    assert partner.directed(session.level) is None and session.level.watched is None
+
+
+def test_only_the_hero_answers_action(hands) -> None:
+    session = open_prison(sora(), entity(HERO[0] + 60, FLOOR_Y, "lever", script="lever"), scripts={"lever": LEVER})
+    run(session, 0.1)
+    assert session.level.action.near is not None
+    session.swap()
+    run(session, 0.1)
+    assert session.level.action.near is None
+
+
+def test_a_new_level_starts_with_the_hero(hands) -> None:
+    session = open_prison(sora())
+    write_cave(sora())
+    session.swap()
+    session.go_to("Grotte")
+    run(session, 2)
+    assert session.level.name == "Grotte"
+    assert partner.directed(session.level) is None and session.level.watched is None
+
+
+def test_f2_is_read_by_the_scene_of_the_game(hands) -> None:
+    scene, asked = GameTestScene(), []
+    scene.session = SimpleNamespace(swap=lambda: asked.append(True))
+    scene.event_manager = SimpleNamespace(
+        get_keys=dict, window=SimpleNamespace(keyboard=SimpleNamespace(pressed=lambda key: key == keys.F2)))
+    scene.handle_events()
+    assert asked == [True]

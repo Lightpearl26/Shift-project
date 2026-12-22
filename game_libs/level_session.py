@@ -21,7 +21,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from . import config, logger
+from . import config, logger, partner
 from .assets_registry import AssetsRegistry
 from .cinematic.overlay import draw_overlay
 from .dialog.runtime import DialogRuntime
@@ -46,15 +46,18 @@ if TYPE_CHECKING:
 
 MAX_SUBSTEPS: int = 5       # logic ticks caught up in one frame, at most
 MUSIC_FADE_MS: int = 500
+NAME_TIME: float = 2.0      # seconds the name of who is directed stays, after a change
 DIALOG_KEYS: tuple[str, ...] = ("JUMP", "ACTION")       # those that go on during a scene
 
 
-def apply_player_controls(engine: Engine, keys: dict) -> None:
-    """Push the input devices' key states into entities controlled by the player."""
+def apply_player_controls(engine: Engine, keys: dict, partner_keys: dict | None = None) -> None:
+    """Push the key states of each player into the entities they control."""
     for eid in engine.get_entities_with(C.CONTROLLED):
         controlled = engine.get_component(eid, C.CONTROLLED)
         if controlled.source == "player":
             controlled.key_state = dict(keys)
+        elif controlled.source == partner.SOURCE:
+            controlled.key_state = dict(partner_keys or {})
 
 
 # ----- LevelSession class ----- #
@@ -70,6 +73,7 @@ class LevelSession:
         - travel (Travel | None): On the way from a level to another.
         - failed (list[tuple[str, str]]): What could not be shown since load(): ("cinematic" or
           "level", its name).
+        - named (str): Name to show: who has just been taken with swap().
     """
 
     def __init__(self, level_name: str, scenes: bool = True) -> None:
@@ -86,6 +90,8 @@ class LevelSession:
         self.travel: Travel | None = None       # the black between two levels
         self._left: LeftLevel | None = None     # the level of the game, during a scene somewhere else
         self._late: bool = False                # the next time given counts the loading of a level
+        self.named: str = ""
+        self._named_for: float = 0.0
         self.level_name: str = level_name
         self.engine: Engine = Engine()
         self.level: Level | None = None
@@ -161,6 +167,32 @@ class LevelSession:
         elif category == "bgs" and self.bgs:
             AudioManager.stop("bgs", self.bgs, fadeout_ms=MUSIC_FADE_MS)
 
+    # ----- Who is directed ----- #
+    def swap(self) -> bool:
+        """Direct Sora instead of Kael, or Kael again. False when it is not possible now."""
+        level = self.level
+        if level is None or self.travel is not None or self.cinematic is not None and self.cinematic.active:
+            return False
+        if partner.directed(level) is not None:
+            self._back_to_hero()
+            self._name("Kael")
+            return True
+        count = len(level.entities)
+        taken = partner.take(level)
+        if len(level.entities) > count:         # finding its ways may have taken seconds
+            self._late = True
+        if taken:
+            level.watched = partner.directed(level)
+            self._name("Sora")
+        return taken
+
+    def _back_to_hero(self) -> None:
+        partner.give_back(self.level)
+        self.level.watched = None
+
+    def _name(self, name: str) -> None:
+        self.named, self._named_for = name, NAME_TIME
+
     # ----- Frame ----- #
     def update(self, dt: float) -> None:
         """Advance the simulation by dt seconds, in fixed steps."""
@@ -170,8 +202,12 @@ class LevelSession:
             dt, self._late = 0.0, False
         if self.travel is not None and not self._fade(self.travel, dt):
             return
+        self._named_for -= dt
+        if self._named_for <= 0:
+            self.named = ""
         self._accumulator += dt
-        AudioManager.set_listener(*self.engine.get_component(self.level.player.eid, "Hitbox").pos)
+        heard = self.level.player.eid if self.level.watched is None else self.level.watched
+        AudioManager.set_listener(*self.engine.get_component(heard, "Hitbox").pos)
 
         if self._fixed_dt <= 0.0:
             self._step(EventManager.get_keys(), dt)
@@ -210,13 +246,16 @@ class LevelSession:
         self._waited = {key for key in self._waited if keys.get(key) or not keys}
         keys = {key: KeyState.RELEASED if key in self._waited else state for key, state in keys.items()}
         action = self.level.action
-        action.near = None if busy or self._leaving else look(self.level)
+        if not busy and self.level.watched in self.engine.absent:       # a scene has hidden it
+            self._back_to_hero()
+        alone = self.level.watched is not None              # the only player directs Sora
+        action.near = None if busy or alone or self._leaving else look(self.level)
         if action.near is not None and keys.get("ACTION") == KeyState.PRESSED:
             action.asked = action.near
             if keys.get("JUMP") == KeyState.PRESSED:        # the same button: it answers, and does not jump
                 keys["JUMP"] = KeyState.RELEASED
                 self._waited.add("JUMP")
-        apply_player_controls(self.engine, keys)
+        apply_player_controls(self.engine, {} if alone else keys, keys if alone else None)
         self.engine.update(self.level, dt)
         action.asked = None
 
