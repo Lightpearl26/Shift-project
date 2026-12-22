@@ -1,0 +1,30 @@
+{
+    "label": "Poursuivant",
+    "components": [
+        "Hitbox",
+        "Velocity",
+        "XDirection",
+        "Walk",
+        "AI",
+        "Mass",
+        "State",
+        "Jump",
+        "Properties",
+        "NextPosition",
+        "MapCollision",
+        "EntityCollision",
+        "WallSticking"
+    ],
+    "overrides": {
+        "Hitbox": {"width": 48, "height": 48},
+        "Velocity": {"x": 0, "y": 0},
+        "XDirection": {"value": 1},
+        "Walk": {"walk_speed": 150, "run_speed": 600},
+        "Mass": {"value": 60},
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "example",
+            "args": {}
+        }
+    }
+}

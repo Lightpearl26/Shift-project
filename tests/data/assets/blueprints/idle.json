@@ -1,0 +1,20 @@
+{
+    "label": "Personnage immobile",
+    "components": [
+        "State",
+        "Properties",
+        "Hitbox",
+        "Velocity",
+        "NextPosition",
+        "XDirection",
+        "Mass",
+        "AI",
+        "Walk",
+        "MapCollision",
+        "EntityCollision"
+    ],
+    "overrides": {
+        "Mass": {"value": 60.0},
+        "Hitbox": {"width": 48, "height": 96}
+    }
+}

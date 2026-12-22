@@ -11,6 +11,7 @@ ________________________________________________________________________________
 """
 
 # import built-in modules
+import json
 from pathlib import Path
 
 # import external modules
@@ -27,8 +28,10 @@ from game_libs.managers.event import KeyState
 from game_libs.rendering.entity_renderer import EntityRenderer
 
 from .helpers_ecs import DT, FLOOR, _ai, _body, _level
+from .helpers_editor import FROZEN
 
 gpu = pytest.mark.gpu
+LEVELS = FROZEN / "levels"
 WALK = "page:\n    condition: True\n    commands:\n        move_right 400\n"
 
 
@@ -142,8 +145,9 @@ def test_the_map_of_a_level_is_its_own(loaded) -> None:
 
 
 @gpu
-@pytest.mark.parametrize("name", sorted(p.stem for p in Path("assets/levels").glob("*.json")))
-def test_levels_without_ids_load_as_before(dm, name) -> None:
+@pytest.mark.parametrize("name", sorted(p.stem for p in LEVELS.glob("*.json")))
+def test_levels_without_ids_load_as_before(loaded, name) -> None:
+    AssetsRegistry.set_memory("level", name, json.loads((LEVELS / f"{name}.json").read_text(encoding="utf-8")))
     level = AssetsRegistry.load_level(name, Engine(), nav=False)
     assert level.player.id == "player" and level.cinematic == ""
     assert all(entity.id == "" for entity in level.entities)

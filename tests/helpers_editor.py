@@ -18,12 +18,14 @@ from pathlib import Path
 import pyvkgame as pv
 from pyvkgame import keys
 
-DATA_FOLDERS = ("levels", "tilemaps", "tilesets/data", "tilesets/graphics", "ai_scripts", "dialogs",
-                "blueprints", "sprites", "fonts", "shaders", "Editor")
+DATA_FOLDERS = ("tilesets/data", "tilesets/graphics", "ai_scripts/templates", "fonts", "shaders",
+                "Editor")
+FROZEN = Path(__file__).parent / "data/assets"      # levels, entities... that change with the game
 
 
 def copy_project(root: Path) -> Path:
-    """Copy the assets the editor reads into root."""
+    """Copy the assets the editor reads into root, with levels that stay the same for the tests."""
+    shutil.copytree(FROZEN, root / "assets")
     for folder in DATA_FOLDERS:
         shutil.copytree(Path("assets") / folder, root / "assets" / folder)
     return root

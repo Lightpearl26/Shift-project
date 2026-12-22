@@ -1,0 +1,96 @@
+{
+    "tilemap": "tests",
+    "systems": [
+        "tile_animation_system",
+        "ai_system",
+        "player_control_system",
+        "drag_system",
+        "gravity_system",
+        "jump_system",
+        "movement_system",
+        "entity_action_system",
+        "move_prediction_system",
+        "map_collision_system",
+        "entity_collision_system",
+        "sync_hitbox_system",
+        "camera_system",
+        "animation_system"
+    ],
+    "player": {
+        "Hitbox": {
+            "x": 45,
+            "y": 275
+        }
+    },
+    "camera": {
+        "x": 0.0,
+        "y": 0.0
+    },
+    "entities": [
+        {
+            "name": "TestAI_ifelse",
+            "overrides": {
+                "Hitbox": {
+                    "x": 487,
+                    "y": 393,
+                    "width": 48,
+                    "height": 48
+                },
+                "AI": {
+                    "args": {
+                        "target_x": 552,
+                        "target_y": 408,
+                        "wait_time": 0.5
+                    },
+                    "name": "AIPageLogic",
+                    "script": "example"
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {"x": 120, "y": 275}
+            },
+            "sprite": "cave_bricks"
+        },
+        {
+            "name": "TestAI",
+            "overrides": {
+                "Hitbox": {
+                    "x": 361,
+                    "y": 392,
+                    "width": 48,
+                    "height": 48
+                },
+                "AI": {
+                    "args": {
+                        "target1_x": 552,
+                        "target1_y": 408,
+                        "target2_x": 360,
+                        "target2_y": 408,
+                        "wait_time": 0.5
+                    },
+                    "name": "AIPageLogic",
+                    "script": "patrol"
+                }
+            }
+        },
+        {
+            "name": "TestAI",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1120,
+                    "y": 625,
+                    "width": 48,
+                    "height": 48
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "dialog_trigger",
+                    "args": {}
+                }
+            }
+        }
+    ]
+}
