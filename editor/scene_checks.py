@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 
 STEP: float = 0.05          # seconds between two places of a character looked at
 SOUNDS: dict[str, str] = {"se": "Le son", "bgm": "La musique", "bgs": "L'ambiance sonore"}
+_kept: dict[str, tuple[dict, Cinematic]] = {}       # scenes of the files, not to read them again at each check
 Solid = Callable[[float, float, float, float, dict[Cell, int]], bool]
 
 
@@ -75,7 +76,12 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: b
 def _read(checker: _Checker, name: str) -> Cinematic:
     """A scene as it is now. StorageError or ValueError when it cannot be used."""
     doc = checker.model.documents.get(("cinematic", name))
-    return parse(name, doc.data if doc else checker.model.storage.read("cinematic", name))
+    if doc:                                     # its data changes in place: nothing to compare it with
+        return parse(name, doc.data)
+    data = checker.model.storage.read("cinematic", name)
+    if name not in _kept or _kept[name][0] != data:
+        _kept[name] = data, parse(name, data)
+    return _kept[name][1]
 
 
 # ----- What follows ----- #

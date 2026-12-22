@@ -649,6 +649,18 @@ def test_the_end_is_that_of_the_last_passages(staged) -> None:
     assert staged(data=left) == []              # the end of « Début » is never played
 
 
+def test_a_scene_changed_on_the_disk_is_read_again(staged, model) -> None:
+    good, wrong = scene(actor("e1", {"t": 0, "pos": [800, FLOOR_Y]})), scene(actor("e9", {"t": 0, "pos": None}))
+    assert staged(data=good) == []
+    model.storage.write("cinematic", "evasion", wrong)
+    problem, = [p for p in check(model) if p.scene]
+    assert "n'est plus dans le niveau" in problem.message
+    model.storage.write("cinematic", "evasion", good)
+    assert not [p for p in check(model) if p.scene]
+    model.set_cinematic("evasion", wrong, "Changer")                                # not saved
+    assert [p for p in check(model) if p.scene]
+
+
 def test_checking_stays_quick(staged, model) -> None:
     """20 scenes of 4 passages of 10 tracks of 10 keys, all of them launched by the level."""
     keys = [{"t": t, "pos": [600 + 40 * (t % 10), FLOOR_Y], **({"ease": "smooth"} if t else {})} for t in range(10)]
