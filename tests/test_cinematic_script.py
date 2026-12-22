@@ -14,8 +14,8 @@ import pytest
 
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
-from game_libs.cinematic.script import (Cinematic, CinematicError, Shot, cuts, frame_at, last_music, parse,
-                                        sounds_between, stops, ways)
+from game_libs.cinematic.script import (Cinematic, CinematicError, Shot, cuts, frame_at, last_music, links, parse,
+                                        sounds_between, stops, wave, ways)
 
 from . import helpers_scene as h
 
@@ -206,7 +206,7 @@ def test_ways_of_a_loop_end() -> None:
     [h.passage("A"), h.passage("A")],
     [h.passage("A", next={"passage": "Z"})],
     [h.passage("A", {"kind": "dialog", "keys": [{"t": 0, "dialog": "d", "answers": {"Oui": "Z"}}]})],
-    [h.passage("A", next={"level": "x"})]])
+    [h.passage("A", next={"map": "x"})]])
 def test_links_that_cannot_be_followed(passages) -> None:
     with pytest.raises(CinematicError, match="« s »"):
         parse("s", h.scene(passages=passages))
@@ -240,3 +240,48 @@ def test_a_pose_is_given_up_when_asked() -> None:
     left = frame_at(parse("s", h.scene(h.actor("e1", {"t": 0, "pos": [1, 2], "anim": "crouch"}))).passages[0], 4, {})
     free = parse("s", h.scene(h.actor("e1", {"t": 1, "anim": None}))).passages[0]
     assert [frame_at(free, t, {}, left).actors["e1"].anim for t in (0, 1)] == ["crouch", "idle"]
+
+
+# ----- Zoom, shake, next level ----- #
+def lens(*keys: dict) -> dict:
+    return {"kind": "camera", "keys": list(keys)}
+
+
+def test_zoom_and_shake_glide() -> None:
+    part = passage(lens({"t": 1, "zoom": 1, "shake": 0}, {"t": 3, "zoom": 2, "shake": 1}))
+    assert [frame_at(part, t, BASES).zoom for t in (0, 1, 2, 3, 4)] == [1, 1, 1.5, 2, 2]
+    middle = frame_at(part, 2, BASES)
+    assert middle.shake == 0.5 and middle.camera is None
+
+
+def test_zoom_does_not_move_the_camera() -> None:
+    part = passage(lens({"t": 0, "pos": [0, 0]}, {"t": 1, "zoom": 2}, {"t": 2, "pos": [100, 0]}))
+    assert frame_at(part, 1, BASES).camera.start == (50, 0)
+
+
+def test_a_passage_keeps_the_zoom_of_the_last_one() -> None:
+    left = frame_at(passage(lens({"t": 0, "zoom": 2, "shake": 1})), 4, BASES)
+    now = frame_at(passage(), 0, BASES, left)
+    assert (now.zoom, now.shake) == (2, 1)
+
+
+@pytest.mark.parametrize("key", [{"zoom": 0.9}, {"zoom": 3.1}, {"zoom": "2"}, {"shake": 1.5}])
+def test_zoom_out_of_reach(key) -> None:
+    with pytest.raises(CinematicError, match="« evasion »"):
+        passage(lens({"t": 0, **key}))
+
+
+def test_a_passage_may_lead_to_a_level() -> None:
+    part = parse("s", h.scene(passages=[h.passage("A", next={"level": "Grotte"})])).passages[0]
+    assert part.next == ("level", "Grotte") and links(part) == []
+
+
+def test_the_shake_depends_on_the_instant_only() -> None:
+    waves = [wave(t / 20) for t in range(200)]
+    assert waves == [wave(t / 20) for t in range(200)] and len(set(waves)) > 15
+    assert all(abs(x) <= 1 and abs(y) <= 1 for x, y in waves)
+
+
+def test_a_sudden_zoom_is_a_cut() -> None:
+    part = passage(lens({"t": 1, "zoom": 1}, {"t": 2, "zoom": 2}, {"t": 3, "zoom": 3, "ease": "step"}))
+    assert [cuts(part, t - 0.05, t) for t in (1, 2, 3)] == [True, False, True]

@@ -386,7 +386,7 @@ def _changes(cinematic: Cinematic) -> Iterator[list[dict[Cell, int]]]:
             if target not in crossed:
                 for changes in along(cinematic.passage(target), crossed):
                     yield until(passage, t) + changes
-        if passage.next is None or passage.next[0] == "cinematic" or passage.next[1] in crossed:
+        if passage.next is None or passage.next[0] != "passage" or passage.next[1] in crossed:
             yield until(passage, passage.length)
 
     return along(cinematic.passages[0], ())

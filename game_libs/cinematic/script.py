@@ -17,7 +17,7 @@ from collections import deque
 from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import takewhile
-from math import isfinite
+from math import isfinite, pi, sin
 from operator import attrgetter
 from typing import Callable, Iterator
 
@@ -28,8 +28,11 @@ Bases = dict[str, Point]        # id of an entity, or "camera" -> its place when
 KINDS: tuple[str, ...] = ("camera", "entity", "tiles", "dialog", "sound", "screen")
 EASES: tuple[str, ...] = ("linear", "smooth", "step", "jump")       # how a key is reached
 ANIMATIONS: tuple[str, ...] = ("idle", "walk", "fall", "jump", "crouch", "hang", "wall", "climb", "dash")
+FOLLOWERS: tuple[str, ...] = ("passage", "cinematic", "level")      # what can come after a passage
 CAMERA: str = "camera"
 MAX_LENGTH: float = 3600.0      # seconds
+MAX_ZOOM: float = 3.0
+SHAKES: tuple[int, int] = (6, 7)        # back and forth per second, across and up: slow enough for the logic ticks
 TRIES: int = 2000               # ways looked at between two passages
 MIN_ARC: float = 48.0           # height of a jump above the higher of its two ends, in pixels
 
@@ -66,7 +69,7 @@ class Passage:
     name: str
     length: float
     tracks: tuple[Track, ...]
-    next: tuple[str, str] | None = None     # ("passage" or "cinematic", its name); None: the end
+    next: tuple[str, str] | None = None     # ("passage", "cinematic" or "level", its name); None: the end
 
 
 @dataclass(frozen=True)
@@ -109,6 +112,8 @@ class Frame:
     tiles: dict[Cell, int]
     black: float
     bars: float
+    zoom: float = 1.0
+    shake: float = 0.0
 
 
 # ----- Reading ----- #
@@ -138,7 +143,7 @@ def _passage(data: object, check: Callable[[bool, str], None]) -> Passage:
     read = tuple(_track(track, check) for track in tracks)
     last = max((key.t for track in read for key in track.keys), default=0)
     after = data.get("next")
-    check(after is None or isinstance(after, dict) and len(after) == 1 and next(iter(after)) in ("passage", "cinematic")
+    check(after is None or isinstance(after, dict) and len(after) == 1 and next(iter(after)) in FOLLOWERS
           and all(map(_is_name, after.values())), "suite d'un passage illisible")
     return Passage(str(data.get("name") or ""), max(length, last), read, next(iter(after.items())) if after else None)
 
@@ -188,6 +193,10 @@ def _is_share(value: object) -> bool:
     return _number(value) and 0 <= value <= 1
 
 
+def _is_zoom(value: object) -> bool:
+    return _number(value) and 1 <= value <= MAX_ZOOM
+
+
 def _are_cells(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(cell, list) and len(cell) == 3
                                            and all(type(n) is int for n in cell) for cell in value)
@@ -203,7 +212,7 @@ def _is_text(value: object) -> bool:
 
 # kind of track -> what its keys may hold, and whether one of them is needed
 _RULES: dict[str, tuple[dict[str, Callable[[object], bool]], bool]] = {
-    "camera": ({"pos": _is_place, "follow": _is_name}, True),
+    "camera": ({"pos": _is_place, "follow": _is_name, "zoom": _is_zoom, "shake": _is_share}, True),
     "entity": ({"pos": _is_place, "facing": lambda v: type(v) is int and v in (-1, 1),
                 "anim": lambda v: v is None or v in ANIMATIONS, "visible": lambda v: isinstance(v, bool),
                 "sprite": _is_name}, False),
@@ -217,25 +226,37 @@ _RULES: dict[str, tuple[dict[str, Callable[[object], bool]], bool]] = {
 # ----- An instant ----- #
 def frame_at(passage: Passage, t: float, bases: Bases, before: Frame | None = None) -> Frame:
     """What a passage shows at an instant. bases: see Bases; before: what the last passage left."""
-    actors, camera, tiles, screen = {}, None, {}, {"black": 0.0, "bars": 0.0}
+    actors, camera, tiles, screen, lens = {}, None, {}, {"black": 0.0, "bars": 0.0}, {"zoom": 1.0, "shake": 0.0}
     if before is not None:
         actors = {id: replace(actor, anim=actor.pose or "idle") for id, actor in before.actors.items()}
         camera, tiles, screen = before.camera, dict(before.tiles), {"black": before.black, "bars": before.bars}
+        lens = {"zoom": before.zoom, "shake": before.shake}
     for track in passage.tracks:
         if track.kind == "entity":
             actors[track.target] = _actor(track, t, bases, actors.get(track.target, Actor()))
         elif track.kind == "camera":
             camera = _shot(track, t, bases) or camera
+            _glide(track, t, lens)
         elif track.kind == "tiles":
             for key in _reached(track, t, "cells"):
                 tiles.update(key.values["cells"])
         elif track.kind == "screen":
-            for name in screen:
-                a, b, u = _around(track, t, name)
-                if a is not None:
-                    start = a.values[name]
-                    screen[name] = start + ((b.values[name] - start) * u if b is not None else 0)
-    return Frame(actors, camera, tiles, screen["black"], screen["bars"])
+            _glide(track, t, screen)
+    return Frame(actors, camera, tiles, **screen, **lens)
+
+
+def _glide(track: Track, t: float, values: dict[str, float]) -> None:
+    """Give these values what the track asks at an instant; before its first key, they stay."""
+    for name in values:
+        a, b, u = _around(track, t, name)
+        if a is not None:
+            start = a.values[name]
+            values[name] = start + ((b.values[name] - start) * u if b is not None else 0)
+
+
+def wave(t: float) -> Point:
+    """Where a shaking camera is, from -1 to 1 along each axis: always the same at an instant."""
+    return sin(2 * pi * SHAKES[0] * t), sin(2 * pi * SHAKES[1] * t + 1)
 
 
 def _reached(track: Track, t: float, name: str) -> Iterator[Key]:
@@ -403,6 +424,7 @@ def cuts(passage: Passage, t0: float, t1: float) -> bool:
     """Something changes place at once after t0, up to t1 included: it is not to be drawn moving."""
     for track in passage.tracks:
         placed = [key for key in track.keys if "pos" in key.values or "follow" in key.values]
-        if any(t0 < key.t <= t1 and (i == 0 or key.ease == "step") for i, key in enumerate(placed)):
-            return True
+        for keys in (placed, track.about.get("zoom", ())):
+            if any(t0 < key.t <= t1 and (i == 0 or key.ease == "step") for i, key in enumerate(keys)):
+                return True
     return False
