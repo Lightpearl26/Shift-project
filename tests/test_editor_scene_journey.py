@@ -21,6 +21,7 @@ from pyvkgame import keys
 
 # import game_libs
 from game_libs import config
+from game_libs.ecs_core.ai.vocabulary import COMMANDS, CONDITIONS
 from game_libs.header import ComponentTypes as C
 from game_libs.level_session import LevelSession
 from game_libs.managers.audio import AudioManager
@@ -29,7 +30,7 @@ from game_libs.managers.audio import AudioManager
 from editor import scene_edits as edits
 from editor.entity_settings import behaviours
 
-from .helpers_scene import FLOOR_Y, actor, entity, passage, run, scene
+from .helpers_scene import FLOOR_Y, HERO, actor, cave, entity, passage, pos, run, scene, until
 from .test_editor_scene import stage            # noqa: F401 (fixture)
 from .test_editor_scene_passages import pick as choose
 from .test_editor_timeline import spot
@@ -392,6 +393,93 @@ def test_the_prison_with_a_choice(app, window) -> None:
         drive.key(keys.ESCAPE)
         assert app.mode == "edit" and not app.model.dirty
     assert ends[0][1:] == ends[1][1:] and ends[0][0] == pytest.approx(ends[1][0], abs=8)
+
+
+def answers_action(app, rank: int, name_of_it: str, scene_said: str) -> None:
+    """An entity gets a behaviour of its own: when the player presses Action near it, play a scene."""
+    drive = app.drive
+    click(app, "tab:entities")
+    app.tools.entities.chosen = [rank]
+    drive.frame(2)
+    drive.move(*app._layout()[2].center)
+    drive.scroll(-50)
+    drive.frame()
+    pick(app, f"entity:{rank}:script", "templates/saut", [name for name, _ in behaviours(app)])
+    drive.move(*app._layout()[2].center)
+    drive.scroll(-50)
+    drive.frame()
+    click(app, f"entity:{rank}:edit")
+    name(app, name_of_it)
+    while app.blocks.script.situations[0].blocks:
+        click(app, "block:0.0")
+        drive.key(keys.DELETE)
+        drive.frame()
+    click(app, "situation:0")
+    choose(app, "block:0:if0", next(one.text for one in CONDITIONS if one.name == "action_pressed").split("{")[0] + "…")
+    click(app, f"add:{next(i for i, one in enumerate(COMMANDS) if one.name == 'cinematic')}")
+    choose(app, "block:0.0:name", scene_said)
+    click(app, "blocks:close")
+
+
+def test_a_lever_a_memory_and_the_way_out(stage, window) -> None:      # noqa: F811
+    drive_to = HERO[0] + 200
+    app = stage(entity(HERO[0] - 60, FLOOR_Y, "e1", None), entity(drive_to, FLOOR_Y, "e2", None), opened=None,
+                more=cave(entity(1200, FLOOR_Y, "c1", None)))
+    drive = app.drive
+
+    # what is remembered happens in the cave, seen from close
+    app.open_level("Grotte")
+    click(app, "tab:scenes")
+    click(app, "new_scene")
+    name(app, "souvenir")
+    add_track(app, "Caméra")
+    go_to(app, 1)
+    fill(app, "track:zoom", "200")
+    drive.ctrl("s")
+    assert app.model.storage.read("cinematic", "souvenir")["level"] == "Grotte"
+
+    # the way out of the prison leads there
+    app.open_level("Prison")
+    drive.frame()
+    click(app, "tab:scenes")
+    click(app, "new_scene")
+    name(app, "sortie")
+    drive.frame()
+    choose(app, "passage:next", "Grotte")
+    answers_action(app, 0, "Levier", "souvenir (Grotte)")
+    answers_action(app, 1, "Porte", "sortie")
+    app.check_in = 0.0
+    drive.frame(2)
+    assert [p.message for p in app.problems if "calm" not in p.message] == []
+    drive.ctrl("s")
+    assert not app.model.dirty and app.message_error is False
+
+    # in the game: the lever, the cave seen from close, then back at the same place
+    session = play(app)
+    run(session, 0.5)
+    prison, (x, y) = session.level, pos(session, "player")
+    assert prison.action.near == prison.find("e1").eid
+    hold(window, session, keys.E, 0.1)
+    until(session, lambda: session.level.name == "Grotte")
+    until(session, lambda: session.level.camera.zoom == 2)
+    until(session, lambda: session.level is prison and session.travel is None)
+    assert pos(session, "player") == (x, y) and session.cinematic is None
+
+    # then the door, for good
+    window.inject_key(keys.D)
+    window.poll_events()
+    until(session, lambda: prison.action.near == prison.find("e2").eid)
+    window.inject_key(keys.D, down=False)
+    window.poll_events()
+    run(session, 0.2)
+    hold(window, session, keys.E, 0.1)
+    until(session, lambda: session.level.name == "Grotte" and session.travel is None)
+    assert session.main is session.level and session.cinematic is None
+    x, _ = pos(session, "player")
+    hold(window, session, keys.D, 0.5)
+    assert pos(session, "player")[0] > x
+    drive.key(keys.ESCAPE)
+    assert app.mode == "edit" and app.model.level.name == "Prison" and not app.model.dirty and app.play_problems == []
 
 
 # ----- Same scene in the editor and in the game ----- #

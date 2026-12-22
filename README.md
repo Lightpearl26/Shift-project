@@ -93,7 +93,7 @@ game: what it shows is what the game draws. Its interface is in French.
    there at that instant, and walks there from its previous point. A character without a track keeps
    following its behaviour.
 3. Drag the frame to move the camera, or draw a rectangle on an empty place of the map to change tiles
-   (bars that open…).
+   (bars that open…). The settings of the camera also have **Zoom** and **Secousse**, a shake.
 4. **+ Piste** adds the rest: dialogs, sounds, black and cinema bars. The right panel shows the
    settings of the point chosen. The scene waits for the end of each dialog.
 5. Drag the points to change when things happen, and the end mark to change the length.
@@ -117,6 +117,20 @@ The player can answer only during a scene: a dialog said by a behaviour stops at
 5. ▶ plays the scene through its passages: click an answer, or use Up, Down and Space.
 
 In the game, Up and Down choose an answer and Action gives it. Skipping a scene stops at each question.
+
+### Pressing Action, other levels
+
+1. **An entity answers Action.** In its behaviour, choose « le joueur appuie sur Action près de moi » as
+   the condition of a situation (« Quand… »), above « toujours ». Or start from the behaviour « Répond à
+   la touche Action », which says a dialog. In the game, the key to press is shown above the entity while
+   the player is close enough; only the nearest one answers.
+2. **A flashback** is a scene of another level. Open that level and make the scene there. Then come back,
+   and choose it like any other scene: its level is written after its name, « souvenir (Grotte) ». The
+   game fades to black, plays it there, then comes back where the player was; nothing has moved.
+3. **Going to another level.** In the settings of a scene, **À la fin**, **Aller au niveau**. The player
+   starts that level from its beginning.
+
+▶ stops at the end of a scene: what happens in another level is seen with F5.
 
 Unsaved work is copied to `cache/editor/` every minute and offered at the next start after a
 crash.
