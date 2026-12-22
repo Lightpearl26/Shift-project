@@ -233,6 +233,7 @@ class Link:
         try:
             with self._lock:
                 messages = self._session.receive(data)
+                self._inbox.extend(messages or ())
         except ProtocolError as e:
             logger.warning(f"[Link] {e}")
             self.close()
@@ -240,7 +241,6 @@ class Link:
         if messages is None:
             return
         self._heard, self._place = monotonic(), place       # its router may have moved it
-        self._inbox.extend(messages)
         if self._session.over is not None:
             self._end(self._session.over or LOST)
 

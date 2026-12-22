@@ -88,7 +88,7 @@ def clean(code: str) -> str:
 
 def pretty(code: str) -> str:
     """A code easy to read aloud: ABC-DEF."""
-    step = 3 if len(code) == HOME else 4 if len(code) == PRIVATE else 5
+    step = 3 if len(code) == HOME else 5 if len(code) == WIDE else 4
     return "-".join(code[i:i + step] for i in range(0, len(code), step))
 
 

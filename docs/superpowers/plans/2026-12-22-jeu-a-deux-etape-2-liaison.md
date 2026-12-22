@@ -10,6 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-22-jeu-a-deux-design.md`, sections « La partie en reseau » et « Tester vite ». Restent pour l'etape 3 : menus, pause partagee, noir commun pendant les chargements, messages de coupure a l'ecran.
 
+> **Change en cours de route (2026-12-22) :** UDP au lieu de TCP, code de partage, ouverture de la box et menus, comme
+> l'explique « Changements du 2026-12-22 » dans la conception. Elle l'emporte sur les taches 2 et 5 ci-dessous.
+
 ## Constats qui fixent le plan (verifies le 2026-12-22)
 
 - Une image de l'etat de 40 entites pese 1,6 Ko, soit 32 Ko/s. L'encoder, l'envoyer en local et la relire prend 0,06 ms.

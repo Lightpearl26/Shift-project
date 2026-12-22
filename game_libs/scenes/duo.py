@@ -92,9 +92,9 @@ class HostScene(MenuScene):
             return
         code = self._game.code
         if code:
-            gfx.draw_text(self._big, pretty(code), x, y + 100, SELECTED, center=True)
+            gfx.draw_text(self._big, pretty(code), x, y + 90, SELECTED, center=True)
         for i, line in enumerate(self.notes()):
-            gfx.draw_text(self._small, line, x, y + 160 + 32 * i, FAINT, center=True)
+            gfx.draw_text(self._small, line, x, y + 150 + 28 * i, FAINT, center=True)
         gfx.draw_text(self._small, "En attente de Sora...", x, gfx.size[1] * 3 // 4, WHITE, center=True)
 
 

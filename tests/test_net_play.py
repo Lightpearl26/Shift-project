@@ -70,8 +70,13 @@ class Duo:
         run(self.host, DT)
         if self.host.joined and self.link.alive:
             seen = self.host._link._session._states
-            soon(lambda: self.link._session._seen >= seen or not self.link.alive)
+            soon(lambda: self.seen() >= seen or not self.link.alive)
         self.guest._late = self.host._late = False
+
+    def seen(self) -> int:
+        """The last picture that has come to the guest."""
+        with self.link._lock:
+            return self.link._session._seen
 
     def together(self, seconds: float) -> None:
         for _ in range(round(seconds / DT)):
@@ -269,7 +274,7 @@ def test_a_level_changed_twice_quickly(world) -> None:
         duo.host._late = False
         for _ in range(12):
             run(duo.host, DT)
-    soon(lambda: duo.link._session._seen >= duo.host._link._session._states)
+    soon(lambda: duo.seen() >= duo.host._link._session._states)
     duo.together(0.5)
     assert duo.guest.level.name == duo.host.level.name == "Grotte" and duo.same()
 
@@ -354,7 +359,7 @@ def test_a_late_screen_catches_up(world, monkeypatch) -> None:
     for _ in range(60):
         run(duo.host, DT)
         sleep(0.002)
-    soon(lambda: duo.link._session._seen >= duo.host._link._session._states)
+    soon(lambda: duo.seen() >= duo.host._link._session._states)
     run(duo.guest, DT)
     assert pos(duo.guest, "player") == pytest.approx(pos(duo.host, "player"), abs=0.02)
 

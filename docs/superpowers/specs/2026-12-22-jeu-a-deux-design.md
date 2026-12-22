@@ -3,6 +3,25 @@
 Statut : valide par Franck le 2026-12-22. Les decisions marquees **[Franck]** ont ete prises par Franck ; celles marquees
 **[choix]** sont des choix de conception, valides avec le document.
 
+## Changements du 2026-12-22
+
+Decides par Franck apres validation ; ils l'emportent sur la suite du document.
+
+- **Menus :** « Lancer la partie » donne Kael et un code ; « Rejoindre la partie » demande ce code, etablit la connexion
+  puis donne Sora. Ils remplacent « Nouvelle partie » et la saisie d'une adresse. **[Franck]**
+- **Code :** le plus court possible, avec l'adresse brouillee dedans. **[Franck]** Alphabet de 32 signes sans 0, O, 1, I.
+  6 signes en `192.168.x.x`, 8 dans les autres reseaux prives, 10 par Internet en IPv4, 26 en IPv6. La cle est dans le jeu :
+  le code cache l'adresse a qui le lit, pas a qui demonte le jeu. Il ne passe jamais lui-meme sur le reseau.
+- **Internet :** l'hebergeur doit etre joignable. **[Franck]** Le jeu demande a la box d'ouvrir un port (UPnP) le temps de
+  la partie. Derriere un CGNAT, il passe en IPv6. **[Franck]** Sinon le code ne marche que sur le reseau local, et
+  l'ecran le dit. Pas de serveur relais. **[Franck]**
+- **UDP** au lieu de TCP. **[Franck]** L'etat du jeu peut se perdre, car le suivant le remplace. Les touches et les sons
+  sont repetes jusqu'a l'accuse de reception. Les paquets sont signes avec une cle tiree du code, mais pas chiffres.
+- **« Commencer sans attendre »** : Kael joue seul, F2 marche, et Sora peut arriver plus tard avec le meme code, rappele
+  dans le menu de pause. **[choix]**
+
+Restent a faire : la pause partagee et l'attente commune pendant les chargements.
+
 ## Intention
 
 Shift se joue a deux : Kael (joueur 1) avance dans le jeu, Sora (joueur 2) l'aide. Chacun joue sur son PC. **[Franck]**
