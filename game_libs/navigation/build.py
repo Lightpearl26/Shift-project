@@ -17,6 +17,7 @@ from concurrent.futures.process import BrokenProcessPool
 from copy import copy
 from dataclasses import replace
 from math import ceil, floor
+from threading import Thread
 from time import sleep
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -688,6 +689,19 @@ MAX_BREAKS = 2
 WORKERS = min(8, (os.cpu_count() or 1) - 1)     # graph build worker processes (< 2: serial)
 
 
+def _end_with_the_game() -> None:
+    """In each worker process: end when the game does, even if it crashes or is killed. Without
+    it they wait for ever, each with its half gigabyte."""
+    game = multiprocessing.parent_process()
+
+    def watch() -> None:
+        game.join()
+        os._exit(1)
+
+    if game is not None:
+        Thread(target=watch, name="end with the game", daemon=True).start()
+
+
 def _pool():
     """Worker processes shared by every build (started once), None to build serially."""
     global _POOL
@@ -696,7 +710,7 @@ def _pool():
         return None
     if _POOL is None:
         try:
-            _POOL = ProcessPoolExecutor(WORKERS)
+            _POOL = ProcessPoolExecutor(WORKERS, initializer=_end_with_the_game)
         except (OSError, NotImplementedError, ValueError) as error:
             logger.warning(f"[Navigation] no worker processes, building serially: {error}")
             return None

@@ -819,3 +819,41 @@ def test_build_falls_back_to_serial_when_worker_processes_die(monkeypatch) -> No
     assert build._POOL is None          # dropped: the next build starts fresh workers
     build._BREAKS = build.MAX_BREAKS
     assert build._pool() is None        # ...unless they keep dying: builds stay serial
+
+
+@pytest.mark.skipif("sys.platform != 'win32'", reason="asks Windows for its processes")
+def test_worker_processes_end_with_a_game_that_is_killed(tmp_path) -> None:
+    """Else each crash of the game would leave them there, with their memory."""
+    import os
+    import signal
+    import subprocess
+    import sys
+    from time import monotonic, sleep
+    script, heard = tmp_path / "killed.py", tmp_path / "workers.txt"
+    script.write_text('''
+import os, sys
+sys.path.insert(0, os.getcwd())
+if __name__ == "__main__":
+    from game_libs.navigation import build
+    build.WORKERS = 2
+    build.warm_up()
+    with open(sys.argv[1], "w") as file:
+        print(*build._POOL._processes, file=file)
+    os._exit(9)
+''', encoding="utf-8")
+    subprocess.run([sys.executable, str(script), str(heard)], timeout=60, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    workers = [int(pid) for pid in heard.read_text().split()]
+
+    def left() -> list[int]:
+        said = subprocess.run(["tasklist", "/FI", "IMAGENAME eq python.exe", "/FO", "CSV", "/NH"], capture_output=True,
+                              text=True, errors="replace").stdout
+        return [pid for pid in workers if f'"{pid}"' in said]
+
+    end = monotonic() + 5
+    while left() and monotonic() < end:
+        sleep(0.2)
+    remaining = left()
+    for pid in remaining:
+        os.kill(pid, signal.SIGTERM)
+    assert len(workers) == 2 and not remaining
