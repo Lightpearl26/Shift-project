@@ -41,7 +41,7 @@ def play(stage):                                # noqa: F811
 
 
 def tracks(app) -> list[dict]:
-    return edits.tracks(app.model.cinematic("evasion"))
+    return edits.tracks(app.model.cinematic("evasion")["passages"][0])
 
 
 def at(app, t: float) -> None:
@@ -264,18 +264,18 @@ def test_escape_and_tab_change_drop_the_gesture(play) -> None:
     app.drive.press(*app.drive.screen(*COMPANION))
     app.drive.move(*app.drive.screen(600, FLOOR_Y))
     app.drive.frame()
-    assert place(app, "player") == HERO and app.scene.data["passages"][0]["tracks"]
+    assert place(app, "player") == HERO and app.scene.data["tracks"]
     app.drive.key(keys.ESCAPE)
     app.drive.move(*app.drive.screen(700, FLOOR_Y))
     app.drive.release()
-    assert tracks(app) == [] and app.scene.data["passages"][0]["tracks"] == [] and not app.model.dirty
+    assert tracks(app) == [] and app.scene.data["tracks"] == [] and not app.model.dirty
     app.drive.press(*app.drive.screen(*COMPANION))
     app.drive.move(*app.drive.screen(600, FLOOR_Y))
     app.open_tab("scenery")
     app.drive.release()
     app.open_tab("scenes")
     app.drive.frame()
-    assert tracks(app) == [] and app.scene.data["passages"][0]["tracks"] == []
+    assert tracks(app) == [] and app.scene.data["tracks"] == []
 
 
 def test_a_gesture_over_a_problem_of_the_scene(play) -> None:

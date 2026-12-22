@@ -21,7 +21,10 @@ from game_libs.cinematic.stage import Stage
 from game_libs.ecs_core.engine import Engine
 from game_libs.header import ComponentTypes as C
 
-from .helpers_scene import COMPANION, actor, entity, evasion, prison, scene
+# import editor
+from editor import scene_edits as edits
+
+from .helpers_scene import COMPANION, FLOOR_Y, actor, asks, entity, evasion, passage, prison, scene
 from .test_editor_entity_panels import _click, _name
 
 pytestmark = pytest.mark.gpu
@@ -283,7 +286,7 @@ def test_enlarging_the_map_under_an_opened_scene(stage) -> None:
     app.scene.move_cursor(2)
     app.scene.sync()
     assert places(app.scene.level)["e1"][0] == (500 + 240, COMPANION[1])
-    assert app.scene.edit("x", lambda data: data.update(replay=True)) and not app.message_error
+    assert app.scene.edit_scene("x", lambda data: data.update(replay=True)) and not app.message_error
 
 
 def test_undo_of_the_character_chosen(stage) -> None:
@@ -300,7 +303,7 @@ def test_undo_of_the_character_chosen(stage) -> None:
 def test_save_as_with_a_scene_not_saved_asks_first(stage) -> None:
     for answer, kept in ((0, True), (1, False)):
         app = stage()
-        app.scene.edit("x", lambda data: data.update(replay=True))
+        app.scene.edit_scene("x", lambda data: data.update(replay=True))
         app.ask_save_as()
         assert "evasion" in app.dialog.text
         app.drive.frame()
@@ -312,3 +315,113 @@ def test_save_as_with_a_scene_not_saved_asks_first(stage) -> None:
         _name(app, f"Copie {answer}")
         assert app.model.level.name == f"Copie {answer}"
         assert app.model.storage.read("cinematic", "evasion").get("replay", False) is kept
+
+
+# ----- Passages ----- #
+def branching() -> dict:
+    """« Début » asks « question » at 2 s: « Oui » leads to « Aider »."""
+    return scene(passages=[
+        passage("Début", asks(2, Oui="Aider"), actor("e1", {"t": 0, "pos": [500, FLOOR_Y]}, {"t": 2, "pos": [700, FLOOR_Y]}),
+                {"kind": "sound", "keys": [{"t": 1, "se": "gate"}]}),
+        passage("Aider", actor("e1", {"t": 0, "pos": None}, {"t": 1, "pos": [900, FLOOR_Y]}))])
+
+
+@pytest.fixture
+def branches(stage):
+    """branches(): the scene branching(), opened. others: names of other scenes of the level."""
+    def run(others: list[str] = (), **options):
+        return stage(scenes={"evasion": branching(), **{name: scene() for name in others}}, **options)
+    return run
+
+
+@pytest.fixture
+def two_ways(stage):
+    """« Fin » comes after « Aider », where e1 goes to 900, or « Fuir », where it goes to 300."""
+    def run(first: str = "Aider", second: str = "Fuir"):
+        def goes(name: str, x: float) -> dict:
+            return passage(name, actor("e1", {"t": 0, "pos": [x, FLOOR_Y]}), next={"passage": "Fin"})
+        return stage(scenes={"evasion": scene(passages=[
+            passage("Début", asks(2, Oui=first, Non=second)), goes("Aider", 900), goes("Fuir", 300),
+            passage("Fin", actor("e1", {"t": 0, "pos": None}))])})
+    return run
+
+
+def test_changes_go_to_the_passage_shown(branches) -> None:
+    app = branches()
+    app.scene.show_passage("Aider")
+    app.scene.add_track("sound")
+    whole = app.model.cinematic("evasion")
+    assert [len(p["tracks"]) for p in whole["passages"]] == [3, 2] and app.scene.shown == "Aider"
+
+
+def test_a_passage_is_shown_from_where_it_starts(branches) -> None:
+    app = branches()
+    app.scene.move_cursor(1)
+    app.scene.track = 1
+    app.scene.show_passage("Aider")
+    app.scene.sync()
+    assert places(app.scene.level)["e1"][0][0] == 700
+    assert (app.scene.cursor, app.scene.track, app.scene.length) == (0, None, 4)
+    app.scene.move_cursor(1)
+    app.scene.sync()
+    assert places(app.scene.level)["e1"][0][0] == 900
+
+
+def test_the_way_shown_can_be_chosen(two_ways) -> None:
+    app = two_ways()
+    app.scene.show_passage("Fin")
+    app.scene.sync()
+    assert places(app.scene.level)["e1"][0][0] == 900
+    app.scene.choose_way(1)
+    app.scene.sync()
+    assert places(app.scene.level)["e1"][0][0] == 300 and not app.model.dirty
+    app.scene.add_track("sound")
+    app.scene.sync()
+    assert app.scene.way == 1
+    app.scene.edit_scene("x", lambda whole: edits.remove_passage(whole, "Fuir"))
+    app.scene.sync()
+    assert app.scene.way == 0 and places(app.scene.level)["e1"][0][0] == 900
+
+
+def test_a_broken_track_on_the_way_is_left_out(stage) -> None:
+    whole = branching()
+    whole["passages"][0]["tracks"].append(actor("e9", {"t": 0, "pos": [0, 0]}))
+    app = stage(scenes={"evasion": whole})
+    app.scene.show_passage("Aider")
+    app.scene.sync()
+    assert places(app.scene.level)["e1"][0][0] == 700 and app.scene.broken == {}
+
+
+def test_a_passage_nothing_leads_to_starts_as_the_level(stage) -> None:
+    app = stage(scenes={"evasion": scene(passages=[
+        passage("Début", actor("e1", {"t": 0, "pos": [500, FLOOR_Y]})), passage("Perdu")])})
+    app.scene.show_passage("Perdu")
+    app.scene.sync()
+    assert app.scene.ways == [] and places(app.scene.level)["e1"][0] == COMPANION
+
+
+def test_undo_shows_the_passage_it_changes(branches) -> None:
+    app = branches()
+    app.scene.show_passage("Aider")
+    app.scene.add_track("sound")
+    app.scene.show_passage("Début")
+    app.undo()
+    assert app.scene.shown == "Aider" and len(app.scene.data["tracks"]) == 1
+
+
+def test_undo_of_the_passage_shown(branches) -> None:
+    app = branches()
+    app.scene.edit_scene("Ajouter un passage", lambda whole: edits.add_passage(whole, "Neuf"))
+    app.scene.show_passage("Neuf")
+    app.undo()
+    assert app.scene.shown == "Début" and not app.message_error
+
+
+def test_dragging_in_another_passage(branches) -> None:
+    app = branches()
+    app.scene.show_passage("Aider")
+    app.scene.try_out(lambda data: edits.set_length(data, 9))
+    app.scene.sync()
+    assert app.scene.length == 9 and app.scene.shown == "Aider" and not app.model.dirty
+    app.scene.stop()
+    assert app.scene.length == 4

@@ -54,7 +54,7 @@ def spot(app, t: float, row: int | None = None) -> tuple[float, float]:
 
 
 def times(app, row: int) -> list[float]:
-    return [key["t"] for key in edits.tracks(app.model.cinematic("evasion"))[row]["keys"]]
+    return [key["t"] for key in edits.tracks(app.model.cinematic("evasion")["passages"][0])[row]["keys"]]
 
 
 def drag(app, start, end, alt: bool = False) -> None:
@@ -123,7 +123,7 @@ def test_escape_drops_the_drag(line) -> None:
     app.drive.key(keys.ESCAPE)
     app.drive.move(*spot(app, 2.5, ACTOR))
     app.drive.release()
-    assert times(app, ACTOR) == [0, 1, 3] and not app.model.dirty and app.scene.data == edits.tidy(small())
+    assert times(app, ACTOR) == [0, 1, 3] and not app.model.dirty and app.scene.whole == edits.tidy(small())
     assert app.scene.cursor == 1 and app.scene.chosen == {(ACTOR, 1)}
 
 
@@ -246,11 +246,11 @@ def test_add_a_track(line) -> None:
                                                app.scene.who(0)]
     for label in ("Caméra", "Décor", "Joueur", app.scene.who(0)):
         _pick(app, "timeline:add", [name for name, _ in app.scene.timeline.additions()].index(label))
-    found = [(track["kind"], edits.target_of(track)) for track in edits.tracks(app.model.cinematic("evasion"))]
+    found = [(track["kind"], edits.target_of(track)) for track in edits.tracks(app.model.cinematic("evasion")["passages"][0])]
     assert found == [("camera", ""), ("tiles", "Décor 1"), ("entity", "player"), ("entity", "e1")]
     assert app.scene.track == 3
     _pick(app, "timeline:add", 0)
-    assert len(edits.tracks(app.model.cinematic("evasion"))) == 4 and app.scene.track == 0
+    assert len(edits.tracks(app.model.cinematic("evasion")["passages"][0])) == 4 and app.scene.track == 0
 
 
 def test_add_the_track_of_a_character_without_id(line) -> None:

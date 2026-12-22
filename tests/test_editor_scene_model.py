@@ -37,7 +37,8 @@ def model(tmp_path) -> EditorModel:
 
 def change(model, name: str = "evasion", label: str = "Bouger", **values) -> None:
     data = json.loads(json.dumps(model.cinematic(name)))
-    put(data, add_track(data, "camera"), 1, values or {"pos": [100, 200]})
+    start = data["passages"][0]
+    put(start, add_track(start, "camera"), 1, values or {"pos": [100, 200]})
     model.set_cinematic(name, data, label)
 
 
@@ -101,7 +102,7 @@ def test_a_tracked_entity_gets_one_id(model) -> None:
 
 def test_an_id_named_by_a_scene_is_not_given_again(model) -> None:
     data = new_scene("Tests")
-    add_track(data, "entity", model.track_entity(0))
+    add_track(data["passages"][0], "entity", model.track_entity(0))
     model.set_cinematic("evasion", data, "Ajouter")
     assert model.scenes_of_entity(0) == ["evasion"] and model.scenes_of_entity(1) == []
     model.remove_entities([0])
@@ -181,7 +182,8 @@ def test_used_scenes_and_dialogs_cannot_be_deleted(model) -> None:
 
 def test_a_dialog_said_by_a_scene_is_used(model) -> None:
     data = new_scene("Tests")
-    put(data, add_track(data, "dialog"), 1, {"dialog": "Main"})
+    start = data["passages"][0]
+    put(start, add_track(start, "dialog"), 1, {"dialog": "Main"})
     model.set_cinematic("evasion", data, "Dire")
     assert "la cinématique « evasion »" in model.dialog_uses("Main")
 

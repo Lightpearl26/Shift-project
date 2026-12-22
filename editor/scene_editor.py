@@ -17,6 +17,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Callable
 
@@ -24,7 +25,8 @@ from typing import TYPE_CHECKING, Callable
 from game_libs import logger
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.cinematic.overlay import draw_overlay
-from game_libs.cinematic.script import CinematicError, Frame, Passage, parse, sounds_between, stops
+from game_libs.cinematic.script import (Cinematic, CinematicError, Frame, Passage, Way, parse, sounds_between,
+                                          stops, ways)
 from game_libs.cinematic.stage import Stage
 from game_libs.dialog.runtime import DialogRuntime
 from game_libs.ecs_core import systems
@@ -58,8 +60,11 @@ class SceneEditor:
         - rows (list[tuple[str, str | None]]): (scene, its level) of each line of the list, those
           of the level opened first; no level: the file cannot be read.
         - name (str | None): Scene opened.
-        - data (dict | None): What it says, or what the mouse is making of it: edit() changes the
+        - whole (dict | None): What it says, or what the mouse is making of it: edit() changes the
           document.
+        - shown (str): Name of the passage shown.
+        - data (dict | None): The passage shown, in whole.
+        - ways (list[Way]): How this passage is reached; way: rank of the one shown.
         - problem (str | None): Why it cannot be shown.
         - broken (dict[int, str]): Tracks left out of the map, and why.
         - cursor (float): Instant shown.
@@ -75,7 +80,10 @@ class SceneEditor:
         self.app: EditorApp = app
         self.rows: list[tuple[str, str | None]] = []
         self.name: str | None = None
-        self.data: dict | None = None
+        self.whole: dict | None = None
+        self.shown: str = ""
+        self.ways: list[Way] = []
+        self.way: int = 0
         self.problem: str | None = None
         self.broken: dict[int, str] = {}
         self.uses: list[str] = []
@@ -90,10 +98,12 @@ class SceneEditor:
         self._stops: list[tuple[float, str]] = []
         self.ranks: list[int] = []              # of the entities of level, in the document
         self.saved: dict | None = None          # the document as it was read
+        self._known: list[dict] = []            # the passages, before the next change
         self._stage: Stage | None = None
         self._stale: bool = True                # the level has changed
         self._changed: bool = True              # the scene has changed
-        self._tried: bool = False               # data is not what the document says
+        self._editing: bool = False             # the change comes from here
+        self._tried: bool = False               # whole is not what the document says
         self._copied: list[tuple[str, str, dict]] = []
         self._guest: tuple[int, str] | None = None      # entity moved for the first time: (rank, id)
         self.timeline: Timeline = Timeline(self)
@@ -122,7 +132,8 @@ class SceneEditor:
     def close(self) -> None:
         """Show no scene."""
         self.stop()
-        self.name = self.data = self.saved = self.problem = self.track = None
+        self.name = self.whole = self.saved = self.problem = self.track = None
+        self.shown, self.ways, self.way, self._known = "", [], 0, []
         self.level = self.frame = self._stage = None
         self.cursor, self.chosen, self.broken, self.uses, self._stale = 0.0, set(), {}, [], True
         self.timeline.show_all()
@@ -230,7 +241,7 @@ class SceneEditor:
     def _forget_try(self) -> None:
         """Back to what the document says."""
         if self._tried:
-            self.data, self._tried, self._changed = edits.tidy(self.saved), False, True
+            self.whole, self._tried, self._changed = edits.tidy(self.saved), False, True
             self._prune()
         if self._guest is not None:
             entity = self._entity(self._guest[0])
@@ -252,12 +263,40 @@ class SceneEditor:
         try:
             self.saved = model.cinematic(self.name)
         except StorageError as e:
-            self.problem, self.data, self.saved = str(e), None, None
+            self.problem, self.whole, self.saved = str(e), None, None
             return
-        self.data = edits.tidy(self.saved)
-        if self.data["level"] != model.level.name:
-            self.problem = f"Cette cinématique se passe dans le niveau « {self.data['level']} », introuvable."
+        self.whole = edits.tidy(self.saved)
+        if self.whole["level"] != model.level.name:
+            self.problem = f"Cette cinématique se passe dans le niveau « {self.whole['level']} », introuvable."
+        self._see()
         self._prune()
+
+    def _see(self) -> None:
+        """Show a passage that exists, the one just changed when the change does not come from here."""
+        old, self._known = self._known, deepcopy(self.whole["passages"])
+        names = [edits.name_of(passage) for passage in self._known]
+        changed = [edits.name_of(passage) for passage in self._known if passage not in old]
+        if self.shown not in names or old and changed and self.shown not in changed and not self._editing:
+            self.show_passage((changed if old and changed else names)[0])
+
+    # ----- Passages ----- #
+    @property
+    def data(self) -> dict | None:
+        """The passage shown."""
+        return edits.passage_of(self.whole, self.shown) if self.whole is not None else None
+
+    def show_passage(self, name: str) -> None:
+        """Show another passage, from its start."""
+        self.stop()
+        self.shown, self.ways, self.way = name, [], 0
+        self.cursor, self.chosen, self.track, self._changed = 0.0, set(), None, True
+        self.timeline.show_all()
+        self.tool.clear()
+
+    def choose_way(self, rank: int) -> None:
+        """Show the passage as it is when it is reached another way."""
+        self.stop()
+        self.way, self._changed = rank, True
 
     def _prune(self) -> None:
         """Forget the tracks and the keys that are gone."""
@@ -289,15 +328,20 @@ class SceneEditor:
     # ----- Changing ----- #
     def edit(self, label: str, action: Callable[[dict], object], rank: int | None = None) -> bool:
         """
-        Change the scene as one step of the history. False, with a message, when it is refused.
-        rank: entity used for the first time by the action, which gets an id.
+        Change the passage shown as one step of the history. False, with a message, when it is
+        refused. rank: entity used for the first time by the action, which gets an id.
         """
+        return self.edit_scene(label, lambda whole: action(edits.passage_of(whole, self.shown)), rank)
+
+    def edit_scene(self, label: str, action: Callable[[dict], object], rank: int | None = None) -> bool:
+        """As edit(), for the whole scene."""
         self._forget_try()
         history, model = self.app.model.history, self.app.model
         data = edits.tidy(self.saved)
         action(data)
         kept = set(self.chosen), self.track
         history.begin(label)
+        self._editing = True
         try:
             if rank is not None:
                 model.track_entity(rank)        # the one id_of() has announced
@@ -309,6 +353,7 @@ class SceneEditor:
             return False
         finally:
             history.end()
+            self._editing = False
         self.chosen, self.track = kept
         self._prune()
         return True
@@ -326,8 +371,8 @@ class SceneEditor:
     # ----- Instant ----- #
     @property
     def length(self) -> float:
-        """Length of the scene, in seconds."""
-        return edits.length(self.data) if self.data is not None else 0.0
+        """Length of the passage, in seconds."""
+        return edits.length(self.data) if self.whole is not None else 0.0
 
     def move_cursor(self, t: float) -> None:
         """Show another instant."""
@@ -336,7 +381,7 @@ class SceneEditor:
     @property
     def ready(self) -> bool:
         """The scene can be shown and changed."""
-        return self.data is not None and self.problem is None
+        return self.whole is not None and self.problem is None
 
     def update(self, dt: float) -> None:
         """Advance by a frame."""
@@ -359,12 +404,12 @@ class SceneEditor:
 
     @property
     def bases(self) -> dict[str, tuple[float, float]]:
-        """Where the camera and the characters of the scene are when it starts."""
+        """Where the camera and the characters of the passage are when it starts."""
         return self._stage.bases if self._stage is not None else {}
 
     @property
     def passage(self) -> Passage:
-        """The scene as it is shown."""
+        """The passage as it is shown."""
         return self._stage.passage
 
     def _entity(self, rank: int):
@@ -391,17 +436,35 @@ class SceneEditor:
         self._changed = False
         if self._stage is not None:
             self._stage.rewind()
-        scene, kept, self.broken = parse(self.name, self.data), [], {}
-        passage = scene.passages[0]
+        scene, self.broken = parse(self.name, self.whole), {}
+        self._look_for_ways(scene)
+        way = self.ways[self.way] if self.ways else ()
+        needed = {self.shown, *(name for name, _ in way)}
+        passages = tuple(self._playable(scene, passage) for passage in scene.passages if passage.name in needed)
+        self._stage = Stage(self.level, replace(scene, passages=passages))
+        self._stage.follow(way)
+        self._stage.start(self._stage.cinematic.passage(self.shown))
+
+    def _look_for_ways(self, scene: Cinematic) -> None:
+        """Ways to the passage shown; the one chosen stays as long as it exists."""
+        chosen = self.ways[self.way] if self.way < len(self.ways) else ()
+        self.ways = ways(scene, self.shown)
+        through = [[name for name, _ in way] for way in self.ways]
+        names = [name for name, _ in chosen]
+        self.way = (self.ways.index(chosen) if chosen in self.ways else through.index(names) if names in through else
+                    0) if self.way else 0
+
+    def _playable(self, scene: Cinematic, passage: Passage) -> Passage:
+        """A passage without the tracks that cannot be played."""
+        kept = []
         for rank, track in enumerate(passage.tracks):
             try:
                 Stage(self.level, replace(scene, passages=(replace(passage, tracks=(track,)),)))
                 kept.append(track)
             except CinematicError as e:
-                self.broken[rank] = str(e)
-        passage = replace(passage, tracks=tuple(kept))
-        self._stage = Stage(self.level, replace(scene, passages=(passage,)))
-        self._stage.start(passage)
+                if passage.name == self.shown:
+                    self.broken[rank] = str(e)
+        return replace(passage, tracks=tuple(kept))
 
     # ----- Tracks ----- #
     def rank_of(self, id: str) -> int | None:
@@ -581,6 +644,6 @@ class SceneEditor:
         if rank is not None and not self.app.model.id_of(rank) and self._guest is None:
             self._guest = rank, self.id_of(rank)
             self._entity(rank).id = self._guest[1]
-        self.data = edits.tidy(self.saved)
+        self.whole = edits.tidy(self.saved)
         action(self.data)
         self._changed = self._tried = True

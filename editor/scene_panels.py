@@ -123,9 +123,9 @@ def _scene_lines(app: EditorApp, lines: Lines) -> None:
         return
     ui.label(lines.line(), scene.name, color=theme.ACCENT)
     if scene.ready:
-        replay = checkbox(ui, "scene:replay", lines.line(), "Se rejoue à chaque fois", scene.data.get("replay") is True)
+        replay = checkbox(ui, "scene:replay", lines.line(), "Se rejoue à chaque fois", scene.whole.get("replay") is True)
         if replay is not None:
-            scene.edit("Changer une cinématique", lambda data: data.update(replay=replay))
+            scene.edit_scene("Changer une cinématique", lambda data: data.update(replay=replay))
         lines.text("Cochée : elle se joue chaque fois qu'on la lance. Sinon, une seule fois par partie.")
     if scene.uses:
         lines.text("Lancée par :")

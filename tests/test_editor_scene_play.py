@@ -212,14 +212,14 @@ def test_f5_plays_the_scene_as_in_the_game(stage) -> None:     # noqa: F811
 
 def test_f5_plays_changes_not_saved(stage) -> None:    # noqa: F811
     app = stage(start="evasion")
-    app.scene.edit("x", lambda data: data.update(replay=True))
+    app.scene.edit_scene("x", lambda data: data.update(replay=True))
     app.play.start()
     app.drive.frame(2)
     app.play.session.update(0.06)
     assert app.play.session.cinematic.replay
     app.play.stop()
     app.drive.frame()
-    assert app.scene.data["replay"] and places(app.scene.level)["e1"]
+    assert app.scene.whole["replay"] and places(app.scene.level)["e1"]
 
 
 # ----- Start of the level ----- #

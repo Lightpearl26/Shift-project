@@ -16,15 +16,17 @@ import pytest
 from game_libs.cinematic.script import parse
 
 # import editor
+from editor import scene_edits as edits
 from editor.scene_edits import (add_track, arrives, copy_keys, drop, find_track, last_value, length, move_keys,
                                 new_scene, paste_keys, put, remove_keys, remove_track, set_length, slides, tidy, tracks)
+from .helpers_scene import choice_scene, passage, scene as scene_of
 
 HERE = {"t": 0, "pos": None}
 
 
 @pytest.fixture
 def scene() -> dict:
-    data = new_scene("Prison")
+    data = new_scene("Prison")["passages"][0]
     assert add_track(data, "entity", "e1") == 0
     return data
 
@@ -126,8 +128,8 @@ def test_keys_at_the_same_instant_are_one_or_apart() -> None:
     before = str(data)
     found = tidy(data)
     assert str(data) == before
-    assert keys(found) == [{"t": 1, "se": "a", "note": 1}, {"t": 3, "bgm": "b", "bgs": ""}]
-    assert keys(found, 1) == [{"t": 2, "dialog": "a"}, {"t": 2.001, "dialog": "b"}]
+    assert keys(found["passages"][0]) == [{"t": 1, "se": "a", "note": 1}, {"t": 3, "bgm": "b", "bgs": ""}]
+    assert keys(found["passages"][0], 1) == [{"t": 2, "dialog": "a"}, {"t": 2.001, "dialog": "b"}]
 
 
 def test_removing_a_value_keeps_the_others(scene) -> None:
@@ -148,3 +150,46 @@ def test_values_in_force_and_ways(scene) -> None:
     assert last_value(scene, 0, 3, "anim") == "idle" and last_value(scene, 0, 4, "anim") is None
     assert slides(tracks(scene)[0]) == [(3, 4)]
     assert [arrives(scene, 0, t) for t in (0, 2, 3, 4, 5)] == [False, True, True, True, False]
+
+
+# ----- Passages ----- #
+def first_answers(whole: dict) -> dict:
+    return whole["passages"][0]["tracks"][0]["keys"][0].get("answers", {})
+
+
+def test_rename_and_remove_follow_the_links() -> None:
+    whole = choice_scene()
+    whole["passages"][0]["next"] = {"passage": "Aider"}
+    edits.rename_passage(whole, "Aider", "Secours")
+    assert first_answers(whole) == {"Oui": "Secours"} and whole["passages"][0]["next"] == {"passage": "Secours"}
+    edits.remove_passage(whole, "Secours")
+    assert first_answers(whole) == {} and [p["name"] for p in whole["passages"]] == ["Début"]
+    assert "next" not in whole["passages"][0] and parse("x", whole)
+
+
+def test_a_scene_of_the_same_name_keeps_its_link() -> None:
+    whole = scene_of(passages=[passage("Début", next={"cinematic": "Aider"}), passage("Aider")])
+    edits.rename_passage(whole, "Aider", "Secours")
+    edits.remove_passage(whole, "Secours")
+    assert whole["passages"][0]["next"] == {"cinematic": "Aider"}
+
+
+def test_names_of_new_passages() -> None:
+    whole = new_scene("Prison")
+    assert [edits.add_passage(whole, name) for name in (None, None, "Oui", "Oui")] == [
+        "Passage 2", "Passage 3", "Oui", "Oui 2"]
+    assert parse("x", whole).passages[-1].length == 5
+
+
+def test_links_of_a_passage() -> None:
+    whole = choice_scene()
+    start = edits.passage_of(whole, "Début")
+    edits.link_answer(start, 0, 2, "Non", "Aider")
+    assert first_answers(whole) == {"Oui": "Aider", "Non": "Aider"}
+    edits.link_answer(start, 0, 2, "Oui", None)
+    edits.link_answer(start, 0, 2, "Non", None)
+    assert "answers" not in start["tracks"][0]["keys"][0]
+    edits.set_next(start, ("cinematic", "suite"))
+    assert start["next"] == {"cinematic": "suite"}
+    edits.set_next(start, None)
+    assert "next" not in start

@@ -185,7 +185,7 @@ class SceneTool:
         if kind == "camera":
             level = scene.level
             pos = clamp_camera(Vector2(x, y), level.camera.size, level.tilemap)
-            ease = None if edits.key_at(scene.saved, track, t) else "smooth"
+            ease = None if edits.key_at(edits.passage_of(scene.saved, scene.shown), track, t) else "smooth"
             return lambda data: scene.placed(edits.put(data, track, t, {"pos": [round(pos.x), round(pos.y)]}, ease))
         rank = self._rank if self._gesture == "entity" else scene.rank_of(edits.target_of(
             edits.tracks(scene.data)[track]))

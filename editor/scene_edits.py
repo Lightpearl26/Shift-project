@@ -33,7 +33,7 @@ def new_scene(level: str) -> dict:
 def tidy(data: dict) -> dict:
     """Copy of a scene with its keys in order, and only one by instant in a track."""
     data = deepcopy(data)
-    for track in tracks(data):
+    for track in (track for passage in data["passages"] for track in tracks(passage)):
         found: list[dict] = []
         for key in sorted(track.get("keys") or (), key=lambda key: key["t"]):
             key["t"] = _instant(key["t"])
@@ -53,10 +53,83 @@ def _instant(t: float) -> float:
     return int(t) if t == int(t) else t
 
 
+# ----- Passages ----- #
+def passage_of(whole: dict, name: str) -> dict:
+    """The passage of a scene which has this name."""
+    return next(passage for passage in whole["passages"] if name_of(passage) == name)
+
+
+def name_of(passage: dict) -> str:
+    """How the game calls a passage."""
+    return str(passage.get("name") or "")
+
+
+def add_passage(whole: dict, name: str | None = None) -> str:
+    """Add an empty passage; returns its name, with a number when another one has it."""
+    taken, number = {name_of(passage) for passage in whole["passages"]}, 2
+    if name is None:
+        name, number = "Passage", len(taken) + 1
+        taken.add(name)
+    free = name
+    while free in taken:
+        free, number = f"{name} {number}", number + 1
+    whole["passages"].append({"name": free, "length": LENGTH, "tracks": []})
+    return free
+
+
+def rename_passage(whole: dict, old: str, new: str) -> None:
+    """Change the name of a passage; what leads to it still does."""
+    passage_of(whole, old)["name"] = new
+    _lead(whole, old, new)
+
+
+def remove_passage(whole: dict, name: str) -> None:
+    """Remove a passage and what leads to it."""
+    whole["passages"].remove(passage_of(whole, name))
+    _lead(whole, name, None)
+
+
+def _lead(whole: dict, old: str, new: str | None) -> None:
+    """What leads to a passage leads to another one, or nowhere."""
+    for passage in whole["passages"]:
+        if passage.get("next") == {"passage": old}:
+            set_next(passage, new and ("passage", new))
+        for track in tracks(passage):
+            for key in track.get("keys") or ():
+                for answer, target in list((key.get("answers") or {}).items()):
+                    if target == old:
+                        _link(key, answer, new)
+
+
+def link_answer(passage: dict, track: int, t: float, answer: str, target: str | None) -> None:
+    """Choose the passage an answer to the dialog of a key leads to; None: the scene goes on."""
+    key = key_at(passage, track, t)
+    if key is not None:
+        _link(key, answer, target)
+
+
+def _link(key: dict, answer: str, target: str | None) -> None:
+    answers = key.setdefault("answers", {})
+    if target is None:
+        answers.pop(answer, None)
+    else:
+        answers[answer] = target
+    if not answers:
+        del key["answers"]
+
+
+def set_next(passage: dict, target: tuple[str, str] | None) -> None:
+    """Choose what comes after a passage: ("passage" or "cinematic", its name), or None."""
+    if target is None:
+        passage.pop("next", None)
+    else:
+        passage["next"] = {target[0]: target[1]}
+
+
 # ----- Tracks ----- #
 def tracks(data: dict) -> list[dict]:
-    """The tracks of a scene."""
-    return data["passages"][0].setdefault("tracks", [])
+    """The tracks of a passage."""
+    return data.setdefault("tracks", [])
 
 
 def target_of(track: dict) -> str:
@@ -120,8 +193,7 @@ def _merge(keys: list[dict], new: dict) -> None:
 
 
 def _stretch(data: dict) -> None:
-    passage = data["passages"][0]
-    passage["length"] = max(passage["length"], last_key(data))
+    data["length"] = max(data["length"], last_key(data))
 
 
 def move_keys(data: dict, points: Iterable[Point], dt: float) -> set[Point]:
@@ -209,13 +281,13 @@ def last_key(data: dict) -> float:
 
 
 def length(data: dict) -> float:
-    """Length of a scene, in seconds."""
-    return max(data["passages"][0]["length"], last_key(data))
+    """Length of a passage, in seconds."""
+    return max(data["length"], last_key(data))
 
 
 def set_length(data: dict, seconds: float) -> None:
-    """Change the length of a scene, which keeps all its keys."""
-    data["passages"][0]["length"] = _instant(max(seconds, last_key(data), 0.1))
+    """Change the length of a passage, which keeps all its keys."""
+    data["length"] = _instant(max(seconds, last_key(data), 0.1))
 
 
 def shifted(data: dict, dx: int, dy: int, cells: tuple[int, int]) -> dict:
