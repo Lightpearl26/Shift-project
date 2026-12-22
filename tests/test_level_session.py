@@ -15,6 +15,7 @@ import pyaudiogame as pa
 import pytest
 
 # import game_libs
+from game_libs.config import LEVEL_TEST_NAME
 from game_libs import config
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.ecs_core.engine import Engine
@@ -75,7 +76,7 @@ def test_scene_uses_session() -> None:
     scene.event_manager = EventManager
     scene.init()
     assert scene.name == "Tests"
-    assert isinstance(scene.session, LevelSession) and scene.session.level.name == "Tests"
+    assert isinstance(scene.session, LevelSession) and scene.session.level.name == LEVEL_TEST_NAME
 
 
 @pytest.fixture

@@ -24,6 +24,7 @@ from ..level_session import LevelSession, apply_player_controls
 from ..managers.event import KeyState
 from .base import BaseScene
 from ..transitions import FadeIn, FadeOut
+from ..config import LEVEL_TEST_NAME
 
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
@@ -34,7 +35,7 @@ __all__ = ["GameTestScene", "apply_player_controls"]
 class GameTestScene(BaseScene):
     """Scene playing a level: the test one."""
 
-    def __init__(self, name: str = "Tests", level: str = "Tests") -> None:
+    def __init__(self, name: str = "Tests", level: str = LEVEL_TEST_NAME) -> None:
         super().__init__(name)
         self.session: LevelSession = LevelSession(level)
 
