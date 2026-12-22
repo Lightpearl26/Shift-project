@@ -29,7 +29,7 @@ from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES, MAX_ROWS
 
 # import editor
 from .block_edits import Path, path_of
-from .blocks import Script, Unreadable, read, walk
+from .blocks import Condition, Script, Unreadable, conditions, read, walk
 from .entity_rules import CAPABILITIES, capabilities, display_name, effective
 from .model import PLAYER, Document, EditorModel, tile_size
 from .scene_checks import SOUNDS, check_scene
@@ -79,6 +79,11 @@ def check(model: EditorModel, opened: str | None = None, rows: Callable[[str], i
 
 
 # ----- _Checker class ----- #
+def asks_action(condition: Condition) -> bool:
+    """A condition is about the Action key."""
+    return any(one.type == "action_pressed" for one in conditions(condition))
+
+
 class _Checker:
     """One check of a level; files are read once."""
 
@@ -312,7 +317,11 @@ class _Checker:
             found.warn(f"Dans {said}, une situation placée après « toujours » ne servira jamais.",
                        script=(name, (kinds.index("True") + 1,)))
         for situation in script.situations:
+            answers = asks_action(situation.condition)
             for block in walk(situation.blocks):
+                if block.condition is not None and not answers and asks_action(block.condition):
+                    found.warn(f"Dans {said}, « le joueur appuie sur Action » ne se déclenche pas dans un « Si » : "
+                               "mettez-la dans une situation (« Quand… »).", script=(name, path_of(script, block)))
                 if incomplete(block):
                     found.block(f"Dans {said}, « {block_text(block, script.args)} » attend une valeur.",
                                 script=(name, path_of(script, block)))

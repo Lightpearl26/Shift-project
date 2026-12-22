@@ -742,3 +742,25 @@ def test_checking_stays_quick(staged, model) -> None:
         check(model)
         times.append(perf_counter() - start)
     assert median(times) < 0.100, f"{median(times) * 1000:.0f} ms"
+
+
+# ----- The Action key ----- #
+def test_action_inside_an_if(model) -> None:
+    _run(model, "idle", "if and(line_of_sight(), not(action_pressed(96))):", "    jump")
+    problem = _find(model, "se déclenche pas")
+    assert not problem.blocking and problem.entity == 2 and problem.script == ("Garde", (0, 1))
+    assert problem.message == ("Dans « Garde », « le joueur appuie sur Action » ne se déclenche pas dans un « Si » : "
+                               "mettez-la dans une situation (« Quand… »).")
+
+
+def test_action_inside_an_if_of_an_answer(model) -> None:
+    """The situation is played because of the key: asking again is useless, and true."""
+    lines = "if action_pressed(96):\n            jump\n"
+    model.create_text("ai_script", "Garde", HEAD.replace("True", "action_pressed(96)") + f"        {lines}")
+    model.set_behaviour(2, "Garde")
+    assert not [p for p in check(model) if "Action" in p.message]
+
+
+def test_action_after_always(model) -> None:
+    _run(model, "idle", more="\n" + HEAD.replace("True", "action_pressed(96)") + "        jump\n")
+    assert _find(model, "toujours").script == ("Garde", (1,))

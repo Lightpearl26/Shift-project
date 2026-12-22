@@ -10,11 +10,13 @@ ________________________________________________________________________________
 """
 
 # import external modules
+import pyaudiogame as pa
 import pytest
 
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.level_session import LevelSession
+from game_libs.managers.audio import AudioManager
 
 # import editor
 from editor.block_edits import uses
@@ -24,12 +26,13 @@ from editor.storage import Storage
 from editor.validation import check
 
 from .helpers_editor import snapshot
+from .helpers_scene import HERO, Hands, entity, forget_prison, open_prison, run, until
 from .test_dialog_play import SHORT, play, wait            # noqa: F401 (play: fixture)
 from .test_editor_entity_panels import _click, _name, _pick, _select, level        # noqa: F401 (level: fixture)
 
 pytestmark = pytest.mark.gpu
 CHASER, BLOCK, PATROL, TALKER = range(4)
-TEMPLATES = {"garde": "Garde", "parole": "Parle quand le joueur approche",
+TEMPLATES = {"action": "Répond à la touche Action", "garde": "Garde", "parole": "Parle quand le joueur approche",
              "patrouille": "Patrouille entre deux points", "poursuite": "Poursuit le joueur",
              "saut": "Saute sur place"}
 HOME = 600
@@ -110,6 +113,26 @@ def test_talk_once_each_time_the_player_comes(game, monkeypatch) -> None:
         assert shown == ["bonjour"] * number
         put_player(session, 72)
         xs(session, 1)
+
+
+def test_answer_the_action_key(dm, monkeypatch) -> None:
+    AudioManager.init(pa.AudioSession.offline())
+    hands = Hands(monkeypatch)
+    hero = entity(HERO[0] + 60, HERO[1], "e1", None)
+    hero["overrides"]["AI"] = {"name": "AIPageLogic", "script": "templates/action", "args": {"dialogue": "evasion"}}
+    session = open_prison(hero)
+    run(session, 1)
+    who = session.level.find("e1").eid
+    assert session._dialog is None and session.level.action.near == who
+    for _ in range(2):                                      # again and again
+        hands.tap(session, "ACTION")
+        run(session, 0.2)
+        assert session._dialog.active and session.level.action.near is None
+        until(session, lambda: not session._dialog.active)  # the text goes on by itself
+        run(session, 0.2)
+        assert not session._dialog.active and session.level.action.near == who
+    forget_prison()
+    AudioManager.shutdown()
 
 
 def test_jump_on_the_spot(game) -> None:

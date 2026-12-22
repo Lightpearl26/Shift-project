@@ -16,6 +16,10 @@ from pyvkgame import keys
 # import game_libs
 from game_libs.ecs_core.ai.vocabulary import CONDITIONS
 
+# import editor
+from editor.blocks import read, write
+from editor.sentences import situation_text
+
 from .test_editor_block_panels import lines, opened, script             # noqa: F401 (opened: fixture)
 from .test_editor_entity_panels import _click, _fill, _name, _pick
 
@@ -244,3 +248,13 @@ def test_new_setting_ignores_values_left_by_an_old_one(opened) -> None:     # no
     _click(app, f"{key}:duration:setting")
     _name(app, "Pause")
     assert lines(app) == ["wait $pause_2"] and app.model.behaviour(2)[1]["pause_2"] == 1.0
+
+
+def test_the_sentence_of_action(opened) -> None:            # noqa: F811
+    app = opened("idle")
+    key = choose(app, 0)
+    _pick(app, f"{key}:if0", phrase("le joueur appuie sur Action"))
+    text = app.model.text("ai_script", "essai")
+    assert "condition: action_pressed(96)" in text and write(read(text)) == text
+    assert situation_text(read(text), 0) == (
+        "Quand le joueur appuie sur Action près de moi, à moins de 96 px")
