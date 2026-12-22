@@ -439,8 +439,6 @@ class AssetsRegistry:
             sprite_sheet = SpriteSheet.from_dict(data)
             cls._spritesheets[spritesheet_name] = sprite_sheet
             logger.info(f"SpriteSheet [{spritesheet_name}] loaded and cached")
-
-        logger.info(f"SpriteSheet [{spritesheet_name}] loaded successfully")
         return cls._spritesheets[spritesheet_name]
 
     @classmethod

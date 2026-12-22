@@ -9,6 +9,9 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import built-in modules
+from types import SimpleNamespace
+
 # import external modules
 import pytest
 
@@ -23,6 +26,7 @@ from game_libs.managers.dialog import DialogManager
 from game_libs.managers.event import KeyState
 
 from .helpers_scene import CAVE_HERO, DT, FLOOR_Y, entity, memory, open_prison, pos, run, until
+from .test_pulse import picture
 from .test_perils import begun_again, hands, shared, sora, spikes       # noqa: F401 (hands: fixture)
 from .test_pulse import big, named, press
 
@@ -350,3 +354,13 @@ def test_a_script_knows_when_a_mechanism_is_active(hands) -> None:
 def test_the_nearest_one_answers(hands) -> None:
     session = open_prison(lever(HX - 30, "a"), lever(HX + 10, "b"), hero=CAVE_HERO)
     assert look(session.level) == session.level.find("b").eid
+
+
+def test_showing_an_object_writes_nothing_in_the_log(hands, monkeypatch) -> None:
+    session = open_prison()
+    session.level.items.append(("cle", "rouge"))
+    picture(session)
+    said = []
+    monkeypatch.setattr("game_libs.assets_registry.logger", SimpleNamespace(info=said.append, debug=said.append))
+    picture(session)
+    assert said == []
