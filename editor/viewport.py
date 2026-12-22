@@ -31,7 +31,7 @@ from game_libs.geometry import Rect, Vector2
 from game_libs.level.components import Camera, clamp_camera
 from game_libs.rendering.entity_renderer import EntityRenderer
 from game_libs.rendering.tilemap_renderer import TilemapRenderer
-from game_libs.ui import theme
+from game_libs.ui import contains, theme
 
 if TYPE_CHECKING:
     from pyvkgame import Texture
@@ -173,6 +173,14 @@ class Viewport:
         scale = min(self.rect.w / width, self.rect.h / height)
         w, h = round(width * scale), round(height * scale)
         return Rect(self.rect.x + (self.rect.w - w) // 2, self.rect.y + (self.rect.h - h) // 2, w, h)
+
+    def game_point(self, screen: tuple[float, float], level: Level) -> tuple[float, float] | None:
+        """Point of the level under a point of what render_game() draws, or None beside it."""
+        place, camera = self.game_place(), level.camera.rect
+        if not contains(place, screen):
+            return None
+        return (camera.x + (screen[0] - place.x) * config.CAMERA_SIZE[0] / place.w,
+                camera.y + (screen[1] - place.y) * config.CAMERA_SIZE[1] / place.h)
 
     def _camera(self) -> Camera:
         """Camera covering the view, on whole even pixels so that its rect is exact."""

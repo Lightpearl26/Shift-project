@@ -29,7 +29,7 @@ from game_libs.cinematic.overlay import draw_overlay
 # import editor
 from editor import scene_edits as edits
 
-from .helpers_scene import FLOOR_Y, actor, evasion, scene
+from .helpers_scene import FLOOR_Y, actor, entity, evasion, scene
 from .test_editor_entity_panels import _click, _name, _pick
 from .test_editor_scene import places, stage    # noqa: F401 (fixture)
 
@@ -260,3 +260,37 @@ def test_a_change_after_a_pause_shows(stage) -> None:   # noqa: F811
         app.scene.sync()
         assert places(app.scene.level)["e1"][1] == 1
         app.undo()
+
+
+def test_opening_a_behaviour_stops_the_scene(stage, heard) -> None:    # noqa: F811
+    app = stage()
+    app.scene.play()
+    wait(app, 0.5)
+    app.open_script("follow")
+    assert not app.scene.playing and ("stop_bgm",) in heard
+
+
+def test_scenes_off_ignores_their_problems(stage) -> None:      # noqa: F811
+    broken = scene(actor("e9", {"t": 0, "pos": [500, 500]}))
+    script = "page:\n    condition: True\n    commands:\n        cinematic perdue\n"
+    app = stage(entity(1200, FLOOR_Y, "e1", "s"), start="evasion", scenes={"evasion": broken}, scripts={"s": script})
+    assert not app.play.start()
+    app.play.scenes = False
+    assert app.play.start() and len([p for p in app.problems if p.blocking]) == 2
+    app.drive.frame(2)
+    app.play.session.update(0.2)
+    assert app.play.session.cinematic is None
+    app.play.stop()
+
+
+def test_start_point_through_the_camera(stage) -> None:        # noqa: F811
+    app = stage()
+    app.scene.through_camera = True
+    app.scene.move_cursor(1)
+    app.drive.frame(2)
+    camera, place = app.scene.level.camera.rect, app.viewport.game_place()
+    app.drive.move(place.x + place.w / 4, place.y + place.h / 2)
+    x, y = app._start_point()
+    assert x == pytest.approx(camera.x + camera.w / 4, abs=3) and y == pytest.approx(camera.y + camera.h / 2, abs=3)
+    for beside in ((place.x - 2, place.center[1]), (place.center[0], place.bottom + 2)):
+        assert app.viewport.game_point(beside, app.scene.level) is None

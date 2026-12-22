@@ -77,6 +77,7 @@ class CinematicPlayer:
         self._passage: Passage = scene.passages[0]
         self._stops: list[tuple[float, str]] = stops(self._passage)
         self._landing: float = 0.0 if by is None else LANDING
+        self._fresh: bool = False               # Action has been let go since the start
         self._before: tuple[float, float] = (0.0, 0.0)      # black and bars at the last tick
         self._back: float = 0.0                 # time since the end
         self._from: Vector2 | None = None       # where the camera was at the end, when it moved
@@ -99,7 +100,8 @@ class CinematicPlayer:
                 self._session.level.camera_held, self.done = False, True
 
     def _play(self, keys: dict[str, KeyState], dt: float) -> None:
-        self.skip = min(1.0, self.skip + dt / SKIPPING) if keys.get("ACTION") else 0.0
+        self._fresh = self._fresh or not keys.get("ACTION")
+        self.skip = min(1.0, self.skip + dt / SKIPPING) if self._fresh and keys.get("ACTION") else 0.0
         if self._stage.passage is None and (self.skip >= 1 or self._landed(dt)):
             self._stage.start(self._passage)
         if self.skip >= 1:

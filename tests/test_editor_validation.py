@@ -492,7 +492,7 @@ def test_scene_ending_in_black_and_missing_sound(staged) -> None:
     assert said(found) == [
         (False, "Le son « rien » de la cinématique « evasion » est introuvable.", ("evasion", 1)),
         (False, "L'ambiance sonore « vent » de la cinématique « evasion » est introuvable.", ("evasion", 3)),
-        (False, "La cinématique « evasion » finit au noir : l'image reviendra d'un coup.", ("evasion", 4))]
+        (False, "La cinématique « evasion » finit au noir : l'image reviendra dès que le joueur aura la main.", ("evasion", 4))]
 
 
 def test_scene_ending_without_the_hero(staged) -> None:

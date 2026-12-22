@@ -13,6 +13,7 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from dataclasses import dataclass, replace
+from itertools import permutations
 from typing import TYPE_CHECKING, Iterator
 
 # import game_libs
@@ -40,6 +41,7 @@ FLAGS: dict[str, tuple[str, ...]] = {
 MOVES: tuple[str, ...] = tuple({flag: None for flags in FLAGS.values() for flag in flags} | {
     "RUNNING": None, "WALL_SLIDING": None})
 STEP: int = 8               # pixels between two places tried to get out of a wall
+MIXED: int = 3              # scenes changing tiles whose every order is prepared
 REACH: int = 10             # tiles around which a free place is looked for
 
 
@@ -310,25 +312,32 @@ def _asked(commands: list[dict]) -> Iterator[str]:
 
 
 def maps_of(level: Level) -> Iterator[TilemapData]:
-    """The map of a level each time one of its scenes changes some tiles."""
-    tilemap = level.tilemap
+    """
+    The map of a level each time one of its scenes changes some tiles, alone or after others. With
+    more than MIXED of them, only the order in which they are found is looked at.
+    """
+    tilemap, scenes = level.tilemap, []
     for name in scenes_of(level):
         try:
             cinematic = AssetsRegistry.load_cinematic(name)
         except (OSError, ValueError) as e:          # said again when it is asked for
             logger.warning(f"Cinematic [{name}] not prepared: {e}")
             continue
-        if cinematic.level != level.name:
-            continue
-        grid, last = [row[:] for row in tilemap.grid], tilemap.grid
-        for passage in cinematic.passages:
-            keys = sorted((key for track in passage.tracks if track.kind == "tiles" for key in track.keys),
-                          key=lambda key: key.t)
-            for key in keys:
-                for (x, y), tile in key.values["cells"].items():
-                    if (0 <= x < tilemap.width and 0 <= y < tilemap.height
-                            and -1 <= tile < len(tilemap.tileset.tiles)):
-                        grid[y][x] = tile
-                if grid != last:
-                    last = [row[:] for row in grid]
-                    yield replace(tilemap, grid=last)
+        keys = [key for passage in cinematic.passages for key in sorted(
+            (key for track in passage.tracks if track.kind == "tiles" for key in track.keys), key=lambda key: key.t)]
+        if keys and cinematic.level == level.name:
+            scenes.append(keys)
+    orders = (permutations(scenes) if len(scenes) <= MIXED else
+              [scenes, *([keys] for keys in scenes[1:])])
+    seen = {tuple(map(tuple, tilemap.grid))}
+    for order in orders:
+        grid = [row[:] for row in tilemap.grid]
+        for key in (key for keys in order for key in keys):
+            for (x, y), tile in key.values["cells"].items():
+                if (0 <= x < tilemap.width and 0 <= y < tilemap.height
+                        and -1 <= tile < len(tilemap.tileset.tiles)):
+                    grid[y][x] = tile
+            state = tuple(map(tuple, grid))
+            if state not in seen:
+                seen.add(state)
+                yield replace(tilemap, grid=[row[:] for row in grid])

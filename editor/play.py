@@ -78,9 +78,10 @@ class PlayMode:
         app.scene.stop()
         app.stop_listening()
         app.problems = app.check()
-        if app.problems and app.problems[0].blocking:
+        matter = app.problems if self.scenes else app.check(scenes=False)
+        if matter and matter[0].blocking:
             app.show_problems = True
-            app.notify(f"Impossible de jouer : {app.problems[0].message}", error=True)
+            app.notify(f"Impossible de jouer : {matter[0].message}", error=True)
             return False
         app.play_problems = []
         app.keep_copy()                         # whatever happens in the game

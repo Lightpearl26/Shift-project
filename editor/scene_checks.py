@@ -59,7 +59,8 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found]) -> None
         if HERO in end.actors and end.actors[HERO].visible is False:
             at(passage.length).warn(f"Le joueur est absent à la fin de {said} : il réapparaîtra d'un coup.")
         if end.black >= 1:
-            at(passage.length).warn(f"La cinématique « {name} » finit au noir : l'image reviendra d'un coup.")
+            at(passage.length).warn(f"La cinématique « {name} » finit au noir : l'image reviendra dès que le joueur "
+                                    "aura la main.")
 
 
 def _track(checker: _Checker, track: Track, name: str, said: str, at: Callable[..., _Found]) -> None:

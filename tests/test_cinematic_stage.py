@@ -166,6 +166,25 @@ def test_graphs_of_the_scenes_are_ready(monkeypatch) -> None:
     assert session.level.nav.graph_for(body) is closed and not built
 
 
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_graphs_are_ready_whatever_the_order_of_the_scenes(monkeypatch, order) -> None:
+    """Each scene opens a part of the bars, and what the other one did stays."""
+    script = "page:\n    condition: line_of_sight()\n    commands:\n        cinematic a\n        cinematic b\n"
+    halves = {"a": BARS[:12], "b": BARS[12:]}
+    scenes = {name: scene({"kind": "tiles", "name": "x", "keys": [{"t": 1, "cells": cells}]})
+              for name, cells in halves.items()}
+    session = open_prison(IDLE, entity(1400, FLOOR_Y, "e2", "s"), scripts={"s": script}, scenes=scenes)
+    built = []
+    monkeypatch.setattr(service, "load_or_build", lambda *a, **k: built.append(a))
+    from game_libs.ecs_core.physics import Body
+    body = Body.from_engine(session.engine, session.level.find("e2").eid)
+    for name in order:
+        stage = staged(session, scenes[name])
+        stage.show(2)
+        stage.release()
+        assert session.level.nav.graph_for(body) and not built
+
+
 def test_scenes_of_a_level_are_found_in_its_scripts() -> None:
     inside = ("args:\n    what: str = b\npage:\n    condition: True\n    commands:\n        if line_of_sight():\n"
               "            cinematic a\n        else:\n            cinematic $what\n")

@@ -239,6 +239,20 @@ def test_a_short_press_does_not_skip(hands) -> None:
     assert session.cinematic.active or session.cinematic.t >= 2
 
 
+def test_action_held_since_before_the_scene_does_not_skip(hands) -> None:
+    session = open_prison(IDLE, scenes={"evasion": scene(length=6)})
+    hands.down = {"ACTION"}
+    run(session, 0.5)
+    CinematicManager.request("evasion")
+    run(session, 2)
+    assert session.cinematic.active and session.cinematic.skip == 0
+    hands.down = set()
+    run(session, DT)
+    hands.down = {"ACTION"}
+    run(session, 1.6)
+    assert not session.cinematic or not session.cinematic.active
+
+
 @pytest.mark.parametrize("replay", [False, True])
 def test_once_only_unless_replay(hands, replay) -> None:
     session = open_prison(IDLE, scenes={"evasion": scene(length=1, replay=replay)})

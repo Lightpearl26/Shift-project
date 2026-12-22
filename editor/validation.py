@@ -59,12 +59,13 @@ def quoted(names: Iterable[str]) -> str:
 
 
 def check(model: EditorModel, opened: str | None = None, rows: Callable[[str], int] | None = None,
-          scene: str | None = None) -> list[Problem]:
+          scene: str | None = None, scenes: bool = True) -> list[Problem]:
     """
     Problems of the level opened, the blocking ones first. opened, scene: a behaviour and a scene
     to check even if nothing uses them. rows: how many lines of the box of the game a text takes.
+    scenes: False: they will not be played, whatever is wrong with them.
     """
-    problems = _Checker(model, rows or (lambda text: text.count("\n") + 1)).run(opened, scene)
+    problems = _Checker(model, rows or (lambda text: text.count("\n") + 1), scenes).run(opened, scene)
     return sorted(dict.fromkeys(problems), key=lambda p: not p.blocking)
 
 
@@ -72,8 +73,8 @@ def check(model: EditorModel, opened: str | None = None, rows: Callable[[str], i
 class _Checker:
     """One check of a level; files are read once."""
 
-    def __init__(self, model: EditorModel, rows: Callable[[str], int]) -> None:
-        self.model, self.storage, self.rows = model, model.storage, rows
+    def __init__(self, model: EditorModel, rows: Callable[[str], int], scenes: bool) -> None:
+        self.model, self.storage, self.rows, self.scenes = model, model.storage, rows, scenes
         self._said: set[str] = set()            # dialogs already checked
         self._scenes: set[str] = set()          # scenes already checked
         self._broken: dict[str, bool] = {}      # behaviours already checked -> the game cannot read them
@@ -305,7 +306,7 @@ class _Checker:
     # ----- Scenes ----- #
     def _scene(self, name: str | None, entity: int | None, used: bool = True) -> None:
         """Check a scene, once. entity: the one that plays it. used: False: nothing stops the level."""
-        if not name or name in self._scenes:
+        if not self.scenes or not name or name in self._scenes:
             return
         self._scenes.add(name)
         if name not in self.names("cinematic"):

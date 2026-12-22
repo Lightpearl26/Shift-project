@@ -348,9 +348,9 @@ class EditorApp:
         else:
             level_panel(self, rect)
 
-    def check(self) -> list[Problem]:
-        """Problems of the level, of the behaviour and of the scene opened."""
-        return check(self.model, self.blocks.name, self.speech.rows_of, self.scene.name)
+    def check(self, scenes: bool = True) -> list[Problem]:
+        """Problems of the level, of the behaviour and of the scene opened. scenes: as in check()."""
+        return check(self.model, self.blocks.name, self.speech.rows_of, self.scene.name, scenes)
 
     def _check_level(self, dt: float) -> None:
         """Look for problems once the user has stopped for a moment."""
@@ -448,8 +448,11 @@ class EditorApp:
         view, mouse = self.viewport, self.ui.frame.mouse
         if self.shown_background() is not None or not contains(view.rect, mouse):
             return None
-        point = view.world_at(mouse)
-        return point if self.on_level(point) else None
+        if self.shown_level is not self.level and self.scene.game_view:
+            point = view.game_point(mouse, self.shown_level)
+        else:
+            point = view.world_at(mouse)
+        return point if point is not None and self.on_level(point) else None
 
     def _cut(self) -> None:
         self.tools.copy()
@@ -969,6 +972,7 @@ class EditorApp:
     def open_script(self, name: str) -> None:
         """Show the actions of a behaviour."""
         self.tools.finish()
+        self.scene.stop()
         self.tools.entities.pointing = None
         self.blocks.open(name)
         self.check_in = 0.0
