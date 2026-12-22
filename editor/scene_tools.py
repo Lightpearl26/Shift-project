@@ -16,6 +16,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
+from dataclasses import replace
 from math import floor, hypot, inf
 from typing import TYPE_CHECKING, Callable
 
@@ -60,6 +61,7 @@ class SceneTool:
         self._rank: int = PLAYER
         self._t: float = 0.0                    # of the key moved
         self._moved: bool = False
+        self._ways: tuple = (None, None, [])    # passage, track, places it goes through
 
     # ----- Finding ----- #
     def _entities(self) -> dict[int, object]:
@@ -248,21 +250,32 @@ class SceneTool:
             gfx.draw_rect(box, (*theme.ACCENT, 40))
             gfx.draw_rect(box, theme.ACCENT, thickness=line)
 
+    def _find_ways(self) -> list[list[Point]]:
+        """Places the track chosen goes through, one list by movement."""
+        scene, ways = self.scene, []
+        data = edits.tracks(scene.data)[scene.track]
+        kind, target, passage = data["kind"], edits.target_of(data), scene.passage
+        track = next(track for track in passage.tracks if (track.kind, track.target) == (kind, target))
+        for t0, t1 in edits.slides(data):
+            ends = tuple(key for key in track.keys if key.t in (t0, t1))
+            alone, way = replace(passage, tracks=(replace(track, keys=ends),)), []
+            for i in range(SAMPLES + 1):
+                frame = frame_at(alone, t0 + (t1 - t0) * i / SAMPLES, scene.bases)
+                if kind == "entity":
+                    way.append(frame.actors[target].pos)
+                elif not isinstance(frame.camera.start, str) and not isinstance(frame.camera.end, str):
+                    way.append(frame.camera.start)
+            ways.append(way)
+        return ways
+
     def _draw_path(self, gfx: Gfx, line: float) -> None:
         """Way of the track chosen, and its keys."""
         scene, points = self.scene, self.points()
         if not points:
             return
-        track = edits.tracks(scene.data)[scene.track]
-        target, passage = edits.target_of(track), scene.passage
-        for t0, t1 in edits.slides(track):
-            way = []
-            for i in range(SAMPLES + 1):
-                frame = frame_at(passage, t0 + (t1 - t0) * i / SAMPLES, scene.bases)
-                if track["kind"] == "entity":
-                    way.append(frame.actors[target].pos)
-                elif not isinstance(frame.camera.start, str) and not isinstance(frame.camera.end, str):
-                    way.append(frame.camera.start)
+        if self._ways[0] is not scene.passage or self._ways[1] != scene.track:
+            self._ways = scene.passage, scene.track, self._find_ways()
+        for way in self._ways[2]:
             for a, b in zip(way, way[1:]):
                 gfx.draw_line(a, b, (*theme.WARNING, 160), line / 2)
         for t, place in points:

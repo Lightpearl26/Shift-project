@@ -60,10 +60,13 @@ game: what it shows is what the game draws. Its interface is in French.
   is true. ⚙ turns a value into a setting that each entity can have its own value for.
 - **Dialogues**: the texts entities say, with the box of the game below. A dialog with a choice can
   only be read for now.
+- **Cinématiques**: scenes where characters, camera, tiles, dialogs, sounds and black follow a
+  timeline. See below.
 - **Right panel**: what is selected or, with nothing selected, the level: size of the map, tileset,
-  music, starting view.
+  music, scene played at the start, starting view.
 - **Bottom bar**: problems of the level. Click it for the list, click a problem to see it.
-- **Jouer**: plays the level as it is on the screen, saved or not. Escape comes back.
+- **Jouer**: plays the level as it is on the screen, saved or not. Escape comes back. The button
+  **Cinématiques** beside it turns the scenes off, to test the level without watching them again.
 
 | Keys | |
 |---|---|
@@ -78,7 +81,26 @@ game: what it shows is what the game draws. Its interface is in French.
 | Ctrl+D (blocks) | duplicate the block |
 | Ctrl+Enter, Tab | end a text of several lines |
 | Ctrl+N, Ctrl+O, Ctrl+S | new, open, save |
-| F5, Shift+F5 | play from the start, play from the mouse |
+| F5, Shift+F5 | play from the start, play from the mouse without the first scene |
+| Left, Right, Home, End (scenes) | move the cursor of the timeline |
+
+### Making a scene
+
+1. **Décor** tab, right panel, **Cinématique de début**: choose « Nouvelle cinématique… », give it a
+   name, then click ✎. For a scene that starts later, use the action « Lancer la cinématique » of a
+   behaviour instead.
+2. Click the ruler of the timeline to choose an instant, then drag a character on the map: it will be
+   there at that instant, and walks there from its previous point. A character without a track keeps
+   following its behaviour.
+3. Drag the frame to move the camera, or draw a rectangle on an empty place of the map to change tiles
+   (bars that open…).
+4. **+ Piste** adds the rest: dialogs, sounds, black and cinema bars. The right panel shows the
+   settings of the point chosen. The scene waits for the end of each dialog.
+5. Drag the points to change when things happen, and the end mark to change the length.
+6. ▶ plays the scene on the spot, without the behaviours. **Vue de la caméra** shows what the player
+   will see. F5 plays the real game.
+
+In the game, Jump or Action goes on with a dialog, and holding Action skips the scene.
 
 Unsaved work is copied to `cache/editor/` every minute and offered at the next start after a
 crash.
