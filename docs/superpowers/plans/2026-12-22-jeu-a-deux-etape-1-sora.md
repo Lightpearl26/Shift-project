@@ -33,6 +33,7 @@
 - Si une scene laisse Sora cache alors qu'on le dirige en solo, la main revient a Kael.
 - Quand on dirige Sora en solo, le symbole de la touche Action ne s'affiche pas : seul Kael peut agir.
 - « A cote de Kael » : 56 px a gauche, sinon 56 px a droite, sinon a la place meme de Kael. Aucun mur ne tient entre eux.
+  Il faut un sol a cet endroit : l'essai a montre Sora creee au-dessus d'un trou.
 
 ## Global Constraints
 

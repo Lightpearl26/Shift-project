@@ -248,3 +248,23 @@ def test_ai_error_is_listed_after_play(app) -> None:
     app.check_in = 0
     app.drive.frame()
     assert found[0] not in app.problems
+
+
+# ----- Sora ----- #
+def test_f2_reaches_the_game(app, monkeypatch) -> None:
+    _open(app, "Tests")
+    session, asked = _play(app), []
+    monkeypatch.setattr(session, "swap", lambda: asked.append(True))
+    app.drive.key(keys.F2)
+    assert asked == [True]
+
+
+def test_an_entity_made_while_playing_is_not_reported(app) -> None:
+    _open(app, "Tests")
+    session = _play(app)
+    made = AssetsRegistry.new_entity(session.engine, {"name": "TestAI"})
+    session.level.entities.append(made)
+    session.level.ai_errors[made.eid] = "ValueError: x"
+    app.play.stop()
+    app.drive.frame()
+    assert app.mode == "edit" and app.play_problems == []

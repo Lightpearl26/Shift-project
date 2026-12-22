@@ -37,6 +37,7 @@ from .managers.display import DisplayManager
 from .managers.event import EventManager, KeyState
 from .rendering.action_prompt import draw_prompt
 from .rendering.level_renderer import LevelRenderer
+from .rendering.name_tag import draw_name
 from .rendering.tilemap_renderer import TilemapRenderer
 
 if TYPE_CHECKING:
@@ -444,6 +445,9 @@ class LevelSession:
         if near is not None:
             with gfx.ui():
                 draw_prompt(gfx, self.level, near, self._alpha, EventManager.label_of("ACTION"))
+        if self.named:
+            with gfx.ui():
+                draw_name(gfx, self.named)
         if self.cinematic is not None:
             self.cinematic.render(gfx, self._alpha)
         if self._dialog and self._dialog.active:

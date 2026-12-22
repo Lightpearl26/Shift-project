@@ -27,6 +27,7 @@ from game_libs.level_session import LevelSession
 from game_libs.managers.audio import AudioManager
 from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
+from game_libs.managers.display import DisplayManager
 from game_libs.managers.event import KeyState
 from game_libs.navigation import service
 from game_libs.scenes.game_test import GameTestScene
@@ -90,6 +91,18 @@ def test_sora_is_created_beside_the_hero(hands) -> None:
     where = session.engine.get_component(made.eid, C.HITBOX).pos
     assert abs(where.x - pos(session, "player")[0]) <= partner.BESIDE
     assert partner.summon(session.level) is made        # never two of them
+
+
+def test_sora_is_not_created_above_a_hole(hands) -> None:
+    session = open_prison(entity(1200, FLOOR_Y, "e1"), hero=CAVE_HERO)
+    run(session, 0.5)
+    x, y = pos(session, "player")
+    for column in range(2, 58):                         # only what is under the hero is left
+        if not x - 24 < (column + 1) * 48 or not column * 48 < x + 24:
+            for row in (24, 25):
+                session.level.tilemap.grid[row][column] = -1
+    assert partner.take(session.level)
+    assert session.engine.get_component(partner.find(session.level).eid, C.HITBOX).pos == Vector2(x, y)
 
 
 def test_hidden_sora_cannot_be_taken(hands) -> None:
@@ -196,7 +209,7 @@ def test_f2_is_read_by_the_scene_of_the_game(hands) -> None:
     scene, asked = GameTestScene(), []
     scene.session = SimpleNamespace(swap=lambda: asked.append(True))
     scene.event_manager = SimpleNamespace(
-        get_keys=dict, window=SimpleNamespace(keyboard=SimpleNamespace(pressed=lambda key: key == keys.F2)))
+        get_keys=dict, KEY_SWAP=keys.F2, window=SimpleNamespace(keyboard=SimpleNamespace(pressed=lambda key: key == keys.F2)))
     scene.handle_events()
     assert asked == [True]
 
@@ -265,3 +278,15 @@ def test_sora_is_taken_again_in_the_next_level(hands) -> None:
     session.go_to("Grotte")
     run(session, 2)
     assert session.level.name == "Grotte" and partner.directed(session.level) is not None
+
+
+# ----- Drawing ----- #
+def test_the_name_is_drawn(hands, monkeypatch) -> None:
+    drawn = []
+    monkeypatch.setattr("game_libs.level_session.draw_name", lambda gfx, name: drawn.append(name))
+    session = open_prison(sora())
+    session.swap()
+    assert DisplayManager.begin_frame()
+    session.render(DisplayManager.gfx)
+    DisplayManager.end_frame()
+    assert drawn == ["Sora"]

@@ -137,7 +137,8 @@ class PlayMode:
                                 "qui manque.") for kind, name in session.failed]
         if level.name != model.level.name:      # the player went to another one
             return found
-        for index, entity in ((PLAYER, level.player), *enumerate(level.entities)):
+        placed = level.entities[:len(model.entities())]           # not Sora, made during the game
+        for index, entity in ((PLAYER, level.player), *enumerate(placed)):
             if entity.eid in level.ai_errors:
                 shown = self.app.type_label(str(model.entity(index).get("name")))
                 found.append(Problem(
@@ -168,6 +169,8 @@ class PlayMode:
                 return
             if window.minimized:
                 return
+            if any(e.type == EventType.KEY_DOWN and e.key == keys.F2 for e in window.events):
+                self.session.swap()
             self.session.update(0.0 if self._skip else dt)
             self._skip = False
         except Exception:

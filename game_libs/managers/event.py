@@ -70,6 +70,7 @@ class EventManager:
     several times per frame (logic substeps) without repeating PRESSED.
     """
     KEY_DELETE: int = keys.DELETE  # removes a binding during a key capture
+    KEY_SWAP: int = keys.F2        # directs Sora or Kael, when testing alone
     window: pv.Window | None = None
     key_states: dict[str, KeyState] = {}
     _keys: dict[str, tuple[int, ...]] = {}

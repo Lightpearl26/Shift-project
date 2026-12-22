@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 KIND: str = "Acolyte"       # blueprint of Sora
 SOURCE: str = "partner"     # of the keys of Sora, once a player directs it
 BESIDE: int = 56            # px between the centres of Sora and of the hero: no tile fits between them
+GROUND: int = 8             # px below a place where there has to be a floor
 AWAY: float = 2.0           # seconds out of the picture before Sora comes back next to the hero
 
 
@@ -52,13 +53,14 @@ def directed(level: Level) -> int | None:
 
 
 def beside_hero(level: Level, eid: int) -> Vector2:
-    """A free place for an entity next to the hero, or that of the hero."""
+    """A free place with a floor for an entity next to the hero, or that of the hero."""
     hero = level.engine.get_component(level.player.eid, C.HITBOX).pos
     rect = level.engine.get_component(eid, C.HITBOX).rect.copy()
     width = level.tilemap.width * level.tilemap.tileset.tile_size
     for dx in (-BESIDE, BESIDE):
         rect.center = (round(hero.x + dx), round(hero.y))
-        if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect):
+        if (rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect)
+                and level.tilemap.free_steps(rect, "y", 1, GROUND) < GROUND):
             return Vector2(rect.center)
     return Vector2(hero)
 
