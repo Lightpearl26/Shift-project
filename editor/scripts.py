@@ -24,7 +24,7 @@ import re
 # import game_libs
 from game_libs.ecs_core.ai import runtime as _runtime      # fills the registries
 from game_libs.ecs_core.ai.components import (AICommand, decode_ai_script_dict, parse_ai_script,
-                                              parse_args_block)
+                                              parse_args_block, presses)
 from game_libs.ecs_core.ai.registry import AI_CMD_REGISTRY, AI_COND_REGISTRY
 
 WALKING: frozenset[str] = frozenset(("move_to", "move_to_player", "move_left", "move_right"))
@@ -60,6 +60,7 @@ class Needs:
     sounds: frozenset[str]
     unknown: frozenset[str]             # commands and conditions the game does not have
     destinations: tuple[tuple[float, float], ...]
+    deaf: bool                          # a situation waits for Action from a distance nobody can be at
 
 
 # ----- Settings ----- #
@@ -123,6 +124,7 @@ def needs(script: str, args: dict) -> Needs:
         pages = decode_ai_script_dict(parse_ai_script(script), args)
         commands = [c for page in pages for c in _commands(page.commands)]
         conditions = [name for page in pages for name in _conditions(vars(page.condition))]
+        distances = [distance for page in pages for distance in presses(page.condition.type, page.condition.params)]
         conditions += [name for c in commands if c.cmd == "if"
                        for name in _conditions(c.kargs["condition"])]
     except Exception as e:              # whatever a damaged script makes the parser do
@@ -134,7 +136,8 @@ def needs(script: str, args: dict) -> Needs:
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "cinematic" and "name" in c.kargs),
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "play_sound" and "name" in c.kargs),
         frozenset(used - AI_CMD_REGISTRY.keys()) | frozenset(set(conditions) - AI_COND_REGISTRY.keys()),
-        tuple(point for c in commands if c.cmd == "move_to" for point in _destination(c.kargs)))
+        tuple(point for c in commands if c.cmd == "move_to" for point in _destination(c.kargs)),
+        any(distance <= 0 for distance in distances))
 
 
 def _commands(commands: list[AICommand]) -> Iterator[AICommand]:

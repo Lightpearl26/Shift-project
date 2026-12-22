@@ -458,8 +458,8 @@ def test_a_scene_launched_by_a_script_is_checked(staged) -> None:
 
 
 def test_a_scene_elsewhere_is_not_a_problem(staged) -> None:
-    """Its characters are those of its level: it is looked at once that one is opened."""
-    data = scene(actor("e9", {"t": 0, "pos": None}), level="Tests")
+    """Its places are looked at once its level is opened."""
+    data = scene(actor("player", {"t": 0, "pos": [-500, -500]}), level="Tests")
     assert staged(data=data) == []
     script = "page:\n    condition: True\n    commands:\n        cinematic evasion\n"
     assert staged(data=data, start="", people=(entity(900, FLOOR_Y, "e1", "chef"),), scripts={"chef": script}) == []
@@ -828,3 +828,26 @@ def test_a_level_leading_to_levels_without_end(staged, model) -> None:
         model.storage.write(kind, name, content)
     assert [p.message for p in staged(data=sends("Prison", "Grotte")) if "Sortie" not in p.message] == [
         "Le niveau « Grotte » recommence sans fin, sans rendre la main."]
+
+
+@pytest.mark.parametrize("track", [actor("c9", {"t": 1, "pos": None}),
+                                   {"kind": "camera", "keys": [{"t": 1, "follow": "c9"}]}])
+def test_a_character_missing_in_another_level(staged, model, track) -> None:
+    def found(id: str) -> list[tuple]:
+        for (kind, name), content in cave(entity(*COMPANION, id, None)).items():
+            model.storage.write(kind, name, content)
+        return said(staged(data=scene(track, level="Grotte")))
+    assert found("c9") == []
+    assert found("c1") == [(False, "La cinématique « evasion » utilise un personnage qui n'est plus dans le niveau "
+                                   "« Grotte » : elle ne se jouera pas.", ("evasion", 1))]
+
+
+def test_a_distance_that_action_never_reaches(model) -> None:
+    text = "args:\n    loin: int = 96  # Distance\n\n" + HEAD.replace("True", "action_pressed($loin)") + "        jump\n"
+    model.create_text("ai_script", "Levier", text)
+    model.set_behaviour(2, "Levier")
+    assert not [p for p in check(model) if "Action" in p.message]
+    model.set_arguments(2, {"loin": 0})
+    problem = _find(model, "Action")
+    assert not problem.blocking and problem.entity == 2
+    assert problem.message.endswith("ne répondra jamais à la touche Action : sa distance doit être plus grande que 0.")

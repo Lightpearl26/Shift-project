@@ -492,3 +492,28 @@ def test_play_here_stops_at_the_end(stage) -> None:            # noqa: F811
     wait(app, 1.5)
     assert not app.scene.playing and app.model.level.name == "Prison" and app.scene.name == "evasion"
     assert app.message == "Ensuite, le jeu passe au niveau « Grotte ». La suite se voit avec Jouer (F5)."
+
+
+@pytest.mark.parametrize("damage", ["scene", "level"])
+def test_a_flashback_that_could_not_be_played_is_said(stage, damage) -> None:      # noqa: F811
+    """What only the game finds out: an entity of a type that is gone, an appearance that cannot be read."""
+    guest = {**entity(*COMPANION, "c1", None), **({"name": "Disparu"} if damage == "level" else {})}
+    keys_of = {"t": 0, "sprite": "?"} if damage == "scene" else {"t": 0, "pos": None}
+    app = stage(start="souvenir", opened=None,
+                more=cave(guest, scenes={"souvenir": scene(actor("c1", keys_of), level="Grotte")}))
+    playing(app, lambda session: bool(session.failed) and session.travel is None and session.level.name == "Prison")
+    app.play.stop()
+    problem, = app.play_problems
+    assert not problem.blocking and problem.scene == ("souvenir", 0)
+    assert problem.message == ("La cinématique « souvenir » n'a pas pu se jouer pendant la partie : ouvrez son niveau "
+                               "pour voir ce qui manque.")
+
+
+def test_a_next_level_that_could_not_be_loaded_is_said(stage) -> None:     # noqa: F811
+    broken = {**entity(*COMPANION, "c1", None), "name": "Disparu"}
+    app = stage(start="evasion", opened=None, more=cave(broken),
+                scenes={"evasion": scene(passages=[passage("A", length=0.1, next={"level": "Grotte"})])})
+    playing(app, lambda session: bool(session.failed))
+    app.play.stop()
+    assert [p.message for p in app.play_problems] == [
+        "Le niveau « Grotte » n'a pas pu se charger pendant la partie : ouvrez-le pour voir ce qui manque."]

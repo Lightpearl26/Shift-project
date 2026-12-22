@@ -68,6 +68,8 @@ class LevelSession:
         - cinematic (CinematicPlayer | None): The scene being played.
         - level (Level | None): The one on the screen; that of the game is main.
         - travel (Travel | None): On the way from a level to another.
+        - failed (list[tuple[str, str]]): What could not be shown since load(): ("cinematic" or
+          "level", its name).
     """
 
     def __init__(self, level_name: str, scenes: bool = True) -> None:
@@ -80,6 +82,7 @@ class LevelSession:
         self.cinematic: CinematicPlayer | None = None
         self._played: set[str] = set()          # scenes that are not to be played again
         self._waited: set[str] = set()          # keys that count again once released
+        self.failed: list[tuple[str, str]] = []
         self.travel: Travel | None = None       # the black between two levels
         self._left: LeftLevel | None = None     # the level of the game, during a scene somewhere else
         self._late: bool = False                # the next time given counts the loading of a level
@@ -98,6 +101,7 @@ class LevelSession:
     def load(self) -> None:
         """Load (or reload) the level and forget everything of the previous game."""
         self._begin(AssetsRegistry.load_level(self.level_name, self.engine))
+        self.failed = []
         self.travel = None
         self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
         if self.level.cinematic and self._elsewhere(self.level.cinematic):
@@ -242,6 +246,7 @@ class LevelSession:
             scene = CinematicPlayer(self, name, by, last)
         except Exception as e:                  # whatever a damaged file causes: the game goes on
             logger.error(f"Cinematic [{name}] not played: {e}")
+            self.fail("cinematic", name)
         if scene is None or not scene.replay:
             self._played.add(name)
         return scene
@@ -255,6 +260,11 @@ class LevelSession:
         if scene is not None:
             self.cinematic = scene
         return scene is not None
+
+    def fail(self, kind: str, name: str) -> None:
+        """Remember a scene or a level that could not be shown."""
+        if (kind, name) not in self.failed:
+            self.failed.append((kind, name))
 
     # ----- From level to level ----- #
     @property
@@ -299,6 +309,8 @@ class LevelSession:
 
     def _change_level(self, name: str) -> None:
         level = self._read_level(name)
+        if level is None:
+            self.fail("level", name)
         if level is not None:
             self.level_name = name
             self._begin(level)
@@ -336,6 +348,7 @@ class LevelSession:
         else:
             level = self._read_level(place, name)
             if level is None:
+                self.fail("cinematic", name)
                 self._played.add(name)
                 self._go_back()
                 return

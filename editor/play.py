@@ -129,9 +129,12 @@ class PlayMode:
             app.notify(error, error=True)
 
     def _stopped(self, session: LevelSession) -> list[Problem]:
-        """Entities whose behaviour failed during the game."""
+        """What failed during the game: scenes, levels, then behaviours of the entities."""
         model, level = self.app.model, session.main
-        found = []
+        found = [Problem(False, f"La cinématique « {name} » n'a pas pu se jouer pendant la partie : ouvrez son niveau "
+                                "pour voir ce qui manque.", scene=(name, 0)) if kind == "cinematic" else
+                 Problem(False, f"Le niveau « {name} » n'a pas pu se charger pendant la partie : ouvrez-le pour voir ce "
+                                "qui manque.") for kind, name in session.failed]
         if level.name != model.level.name:      # the player went to another one
             return found
         for index, entity in ((PLAYER, level.player), *enumerate(level.entities)):

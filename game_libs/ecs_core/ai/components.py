@@ -87,14 +87,14 @@ class AIPage:
         )
 
 
-def _presses(kind: str, params: dict) -> Iterator[float]:
+def presses(kind: str, params: dict) -> Iterator[float]:
     """Distances of the conditions about the Action key found in a condition."""
     if kind == "action_pressed":
         distance = params.get("distance")
         yield distance if isinstance(distance, (int, float)) else 0
     inner = params.get("condition")
     for other in [*(params.get("conditions") or ()), *([inner] if inner else ())]:
-        yield from _presses(other["type"], other.get("params", {}))
+        yield from presses(other["type"], other.get("params", {}))
 
 
 class AIPageLogic(Logic):
@@ -108,7 +108,7 @@ class AIPageLogic(Logic):
         self.current_page = 0
         self.command_index = 0
         self._jumped = False
-        asked = [list(_presses(page.condition.type, page.condition.params)) for page in pages]
+        asked = [list(presses(page.condition.type, page.condition.params)) for page in pages]
         self.calls: list[bool] = [bool(distances) for distances in asked]
         self.reach: float = max((distance for distances in asked for distance in distances), default=0)
 

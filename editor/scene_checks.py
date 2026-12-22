@@ -57,6 +57,7 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: b
     played, leaves = _played_part(checker, scene)
     _rounds(checker, played, leaves, at)
     if scene.level != model.level.name:         # the rest is looked at once its level is opened
+        _characters(checker, scene, at)
         for passage in played.passages:
             if ways(played, passage.name, 1):
                 _follower(checker, name, passage, lambda t, passage=passage: at(t, None, passage.name), used)
@@ -75,6 +76,26 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: b
         part = played.passage(passage.name)
         _played(checker, part, name, [states.at(way) for way in reached], here, leaves[passage.name])
         _follower(checker, name, part, here, used)
+
+
+def _characters(checker: _Checker, scene: Cinematic, at: Callable[..., _Found]) -> None:
+    """The characters of a scene of another level are in that level. Said once."""
+    try:
+        people = checker.model.storage.read("level", scene.level).get("entities") or ()
+    except StorageError as e:
+        at(0).warn(str(e))
+        return
+    there = {HERO, *(one.get("id") for one in people)}
+    for passage in scene.passages:
+        for track in passage.tracks:
+            asked = [(key.t, key.values["follow"]) for key in track.keys if key.values.get("follow")]
+            if track.kind == "entity":
+                asked.append((track.keys[0].t if track.keys else 0, track.target))
+            for t, id in asked:
+                if id not in there:
+                    at(t, None, passage.name).warn(f"La cinématique « {scene.name} » utilise un personnage qui n'est plus "
+                                                   f"dans le niveau « {scene.level} » : elle ne se jouera pas.")
+                    return
 
 
 def _is_level(checker: _Checker, name: str) -> bool:

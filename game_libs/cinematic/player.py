@@ -105,6 +105,7 @@ class CinematicPlayer:
                 self._come_back(dt)
         except Exception:
             logger.error(f"Cinematic [{self.name}] stopped:\n{traceback.format_exc()}")
+            self._session.fail("cinematic", self.name)
             if self.active:
                 self._end(0.0, 0.0)
             else:

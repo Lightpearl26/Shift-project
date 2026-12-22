@@ -272,6 +272,8 @@ class _Checker:
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
+        if needed.deaf:
+            found.warn(f"{shown} ne répondra jamais à la touche Action : sa distance doit être plus grande que 0.")
         for dialog in sorted(needed.dialogs):
             self.dialog(dialog, found, str(name))
         for scene in sorted(needed.cinematics):
