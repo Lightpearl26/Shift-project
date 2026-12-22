@@ -1,0 +1,15 @@
+{
+    "label": "Mur fissure",
+    "sprite": "mur_fissure",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "Cracked"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 96
+        }
+    }
+}

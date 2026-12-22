@@ -21,7 +21,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from . import config, logger, partner, perils
+from . import config, logger, partner, perils, pulse
 from .assets_registry import AssetsRegistry
 from .cinematic.overlay import draw_overlay
 from .departure import Departure
@@ -36,7 +36,9 @@ from .managers.cinematic import CinematicManager
 from .managers.dialog import DialogManager
 from .managers.display import DisplayManager
 from .managers.event import EventManager, KeyState
+from .managers.options import OptionsManager
 from .rendering.action_prompt import draw_prompt
+from .rendering.abilities import draw_icons
 from .rendering.level_renderer import LevelRenderer
 from .rendering.name_tag import draw_name
 from .rendering.tilemap_renderer import TilemapRenderer
@@ -161,6 +163,7 @@ class LevelSession:
 
     def leave(self) -> None:
         """Stop showing the level; the game stays as it is."""
+        OptionsManager.play_as("kael")
         self._stop_music("bgm")
         self._stop_music("bgs")
         DisplayManager.leave_gameplay()
@@ -222,6 +225,7 @@ class LevelSession:
         """Advance the simulation by dt seconds, in fixed steps."""
         if self.level is None:
             return
+        OptionsManager.play_as("kael" if self.level.watched is None else "sora")
         if self._late:                          # a level has just been loaded: this time has not been played
             dt, self._late = 0.0, False
         if self.travel is not None and not self._fade(self.travel, dt):
@@ -284,6 +288,13 @@ class LevelSession:
                 self._waited.add("JUMP")
         theirs = {} if busy else self.partner_keys
         apply_player_controls(self.engine, {} if alone else keys, keys if alone else theirs)
+        self.level.crushed.clear()
+        if not busy:
+            pulse.tick(self.level, dt)
+            theirs = keys if alone else theirs
+            talking = alone and self.dialog is not None         # the same key makes it go on
+            if theirs.get(pulse.KEY) == KeyState.PRESSED and not talking and partner.directed(self.level) is not None:
+                pulse.release(self.level)
         self.engine.update(self.level, dt)
         if not busy:
             partner.keep_on_map(self.level)
@@ -293,14 +304,15 @@ class LevelSession:
     def _see_perils(self, dt: float) -> None:
         """What happens to the players where they are."""
         level, hero, sora = self.level, self.level.player.eid, partner.find(self.level)
-        if perils.fallen(level, hero) or perils.hurt(level, hero):
+        if perils.fallen(level, hero) or perils.hurt(level, hero) or hero in level.crushed:
             self._fail()
             return
         if level.stunned > dt:
             level.stunned -= dt
         elif level.stunned > 0:
             partner.wake(level)
-        elif sora is not None and sora.eid not in self.engine.absent and perils.hurt(level, sora.eid):
+        elif sora is not None and sora.eid not in self.engine.absent and (
+                perils.hurt(level, sora.eid) or sora.eid in level.crushed):
             AudioManager.play_se("Cancel", position=tuple(self.engine.get_component(sora.eid, C.HITBOX).pos))
             partner.stun(level)
         way = perils.way_out(level, hero)
@@ -509,8 +521,10 @@ class LevelSession:
         if near is not None:
             with gfx.ui():
                 draw_prompt(gfx, self.level, near, self._alpha, EventManager.label_of("ACTION"))
-        if self.named:
-            with gfx.ui():
+        with gfx.ui():
+            if self.cinematic is None or not self.cinematic.active:
+                draw_icons(gfx, self.level, self._alpha * self._fixed_dt, EventManager.label_of)
+            if self.named:
                 draw_name(gfx, self.named)
         if self.cinematic is not None:
             self.cinematic.render(gfx, self._alpha)

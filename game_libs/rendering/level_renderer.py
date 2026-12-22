@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 # import game components
 from ..geometry import Vector2
 from ..level.components import Camera, clamp_camera
+from .abilities import draw_ring, through_wave
 from .entity_renderer import EntityRenderer
 from .tilemap_renderer import TilemapRenderer
 from .nav_debug import NavDebugRenderer
@@ -66,9 +67,12 @@ class LevelRenderer:
         center, scale = cls.shown = on_screen(now)
         camera, scenery = cameras(center, scale, now.size, level)
         gfx.set_world_camera(center.x - now.size[0] / 2, center.y - now.size[1] / 2, scale)
+        ahead = alpha / config.TPS_MAX if config.TPS_MAX > 0 else 0.0
         with gfx.world():
-            TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=scenery)
-            EntityRenderer.render(level, gfx, alpha)
+            with through_wave(gfx, level, ahead):
+                TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=scenery)
+                EntityRenderer.render(level, gfx, alpha)
+            draw_ring(gfx, level, ahead)
             if config.DEBUG_NAVGRAPH:
                 NavDebugRenderer.render(gfx, level)
 

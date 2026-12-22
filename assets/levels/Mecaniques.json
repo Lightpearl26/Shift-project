@@ -137,10 +137,118 @@
             }
         },
         {
+            "name": "Mur_fissure",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2328,
+                    "y": 912
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4728,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4776,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4824,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4872,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4920,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5112,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4656,
+                    "y": 912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6360,
+                    "y": 936
+                }
+            }
+        },
+        {
             "name": "Sortie",
             "overrides": {
                 "Hitbox": {
-                    "x": 2904,
+                    "x": 6936,
                     "y": 912
                 }
             }

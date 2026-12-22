@@ -16,7 +16,7 @@ from math import isfinite
 from typing import TYPE_CHECKING
 
 # import game_libs
-from .. import partner
+from .. import partner, pulse
 from ..assets_registry import AssetsRegistry
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
@@ -42,7 +42,9 @@ def capture(session: LevelSession) -> dict:
         "kind": "state", "serial": session.serial, "level": level.name,
         "made": [entity.kind for entity in level.entities[level.loaded:]],
         "entities": [_entity(level, entity) for entity in (level.player, *level.entities)],
-        "tiles": _changes(level),
+        "tiles": _changes(level), "stunned": round(level.stunned, 3),
+        "recharge": round(level.recharge.get(pulse.NAME, 0.0), 3),
+        "ring": None if level.ring is None else [round(value, 3) for value in level.ring],
         "camera": [round(value, 3) for value in (camera.pos.x, camera.pos.y, camera.zoom, camera.shake, *camera.wave)],
         "staged": level.camera_held or scene is not None and scene.active,      # both see the same place
         "black": round(scene.black, 3) if scene else 0, "bars": round(scene.bars, 3) if scene else 0,
@@ -86,6 +88,11 @@ def apply(level: Level, picture: dict) -> None:
         for entity, shown in zip((level.player, *level.entities), entities):
             _show_entity(level, entity, shown)
         _show_tiles(level, picture["tiles"])
+        level.stunned, level.recharge[pulse.NAME] = number(picture["stunned"]), number(picture["recharge"])
+        level.ring = None
+        if picture["ring"] is not None:
+            x, y, age = (number(value) for value in picture["ring"])
+            level.ring = x, y, max(0.0, age)
         x, y, zoom, shake, *wave = (number(value) for value in picture["camera"])
         if not 0.05 <= zoom <= 50 or len(wave) != 2:
             raise ProtocolError("not a camera")

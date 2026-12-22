@@ -29,6 +29,8 @@ from ..level.components import clamp_camera
 from ..level_session import MAX_SUBSTEPS, LevelSession
 from ..managers.audio import AudioManager
 from ..managers.event import EventManager, KeyState
+from ..managers.options import OptionsManager
+from ..rendering.abilities import draw_icons
 from ..rendering.entity_renderer import EntityRenderer
 from ..rendering.level_renderer import LevelRenderer
 from ..rendering.name_tag import draw_name
@@ -64,6 +66,7 @@ class MirrorSession(LevelSession):
         self._veils: dict[str, float] = dict.fromkeys(VEILS, 0.0)
         self._last_veils: dict[str, float] = dict(self._veils)
         self._talk: DialogRuntime | None = None
+        self._staged: bool = False              # a scene is played
 
     # ----- Life cycle ----- #
     def load(self) -> None:
@@ -89,6 +92,7 @@ class MirrorSession(LevelSession):
     # ----- Frame ----- #
     def update(self, dt: float) -> None:
         """Send the keys and show the pictures, at the pace of the game."""
+        OptionsManager.play_as("sora")
         try:
             messages = self._link.poll()
             late = sum(message["kind"] == "state" for message in messages) > LATE
@@ -194,6 +198,7 @@ class MirrorSession(LevelSession):
     def _look(self, picture: dict, seen: Vector2) -> None:
         """Follow Sora from where the camera was, unless a scene shows something."""
         level, sora = self.level, partner.find(self.level)
+        self._staged = bool(picture["staged"])
         if picture["staged"] or sora is None or sora.eid in level.engine.absent:
             return
         camera, level.watched = level.camera, sora.eid
@@ -216,6 +221,8 @@ class MirrorSession(LevelSession):
         black, bars, skip, veil = (last + (self._veils[name] - last) * self._alpha
                                    for name, last in self._last_veils.items())
         with gfx.ui():
+            if not self._staged:
+                draw_icons(gfx, self.level, self._alpha * self._fixed_dt, EventManager.label_of)
             if self.named:
                 draw_name(gfx, self.named)
             draw_overlay(gfx, gfx.size, black, bars, 0)

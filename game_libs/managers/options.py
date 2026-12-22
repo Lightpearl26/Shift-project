@@ -39,6 +39,11 @@ SETTINGS_VERSION: int = 2
 
 
 # ----- OptionsManager class ----- #
+def _of(player: str, bindings: str) -> str:
+    """Name of an option about the keys, for a character."""
+    return bindings if player == "kael" else f"{player}_{bindings}"
+
+
 class OptionsManager:
     """
     OptionsManager object
@@ -50,6 +55,7 @@ class OptionsManager:
 
     _OPTIONS_FILE: Path = Path("cache/settings.json")
     _apart: bool = False
+    _player: str = "kael"           # whose keys are in use
     _options: dict = {}
 
     @staticmethod
@@ -65,6 +71,8 @@ class OptionsManager:
             "gamma": config.DISPLAY_GAMMA, "colorblind_mode": "none",
             "key_bindings": deepcopy(config.DEFAULT_KEY_BINDINGS),
             "gamepad_bindings": deepcopy(config.DEFAULT_GAMEPAD_BINDINGS),
+            "sora_key_bindings": deepcopy(config.SORA_KEY_BINDINGS),
+            "sora_gamepad_bindings": deepcopy(config.SORA_GAMEPAD_BINDINGS),
         }
 
     @staticmethod
@@ -81,6 +89,11 @@ class OptionsManager:
             data.pop("backend", None)
             data["key_bindings"] = defaults["key_bindings"]
             data["version"] = SETTINGS_VERSION
+        for key in ("key_bindings", "gamepad_bindings"):
+            saved = data.get(key) or {}
+            # Sora had the keys of Kael before having its own; a file may not know every action
+            for name, chosen in ((f"sora_{key}", data.get(f"sora_{key}") or saved), (key, saved)):
+                data[name] = {action: list(chosen.get(action, usual)) for action, usual in defaults[name].items()}
         return {**defaults, **data}
 
     # ----- Getters ----- #
@@ -160,19 +173,19 @@ class OptionsManager:
         return cls._options["colorblind_mode"]
 
     @classmethod
-    def get_key_bindings(cls) -> dict[str, list[int]]:
-        """Get all key bindings."""
-        return cls._options["key_bindings"]
+    def get_key_bindings(cls, player: str = "kael") -> dict[str, list[int]]:
+        """Get all key bindings of "kael" or "sora"."""
+        return cls._options[_of(player, "key_bindings")]
 
     @classmethod
-    def get_action_keys(cls, action: str) -> list[int]:
-        """Get the keys bound to an action."""
-        return cls._options["key_bindings"].get(action)
+    def get_action_keys(cls, action: str, player: str = "kael") -> list[int]:
+        """Get the keys bound to an action of a character."""
+        return cls.get_key_bindings(player).get(action)
 
     @classmethod
-    def get_gamepad_bindings(cls) -> dict[str, list[str]]:
-        """Get all gamepad bindings."""
-        return cls._options["gamepad_bindings"]
+    def get_gamepad_bindings(cls, player: str = "kael") -> dict[str, list[str]]:
+        """Get all gamepad bindings of a character."""
+        return cls._options[_of(player, "gamepad_bindings")]
 
     @classmethod
     def get_options(cls) -> dict:
@@ -274,22 +287,34 @@ class OptionsManager:
         DisplayManager.set_colorblind_mode(mode)
 
     @classmethod
-    def set_action_keys(cls, action: str, keys: list[int]) -> None:
-        """Set the keys bound to an action."""
-        if action not in cls._options["key_bindings"]:
-            logger.warning(f"[OptionsManager] Unknown action '{action}'")
-            return
-        cls._options["key_bindings"][action] = keys
-        EventManager.set_key_mapping(cls._options["key_bindings"])
+    def set_action_keys(cls, action: str, keys: list[int], player: str = "kael") -> None:
+        """Set the keys bound to an action of a character."""
+        cls._bind(cls.get_key_bindings(player), action, keys)
 
     @classmethod
-    def set_action_buttons(cls, action: str, buttons: list[str]) -> None:
-        """Set the gamepad buttons (GamepadButton names) bound to an action."""
-        if action not in cls._options["gamepad_bindings"]:
+    def set_action_buttons(cls, action: str, buttons: list[str], player: str = "kael") -> None:
+        """Set the gamepad buttons (GamepadButton names) bound to an action of a character."""
+        cls._bind(cls.get_gamepad_bindings(player), action, buttons)
+
+    @classmethod
+    def _bind(cls, bindings: dict, action: str, chosen: list) -> None:
+        if action not in bindings:
             logger.warning(f"[OptionsManager] Unknown action '{action}'")
             return
-        cls._options["gamepad_bindings"][action] = buttons
-        EventManager.set_gamepad_mapping(cls._options["gamepad_bindings"])
+        bindings[action] = chosen
+        cls._send_keys()
+
+    @classmethod
+    def play_as(cls, player: str) -> None:
+        """Use the keys of "kael" or of "sora" from now on; the menus take those of Kael."""
+        if player != cls._player:
+            cls._player = player
+            cls._send_keys()
+
+    @classmethod
+    def _send_keys(cls) -> None:
+        options = cls._options or cls.defaults()
+        EventManager.use(options[_of(cls._player, "key_bindings")], options[_of(cls._player, "gamepad_bindings")])
 
     # ----- Persistence ----- #
     @classmethod
@@ -350,5 +375,4 @@ class OptionsManager:
                 DisplayManager.toggle_fullscreen()
         except Exception as e:
             logger.warning(f"[OptionsManager] Could not sync display: {e}")
-        EventManager.set_key_mapping(o["key_bindings"])
-        EventManager.set_gamepad_mapping(o["gamepad_bindings"])
+        cls._send_keys()

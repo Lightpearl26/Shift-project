@@ -19,6 +19,7 @@ from .. import config
 from ..assets_cache import AssetsCache
 from ..header import ComponentTypes as C
 from .entity_renderer import EntityRenderer
+from .key_cap import LINE, SIDE, draw_key, key_width
 from .level_renderer import LevelRenderer
 
 if TYPE_CHECKING:
@@ -27,11 +28,7 @@ if TYPE_CHECKING:
 
 GAP: int = 14               # between the entity and the point of the bubble
 MARGIN: int = 8             # between the bubble and the edges of the screen
-SIDE: int = 40              # height of the bubble, and its smallest width
 POINT: int = 8              # height of the point below it
-FONT_SIZE: int = 32
-FILL = (18, 20, 30, 225)
-LINE = (235, 235, 245, 255)
 
 
 def prompt_place(size: tuple[int, int], level: Level, eid: int, alpha: float) -> tuple[float, float]:
@@ -48,12 +45,7 @@ def prompt_place(size: tuple[int, int], level: Level, eid: int, alpha: float) ->
 
 def draw_prompt(gfx: Gfx, level: Level, eid: int, alpha: float, label: str) -> None:
     """Draw the sign, inside gfx.ui(), once the level is drawn."""
-    font = AssetsCache.load_font(join(config.FONT_FOLDER, "Pixel Game.otf"), FONT_SIZE)
     x, y = map(round, prompt_place(gfx.size, level, eid, alpha))
-    width = max(SIDE, round(font.measure(label)[0]) + 20)
-    left, top = x - width // 2, y - POINT - SIDE
-    gfx.draw_rect((left, top, width, SIDE), FILL)
-    gfx.draw_rect((left, top, width, SIDE), LINE, thickness=2)
+    draw_key(gfx, label, x - key_width(label) // 2, y - POINT - SIDE)
     for row in range(0, POINT, 2):                      # a small step at a time, as pixel art
         gfx.draw_rect((x - POINT + row, y - POINT + row, 2 * (POINT - row), 2), LINE)
-    gfx.draw_text(font, label, x, top + SIDE / 2, LINE, center=True)

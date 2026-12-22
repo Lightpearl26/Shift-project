@@ -200,7 +200,7 @@ class Hands:
     @property
     def keyboard(self) -> "Hands.Keyboard":
         return Hands.Keyboard({code for name in self.down
-                               for code in ([keys.SPACE] if name == "SPACE" else EventManager._keys[name])})
+                               for code in ([keys.SPACE] if name == "SPACE" else EventManager._keys.get(name, ()))})
 
     def gamepad(self, index: int):
         held = self.buttons

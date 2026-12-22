@@ -24,7 +24,7 @@ from .. import logger
 
 # import Intflags from components
 from .components import EntityProperty
-from . import physics
+from . import physics, pushes
 from .ai_input import release_ai_keys
 from .physics import Body
 
@@ -144,6 +144,7 @@ def move_prediction_system(engine: Engine, level: Level, dt: float) -> None:
     """
     update NextPosition component of entity
     """
+    pushes.drive(engine, level, dt)
     for eid in engine.active_with(C.NEXTPOSITION):
         physics.predict(Body.view(engine, eid), dt)
 
@@ -167,8 +168,8 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
         logger.debug(f"[entity_collision_system] Debut, entites a tester: {entity_ids}")
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
-        if props.has_all_flags(EntityProperty.PHASABLE):
-            continue
+        ghost = props.has_all_flags(EntityProperty.PHASABLE)        # only what is cracked stops it
+        heavy = engine.has_component(eid, C.CRUSHER)                # it pushes the living instead: see shove()
         hitbox: Hitbox = engine.get_component(eid, C.HITBOX)
         next_pos: NextPosition = engine.get_component(eid, C.NEXTPOSITION)
         vel: Velocity = engine.get_component(eid, C.VELOCITY)
@@ -188,7 +189,9 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
             if other_eid == eid or other_eid in engine.absent:
                 continue
             other_props: Properties = engine.get_component(other_eid, C.PROPERTIES)
-            if other_props.has_all_flags(EntityProperty.PHASABLE):
+            if other_props.has_all_flags(EntityProperty.PHASABLE) or heavy and pushes.is_alive(engine, other_eid):
+                continue
+            if ghost and not engine.has_component(other_eid, C.CRACKED):
                 continue
             other_hitbox: Hitbox = engine.get_component(other_eid, C.HITBOX)
             if test_rect.colliderect(other_hitbox.rect.inflate(2, 2)):
@@ -238,6 +241,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
         state: State = engine.get_component(eid, C.STATE)
         if col.bottom:
             state.add_flag("ON_GROUND")
+    pushes.shove(engine, level)
 
 
 # ----- EntityActionSystem ----- #

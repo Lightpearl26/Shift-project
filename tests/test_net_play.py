@@ -25,6 +25,7 @@ from game_libs.managers.audio import AudioManager
 from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
 from game_libs.managers.display import DisplayManager
+from game_libs.managers.options import OptionsManager
 from game_libs.managers.event import KeyState
 from game_libs.navigation import service
 from game_libs.net.hosted import HostedSession
@@ -117,6 +118,7 @@ def world(dm, monkeypatch, tmp_path):
     """Opens the two games, on the prison or another level."""
     AudioManager.init(pa.AudioSession.offline())
     monkeypatch.setattr(service, "DEFAULT_FOLDER", str(tmp_path))
+    monkeypatch.setattr(OptionsManager, "play_as", lambda player: None)     # both games share the keyboard here
     hands, opened = Hands(monkeypatch), []
 
     def open_duo(*entities: dict, joined: bool = True, level: str = "Prison", cave=None, **options) -> Duo:
@@ -288,6 +290,26 @@ def test_sora_is_stunned_on_both_sides(world) -> None:
     assert not duo.guest.engine.get_component(eid, "State").has_flag("FREEZED") and duo.same()
 
 
+# ----- The impulse ----- #
+def test_the_impulse_is_seen_on_both_sides(world) -> None:
+    crate = {"name": "Caisse_fissuree", "id": "crate", "overrides": {"Hitbox": {"x": 1080, "y": FLOOR_Y}}}
+    block = {"name": "Gros_bloc", "id": "gros", "overrides": {"Hitbox": {"x": 900, "y": FLOOR_Y - 24}}}
+    duo = world(sora(1000, FLOOR_Y), crate, block, hero=CAVE_HERO)
+    duo.together(0.3)
+    duo.keys = {"PULSE"}
+    seen = []
+    for _ in range(12):
+        duo.together(0.05)
+        seen.append(duo.guest.level.ring)
+    duo.keys = set()
+    assert any(seen) and duo.guest.level.recharge["pulse"] > 6
+    duo.together(1.5)
+    duo.settle()
+    guest = duo.guest
+    assert guest.level.find("crate").eid in guest.engine.absent and guest.level.ring is None
+    assert pos(guest, "gros")[0] == pytest.approx(804, abs=2) and duo.same()
+
+
 # ----- Scenes ----- #
 def test_the_bars_open_on_both_sides(world) -> None:
     duo = world(entity(1200, FLOOR_Y, "e1"), sora(), start="evasion")
@@ -430,8 +452,7 @@ def test_a_bad_state_ends_the_game_of_sora(world, change) -> None:
     duo = world()
     duo.together(0.2)
     duo.host._link.send({**capture(duo.host), **change}, sure=False)
-    soon(lambda: duo.link._inbox)
-    duo.settle()
+    soon(lambda: run(duo.guest, DT) or duo.guest.ended)         # good pictures may still be on their way before it
     assert duo.guest.ended == "La connexion est perdue"
 
 

@@ -53,7 +53,13 @@ same picture during a scene.
 
 When Kael touches spikes or falls out of the map, the level starts again from its beginning, after the scene
 that opens it; the pause menu does the same on demand. Sora is only stunned for a moment. The level
-« Mecaniques » shows each mechanic: `Duo.bat Mecaniques`, or « Jouer » in the editor.
+« Mecaniques » shows each mechanic.
+
+Sora has an impulse (Space, or X on a gamepad): it launches Kael, sends the blocks away and breaks what is
+cracked, then recharges for 8 seconds. An icon in the corner shows when it is ready, and its key. Kael and
+Sora each have their own keys, for the keyboard and for the gamepad, in the options.
+
+To try « Mecaniques »: `Duo.bat Mecaniques`, or « Jouer » in the editor.
 
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 

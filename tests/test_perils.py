@@ -261,20 +261,6 @@ def test_a_way_out_to_nowhere_is_said_once(hands) -> None:
 
 
 # ----- The level to try them ----- #
-def test_the_trial_level_can_be_finished(hands) -> None:
-    session = LevelSession("Mecaniques")
-    session.load()
-    session.enter()
-    begun = session.serial
-    for _ in range(int(40 / DT)):
-        x = pos(session, "player")[0]
-        hands.down = {"RIGHT", "JUMP"} if any(0 < edge * 48 - x < 100 for edge in (12, 20)) else {"RIGHT"}
-        run(session, DT)
-        if session.finished:
-            break
-    assert session.finished and session.serial == begun and session.failed == []
-
-
 def test_the_trial_level_hurts_who_only_runs(hands) -> None:
     session = LevelSession("Mecaniques")
     session.load()

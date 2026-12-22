@@ -36,7 +36,7 @@ def idle_action(*args, **kwargs):
 @register_action("push_block")
 def push_block_action(eid, engine, level, dt, **kwargs):
     """
-    Push an entity horinzontally if it's colliding with something on its left or right side.
+    Push an entity horinzontally if something that walks is on its left or right side.
     The push force can be customized via the "push_force" parameter in kwargs (default: 4000.0).
     The actual force applied is inversely proportional to the entity's mass.
     """
@@ -50,9 +50,9 @@ def push_block_action(eid, engine, level, dt, **kwargs):
         return
 
     # On prend la premiere collision laterale detectee
-    for _, directions in block_collision.collided_entities:
+    for other, directions in block_collision.collided_entities:
         left, right, _, _ = directions
-        if left or right:
+        if (left or right) and engine.has_component(other, C.WALK):
             break
     else:
         block_vel.x = 0.0

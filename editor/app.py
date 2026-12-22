@@ -154,8 +154,7 @@ class EditorApp:
         renderer.post_effects = []              # the colours as they are in the files
         AudioManager.init(session)
         OptionsManager.load()                   # keys and volumes of the player, never written
-        EventManager.set_key_mapping(OptionsManager.get("key_bindings"))
-        EventManager.set_gamepad_mapping(OptionsManager.get("gamepad_bindings"))
+        EventManager.use(OptionsManager.get_key_bindings(), OptionsManager.get_gamepad_bindings())
         for name in ("master", "bgm", "bgs", "me", "se"):
             getattr(AudioManager, f"set_{name}_volume")(OptionsManager.get(f"{name}_volume"))
         self._update_title()

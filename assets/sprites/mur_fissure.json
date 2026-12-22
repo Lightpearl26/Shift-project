@@ -1,0 +1,8 @@
+{
+    "name": "mur_fissure",
+    "image": "mur_fissure.png",
+    "frame_width": 48,
+    "frame_height": 96,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2
+}

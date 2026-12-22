@@ -48,6 +48,10 @@ class Level:
     loaded: int = 0                      # how many entities come from its file
     watched: Optional[int] = None        # who the camera follows instead of the player
     stunned: float = 0.0                 # seconds before Sora wakes up
+    recharge: dict[str, float] = field(default_factory=dict)    # ability -> seconds before it is ready
+    ring: Optional[tuple[float, float, float]] = None           # the last impulse: where, and its age
+    launched: dict[int, list] = field(default_factory=dict)     # eid -> speed, seconds left, just now
+    crushed: set[int] = field(default_factory=set)              # during the last tick
     action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
 
     def find(self, id: str) -> EntityData | None:

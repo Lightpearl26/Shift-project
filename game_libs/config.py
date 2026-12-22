@@ -98,6 +98,11 @@ SYSTEM_PRIORITY: list[str] = [
     "animation_system",
 ]
 
+# ----- Impulse of Sora ----- #
+PULSE_RECHARGE: float = 8.0  # s
+PULSE_REACH: int = 144       # px from the centre of Sora: 3 tiles
+PULSE_RING: float = 0.6      # s the ring is seen
+
 # ----- Key constants ----- #
 # Key codes are key positions (US layout names): keys.W is the AZERTY Z key.
 KEYS_UP: set[int] = {keys.W, keys.UP}
@@ -108,6 +113,7 @@ KEYS_JUMP: set[int] = {keys.SPACE} | KEYS_UP
 KEYS_FUSION: set[int] = {keys.LEFT_SHIFT, keys.RIGHT_SHIFT}
 KEYS_ACTION: set[int] = {keys.E}
 KEYS_GRAB: set[int] = {keys.Q}
+KEYS_PULSE: set[int] = {keys.SPACE}
 KEYS_SPELL: set[int] = {keys.F}
 KEYS_PAUSE: set[int] = {keys.ESCAPE, keys.P}
 DEFAULT_KEY_BINDINGS: dict[str, list[int]] = {
@@ -116,10 +122,19 @@ DEFAULT_KEY_BINDINGS: dict[str, list[int]] = {
     "ACTION": sorted(KEYS_ACTION), "GRAB": sorted(KEYS_GRAB), "SPELL": sorted(KEYS_SPELL),
     "FUSION": sorted(KEYS_FUSION)
 }
+# each character has its own keys; the menus take those of Kael
+SORA_KEY_BINDINGS: dict[str, list[int]] = {
+    **{action: DEFAULT_KEY_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT", "PAUSE", "ACTION")},
+    "PULSE": sorted(KEYS_PULSE), "FUSION": sorted(KEYS_FUSION)
+}
 
 # ----- Gamepad constants (pyvkgame GamepadButton names) ----- #
 DEFAULT_GAMEPAD_BINDINGS: dict[str, list[str]] = {
     "UP": ["DPAD_UP"], "DOWN": ["DPAD_DOWN"], "LEFT": ["DPAD_LEFT"], "RIGHT": ["DPAD_RIGHT"],
     "JUMP": ["A"], "ACTION": ["A"], "GRAB": ["B"], "SPELL": ["X"], "FUSION": ["Y"],
     "PAUSE": ["START"]
+}
+SORA_GAMEPAD_BINDINGS: dict[str, list[str]] = {
+    **{action: DEFAULT_GAMEPAD_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT", "PAUSE", "ACTION")},
+    "PULSE": ["X"], "FUSION": ["Y"]
 }

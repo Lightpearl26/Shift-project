@@ -79,6 +79,7 @@ class DisplayManager:
         cls.show_cursor(show_cursor)
         cls.gfx = Gfx(cls.renderer, config.WINDOW_SIZE)
         cls.renderer.post_effects = [cls.gfx.load_color_grade()]
+        cls.gfx.load_shockwave()
         EventManager.bind(cls.window)
         AssetsCache.bind(cls.renderer)
         cls._last = perf_counter()

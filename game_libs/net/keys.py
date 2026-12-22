@@ -17,7 +17,8 @@ from __future__ import annotations
 from ..managers.event import KeyState
 from .protocol import ProtocolError
 
-ACTIONS: tuple[str, ...] = ("UP", "DOWN", "LEFT", "RIGHT", "JUMP", "ACTION", "GRAB", "SPELL", "FUSION", "PAUSE")
+ACTIONS: tuple[str, ...] = ("UP", "DOWN", "LEFT", "RIGHT", "JUMP", "ACTION", "GRAB", "SPELL", "FUSION", "PAUSE",
+                            "PULSE")
 STALE: int = 10             # ticks without news after which nothing is held any more
 WAITING: int = 2            # presses of a key kept for the next ticks, at most
 

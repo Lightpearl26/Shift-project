@@ -80,6 +80,23 @@ def test_remap_gamepad_button(options, window) -> None:
     assert EventManager.get_keys()["SPELL"] == KeyState.PRESSED
 
 
+def test_each_character_has_its_own_keys(options, window) -> None:
+    open_row(window, 4, 4)  # Clavier Sora, PULSE
+    press(window, keys.E)
+    press(window, keys.G)
+    chosen = OptionsManager.get_action_keys("PULSE", "sora")
+    assert chosen == [keys.G] and "PULSE" not in OptionsManager.get_key_bindings()
+    press(window, keys.S)   # still the keys of Kael in the menus
+    assert options.row == 5
+    OptionsManager.play_as("sora")
+    window.inject_key(keys.G)
+    game.run_frame()
+    held = EventManager.get_keys()
+    OptionsManager.play_as("kael")
+    window.inject_key(keys.G, down=False)
+    assert held["PULSE"] and "JUMP" not in held
+
+
 def test_b_and_escape_can_be_bound(options, window) -> None:
     open_row(window, 3, 6)  # Manette, ACTION
     press(window, button=GB.A)

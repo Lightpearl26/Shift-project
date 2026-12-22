@@ -45,6 +45,8 @@ VALUE_LABELS: dict[str, str] = {"none": "aucun", "protanopia": "protanopie",
 ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite",
                            "JUMP": "Saut", "PAUSE": "Pause", "ACTION": "Action",
                            "GRAB": "Saisir", "SPELL": "Sort", "FUSION": "Fusion"}
+SORA_ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite", "PULSE": "Impulsion",
+                                "PAUSE": "Pause", "ACTION": "Action", "FUSION": "Fusion"}
 
 
 def value_label(value) -> str:
@@ -82,9 +84,14 @@ SECTIONS: dict[str, list[Row]] = {
                   Row("DLSS", "dlss", (False, True), available=lambda: DisplayManager.dlss_available()),
                   Row("Reflex", "reflex", (False, True),
                       available=lambda: DisplayManager.reflex_available())],
-    "Clavier": [Row(label, action) for action, label in ACTIONS.items()],
-    "Manette": [Row(label, action) for action, label in ACTIONS.items()],
+    "Clavier Kael": [Row(label, action) for action, label in ACTIONS.items()],
+    "Manette Kael": [Row(label, action) for action, label in ACTIONS.items()],
+    "Clavier Sora": [Row(label, action) for action, label in SORA_ACTIONS.items()],
+    "Manette Sora": [Row(label, action) for action, label in SORA_ACTIONS.items()],
 }
+BINDINGS: dict[str, tuple[str, bool]] = {       # section -> whose keys they are, and keyboard or not
+    "Clavier Kael": ("kael", True), "Manette Kael": ("kael", False),
+    "Clavier Sora": ("sora", True), "Manette Sora": ("sora", False)}
 
 
 # ----- OptionScene class ----- #
@@ -92,7 +99,7 @@ class OptionScene(BaseScene):
     """
     Option scene
     LEFT / RIGHT pick a section, ACTION enters it; there UP / DOWN pick a row and
-    LEFT / RIGHT change it, or pick a binding slot in Clavier / Manette where Suppr or BACK
+    LEFT / RIGHT change it, or pick a binding slot in the sections of BINDINGS where Suppr or BACK
     remove the binding and ACTION waits for any key / button (Echap and B included). The
     other device, or CAPTURE_TIMEOUT seconds without input, cancels. PAUSE or GRAB go back.
     """
@@ -142,16 +149,16 @@ class OptionScene(BaseScene):
 
     # ----- Bindings ----- #
     def _bindings(self, row: Row) -> list:
-        """Keys (Clavier) or button names (Manette) bound to the row's action."""
-        if self._name == "Clavier":
-            return OptionsManager.get_action_keys(row.key)
-        return list(OptionsManager.get_gamepad_bindings()[row.key])
+        """Keys or button names bound to the row's action."""
+        player, keyboard = BINDINGS[self._name]
+        if keyboard:
+            return OptionsManager.get_action_keys(row.key, player)
+        return list(OptionsManager.get_gamepad_bindings(player)[row.key])
 
     def _set_bindings(self, row: Row, bindings: list) -> None:
-        if self._name == "Clavier":
-            OptionsManager.set_action_keys(row.key, bindings)
-        else:
-            OptionsManager.set_action_buttons(row.key, bindings)
+        player, keyboard = BINDINGS[self._name]
+        change = OptionsManager.set_action_keys if keyboard else OptionsManager.set_action_buttons
+        change(row.key, bindings, player)
 
     def _slots(self, row: Row) -> list:
         """Bindings of the row, plus an empty slot to add one while under MAX_BINDINGS."""
@@ -161,7 +168,7 @@ class OptionScene(BaseScene):
     def _label(self, binding) -> str:
         if binding is None:
             return "+"
-        if self._name == "Clavier":
+        if BINDINGS[self._name][1]:
             return EventManager.key_label(binding)
         return EventManager.button_label(binding)
 
@@ -188,7 +195,7 @@ class OptionScene(BaseScene):
             self.row = max(0, min(self.row + ("DOWN" in keys) - ("UP" in keys),
                                   len(self._rows) - 1))
             self.slot = 0
-        elif self._name in ("Clavier", "Manette"):
+        elif self._name in BINDINGS:
             if (EventManager.last_key_pressed() == EventManager.KEY_DELETE
                     or EventManager.last_button_pressed() == "BACK"):
                 self._remove_binding()
@@ -210,7 +217,7 @@ class OptionScene(BaseScene):
 
     def _capture(self, key: int | None, button: str | None) -> None:
         """Bind the captured key / button to the selected slot; the other device cancels."""
-        binding, other = (key, button) if self._name == "Clavier" else (button, key)
+        binding, other = (key, button) if BINDINGS[self._name][1] else (button, key)
         if binding is not None:
             bindings = self._bindings(self.current_row)
             bindings[self.slot:self.slot + 1] = [binding]
@@ -233,8 +240,8 @@ class OptionScene(BaseScene):
         gfx.draw_text(self._title_font, "Options", 10, 10)
         for i, name in enumerate(SECTIONS):
             color = (EDITING if self.in_section else SELECTED) if i == self.section else WHITE
-            gfx.draw_text(self._title_font, name, (i + 1) * width // 5, top - 60, color)
-        bindings = self._name in ("Clavier", "Manette")
+            gfx.draw_text(self._title_font, name, 40 + i * (width - 40) // len(SECTIONS), top - 60, color)
+        bindings = self._name in BINDINGS
         for i, row in enumerate(self._rows):
             y = top + 80 + i * 70
             current = self.in_section and i == self.row

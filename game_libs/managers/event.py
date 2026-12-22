@@ -105,6 +105,14 @@ class EventManager:
         logger.info("[EventManager] Key mapping updated")
 
     @classmethod
+    def use(cls, keys: dict[str, list[int]], buttons: dict[str, list[str]]) -> None:
+        """Change both mappings during a game: what is already held is not a new press."""
+        cls.set_key_mapping(keys)
+        cls.set_gamepad_mapping(buttons)
+        if cls.window is not None:
+            cls._down = cls._read()
+
+    @classmethod
     def set_gamepad_mapping(cls, mapping: dict[str, list[str]]) -> None:
         """
         Set the gamepad mapping.
@@ -226,21 +234,25 @@ class EventManager:
 
     # - update method
     @classmethod
-    def update(cls, dt: float) -> None:
-        """Update the action states and the timers."""
+    def _read(cls) -> set[str]:
+        """The actions whose key, button or stick direction is down."""
         kb, pad = cls.window.keyboard, cls.window.gamepad(0)
         stick = pad.left_stick if pad.connected else (0.0, 0.0)
         down: set[str] = set()
-        states: dict[str, KeyState] = {}
         for action, codes in cls._keys.items():
             btns = cls._buttons.get(action, ()) if pad.connected else ()
             axis = _STICK.get(action)
             if (any(kb.down(k) for k in codes) or any(pad.down(b) for b in btns)
                     or (axis is not None and stick[axis[0]] * axis[1] > STICK_THRESHOLD)):
                 down.add(action)
-                states[action] = KeyState.HELD if action in cls._down else KeyState.PRESSED
-            else:
-                states[action] = KeyState.RELEASED
+        return down
+
+    @classmethod
+    def update(cls, dt: float) -> None:
+        """Update the action states and the timers."""
+        down = cls._read()
+        states = {action: (KeyState.HELD if action in cls._down else KeyState.PRESSED)
+                  if action in down else KeyState.RELEASED for action in cls._keys}
         cls._down, cls.key_states = down, states
 
         cls._triggered.clear()

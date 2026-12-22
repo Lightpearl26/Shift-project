@@ -11,7 +11,8 @@
         "EntityAction",
         "Mass",
         "MapCollision",
-        "XDirection"
+        "XDirection",
+        "Pulsed"
     ],
     "overrides": {
         "Hitbox": {"width": 48, "height": 48},
@@ -19,6 +20,7 @@
         "NextPosition": {"x": 0, "y": 0},
         "EntityAction": {"action_name": "push_block"},
         "Mass": {"value": 60.0},
+        "Pulsed": {"distance": 192},
         "XDirection": {"value": 0}
     }
 }

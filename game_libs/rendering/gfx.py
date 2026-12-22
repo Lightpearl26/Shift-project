@@ -32,6 +32,7 @@ from .. import logger
 
 Color = Sequence[int]
 COLOR_GRADE_SHADER: str = "assets/shaders/color_grade.frag"
+SHOCKWAVE_SHADER: str = "assets/shaders/shockwave.frag"
 MOTION_BUFFERS: int = 3     # one more than the frames in flight: never rewrite one being read
 _ALIGN = {"left": pv.TextAlign.LEFT, "center": pv.TextAlign.CENTER, "right": pv.TextAlign.RIGHT}
 
@@ -58,6 +59,8 @@ class Gfx:
         self.renderer: pv.Renderer = renderer
         self.size: tuple[int, int] = logical_size
         self.color_grade: pv.Effect | None = None
+        self._shockwave: pv.Effect | None = None
+        self._behind: pv.Texture | None = None      # the world, while a wave runs through it
         self._world_camera: pv.Camera = pv.Camera()
         self._ui_camera: pv.Camera = pv.Camera()
         self._ui_layer: pv.Texture | None = None
@@ -318,6 +321,32 @@ class Gfx:
         return self._polygons[key]
 
     # ----- Post-process ----- #
+    def load_shockwave(self) -> pv.Effect:
+        """Load the effect of shockwave(), ahead of the first one."""
+        self._shockwave = self.renderer.load_effect(SHOCKWAVE_SHADER)
+        return self._shockwave
+
+    @contextmanager
+    def shockwave(self, x: float, y: float, radius: float, width: float, bend: float, light: float) -> Iterator[None]:
+        """
+        Bend what is drawn inside, under the world camera, along a wave. It covers the whole target.
+
+        Args:
+            - x, y (float): Centre of the wave, in the world.
+            - radius, width, bend (float): Where it is, how thick, and how far it moves things, in world units.
+            - light (float): Of its crest, from 0 to 1.
+        """
+        if self._behind is None or self._behind.size != tuple(self.size):
+            self._behind = self.renderer.create_render_target(*self.size)
+        with self.layer(self._behind):
+            self.renderer.clear((0.0, 0.0, 0.0, 1.0))
+            yield
+        cam, (w, h) = self._world_camera, self.size
+        center = (x - cam.x - w / 2) * cam.zoom + w / 2, (y - cam.y - h / 2) * cam.zoom + h / 2
+        self.renderer.apply(self._shockwave or self.load_shockwave(), self._behind, {
+            "center": center, "radius": radius * cam.zoom, "width": width * cam.zoom, "bend": bend * cam.zoom,
+            "light": light})
+
     def load_color_grade(self) -> pv.Effect:
         """Load the luminosity / contrast / gamma / colorblind effect (identity values)."""
         self.color_grade = self.renderer.load_effect(COLOR_GRADE_SHADER)

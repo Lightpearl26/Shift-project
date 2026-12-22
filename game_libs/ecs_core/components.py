@@ -476,6 +476,31 @@ class Exit(Component):
     level: str = ""
 
 
+# ----- Block Components ----- #
+@dataclass
+class Pulsed(Component):
+    """
+    Block that the impulse of Sora sends away on the ground
+    """
+    distance: float = 192.0         # px
+    left: float = 0.0               # still to go, to the left when negative
+    goal: Optional[int] = None      # where it should be after the last tick: elsewhere, something stopped it
+
+
+@dataclass
+class Cracked(Component):
+    """
+    Entity that stops everybody, even those that go through the others, until the impulse breaks it
+    """
+
+
+@dataclass
+class Crusher(Component):
+    """
+    Heavy entity: moving, it pushes the living, and crushes them against what is behind them
+    """
+
+
 # ----- Collision box Components ----- #
 @dataclass
 class CameraFollow(Component):
