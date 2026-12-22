@@ -68,7 +68,8 @@ def test_the_bars_open_and_the_two_escape(intro) -> None:
     tiles = session.level.tilemap
     assert tiles._hitbox_at(14, 22) and pos(session, "player")[0] < BARS_X
     _watch(session, hands)
-    assert not any(tiles._hitbox_at(14, y) for y in range(17, 23))
+    assert not any(tiles._hitbox_at(14, y) for y in range(18, 22))
+    assert tiles._hitbox_at(14, 17)             # the highest one stays shut
     assert pos(session, "player")[0] > BARS_X
     for _ in range(int(12 / DT)):               # to the right, jumping a little before each step
         x = pos(session, "player")[0]
