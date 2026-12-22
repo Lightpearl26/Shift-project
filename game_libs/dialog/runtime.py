@@ -209,6 +209,10 @@ class DialogRuntime:
         width = self.panel(config.WINDOW_SIZE)[2] - self._padding * 2
         return sum(len(self._font.wrap(line, width)) or 1 for line in lines)
 
+    def answer_rows(self, answer: str) -> int:
+        """How many lines an answer takes in the game, which shows MAX_ROWS."""
+        return len(self._wrapped(answer, self.panel(config.WINDOW_SIZE)[2]))
+
     def render(self, gfx: Gfx, size: tuple[int, int] | None = None) -> None:
         """
         Render the dialog box with the text typed so far (inside gfx.ui()). size: the one of
@@ -259,7 +263,11 @@ class DialogRuntime:
                      if p.x <= point[0] < p.right and p.y <= point[1] < p.bottom), None)
 
     def _answer_text(self, option: str, width: int) -> str:
-        return "\n".join(self._font.wrap(option, width * 0.6)[:MAX_ROWS])
+        return "\n".join(self._wrapped(option, width)[:MAX_ROWS])
+
+    def _wrapped(self, option: str, width: int) -> list[str]:
+        """Lines of an answer, above a box of this width."""
+        return self._font.wrap(option, width * 0.6)
 
     def _draw_answers(self, gfx: Gfx, size: tuple[int, int]) -> None:
         width = self.panel(size)[2]

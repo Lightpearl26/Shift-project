@@ -231,7 +231,7 @@ def copy_keys(data: dict, points: Iterable[Point]) -> list[tuple[str, str, dict]
 
 
 def paste_keys(data: dict, copied: list[tuple[str, str, dict]], t: float) -> set[Point]:
-    """Put copies of keys, the first one at t; returns where they are."""
+    """Put copies of keys, the first one at t; returns where they are. See linked_to()."""
     first, points = min((key["t"] for *_, key in copied), default=0), set()
     for kind, target, key in copied:
         track = add_track(data, kind, target)
@@ -240,6 +240,16 @@ def paste_keys(data: dict, copied: list[tuple[str, str, dict]], t: float) -> set
         points.add((track, new["t"]))
     _stretch(data)
     return points
+
+
+def linked_to(copied: list[tuple[str, str, dict]], passages: Iterable[str]) -> list[tuple[str, str, dict]]:
+    """These keys, whose answers only lead to these passages: the scene may be another one."""
+    known, found = set(passages), []
+    for kind, target, key in copied:
+        answers = {answer: name for answer, name in key.get("answers", {}).items() if name in known}
+        key = {name: value for name, value in key.items() if name != "answers"}
+        found.append((kind, target, {**key, "answers": answers} if answers else key))
+    return found
 
 
 def drop(data: dict, track: int, t: float, names: Iterable[str]) -> None:

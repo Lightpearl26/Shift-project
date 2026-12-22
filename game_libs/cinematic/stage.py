@@ -223,13 +223,15 @@ class Stage:
         self._before = self._shown = self._first_view = None
         self.moves_camera = False
 
-    def release(self, keep: int | None = None) -> None:
+    def release(self, keep: int | None = None, over: bool = True) -> None:
         """
         Give the characters and the camera back to the game, as they are. Their scripts start
-        again, except that of the entity keep. The hero is always there afterwards.
+        again, except that of the entity keep. The hero is always there afterwards, unless another
+        scene follows (over: False).
         """
         engine = self.level.engine
-        engine.absent.discard(self.level.player.eid)
+        if over:
+            engine.absent.discard(self.level.player.eid)
         for cast in self._cast.values():
             if not cast.held:
                 continue

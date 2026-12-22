@@ -712,8 +712,11 @@ class SceneEditor:
         if not self._copied:
             return
         placed: set[Point] = set()
+        copied = edits.linked_to(self._copied, map(edits.name_of, self.whole["passages"]))
         if self.edit("Coller des points clés",
-                     lambda data: placed.update(edits.paste_keys(data, self._copied, self.cursor))):
+                     lambda data: placed.update(edits.paste_keys(data, copied, self.cursor))):
+            if copied != self._copied:
+                self.app.notify("Des réponses ont perdu leur suite : leurs passages n'existent pas ici.")
             self.chosen = placed
             self.track = min(placed)[0]
 

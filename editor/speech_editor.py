@@ -339,6 +339,10 @@ class SpeechEditor:
         """How many lines of the box a text takes."""
         return self.runtime.rows([line.strip() for line in text.split("\n")])
 
+    def answer_rows_of(self, answer: str) -> int:
+        """How many lines an answer takes on the screen."""
+        return self.runtime.answer_rows(answer)
+
     def play(self) -> None:
         """Say the dialog as the game does."""
         self._find = finder(self.file, self._files.get)

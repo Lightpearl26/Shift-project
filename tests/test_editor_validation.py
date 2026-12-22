@@ -649,6 +649,68 @@ def test_the_end_is_that_of_the_last_passages(staged) -> None:
     assert staged(data=left) == []              # the end of « Début » is never played
 
 
+def test_a_second_choice_can_keep_the_end_from_being_reached(staged) -> None:
+    """« Non » leads to another question, whose answers all lead elsewhere."""
+    more = {"question": dialog("question", ("Oui", ""), ("Non", "encore")), "encore": dialog("encore", ("Si", ""))}
+    dark = {"kind": "screen", "keys": [{"t": 3, "black": 1}]}
+    left = scene(passages=[passage("Début", dark, asks(2, Oui="Fin", Si="Fin")), passage("Fin", length=1)])
+    assert staged(data=left, dialogs=more) == []
+    ring = scene(passages=[passage("Début", asks(2, Oui="Début", Si="Début"))])
+    assert [p.message for p in staged(data=ring, dialogs=more)] == ["Le passage « Début » recommence sans fin."]
+
+
+def test_a_dialog_said_by_a_script_and_a_scene_is_told_once(staged) -> None:
+    people = (entity(*COMPANION, "e1", script="parle"),)
+    scripts = {"parle": "page:\n    condition: True\n    commands:\n        dialog question\n"}
+    for goto, message in (("perdu", "introuvable"), ("question", "sans fin")):
+        text = f'<dialog "question">\n<paragraph>\nBon.\n</paragraph>\n<goto "{goto}" />\n</dialog>\n'
+        problem, = staged(asks(2), people=people, scripts=scripts, dialogs={"question": text})
+        assert message in problem.message
+
+
+def test_a_problem_that_blocks_is_kept_over_the_same_warning(staged) -> None:
+    """The dialog stops the level by its script, not by the scene that nothing plays."""
+    people = (entity(*COMPANION, "e1", script="parle"),)
+    scripts = {"parle": "page:\n    condition: True\n    commands:\n        dialog question\n"}
+    text = '<dialog "question">\n<goto "perdu" />\n</dialog>\n'
+    problem, = staged(asks(2), start="", opened="evasion", people=people, scripts=scripts, dialogs={"question": text})
+    assert problem.blocking
+
+
+def test_what_comes_after_answers_that_all_leave_is_not_played(staged) -> None:
+    walk = actor("e1", {"t": 0, "pos": [700, FLOOR_Y]}, {"t": 2, "pos": [700, FLOOR_Y]}, {"t": 3, "pos": [408, FLOOR_Y]})
+    fine = scene(passages=[passage("Début", walk, asks(2, Oui="Fin", Non="Fin")), passage("Fin", length=1)])
+    assert staged(data=fine) == []
+    lost = scene(passages=[passage("Début", asks(2, Oui="Fin", Non="Fin"), next={"passage": "Perdu"}),
+                           passage("Fin", length=1), passage("Perdu")])
+    assert [(p.passage, "Aucune réponse ne mène" in p.message) for p in staged(data=lost)] == [("Perdu", True)]
+    late = scene(passages=[passage("Début", {"kind": "dialog", "keys": [
+        {"t": 2, "dialog": "question", "answers": {"Oui": "Fin", "Non": "Fin"}},
+        {"t": 3, "dialog": "question", "answers": {"Oui": "Perdu", "Non": "Perdu"}}]}),
+        passage("Fin", length=1), passage("Perdu")])
+    assert [p.passage for p in staged(data=late)] == ["Perdu"]
+
+
+def test_a_wall_closing_on_who_an_earlier_passage_placed(staged) -> None:
+    wall = {"kind": "tiles", "name": "Mur", "keys": [{"t": 1, "cells": [[14, y, 0] for y in range(1, 24)]}]}
+    after = {"passage": "Fin"}
+    data = scene(passages=[passage("Début", goes(14 * 48 + 24), next=after), passage("Fin", wall)])
+    problem, = staged(data=data)
+    assert "finit dans un mur" in problem.message and problem.passage == "Fin"
+    hidden = scene(passages=[passage("Début", goes(14 * 48 + 24), next=after),
+                             passage("Fin", wall, actor("e1", {"t": 0, "visible": False}))])
+    assert staged(data=hidden) == []
+    elsewhere = scene(passages=[passage("Début", goes(18 * 48 + 24), next=after), passage("Fin", wall)])
+    assert staged(data=elsewhere) == []
+
+
+def test_an_answer_too_long(staged, model) -> None:
+    assert staged(asks(2)) == []
+    problem, = [p for p in check(model, answer_rows=lambda text: 4 if text == "Non" else 3) if "calm" not in p.message]
+    assert not problem.blocking and problem.dialog == ("question", "question")
+    assert problem.message == "La réponse « Non » du dialogue « question » est trop longue : sa fin ne s'affichera pas."
+
+
 def test_a_scene_changed_on_the_disk_is_read_again(staged, model) -> None:
     good, wrong = scene(actor("e1", {"t": 0, "pos": [800, FLOOR_Y]})), scene(actor("e9", {"t": 0, "pos": None}))
     assert staged(data=good) == []

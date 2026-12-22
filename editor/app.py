@@ -352,7 +352,8 @@ class EditorApp:
 
     def check(self, scenes: bool = True) -> list[Problem]:
         """Problems of the level, of the behaviour and of the scene opened. scenes: as in check()."""
-        return check(self.model, self.blocks.name, self.speech.rows_of, self.scene.name, scenes)
+        return check(self.model, self.blocks.name, self.speech.rows_of, self.scene.name, scenes,
+                     self.speech.answer_rows_of)
 
     def _check_level(self, dt: float) -> None:
         """Look for problems once the user has stopped for a moment."""

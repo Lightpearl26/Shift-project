@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Callable
 
 # import game_libs
 from game_libs.dialog.parser import ChoiceBlock
-from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES
+from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES, MAX_ROWS
 from game_libs.geometry import Rect
 from game_libs.ui import cut_bottom, cut_left, cut_right, cut_top, list_box, pad, scroll_area
 from game_libs.ui import text_area, text_field, text_height, theme
@@ -209,6 +209,8 @@ class _Page:
             editor.shown_answer = i
         if text is not None and text.strip() != answer.text:
             self.action = lambda: editor.set_answer(i, text)
+        if editor.answer_rows_of(answer.text) > MAX_ROWS:
+            self.ui.label(lines.line(), f"Cette réponse dépasse : {MAX_ROWS} lignes au plus.", color=theme.WARNING)
         lines.area = Rect(lines.area.x + INDENT, lines.area.y, lines.area.w - INDENT, lines.area.h)
         self._texts(i, "Texte")
         self._add_text(f"{id}:add", i)

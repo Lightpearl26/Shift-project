@@ -93,6 +93,17 @@ def test_each_change_is_one_undo(ask, action) -> None:
     assert app.model.text("dialog", "essai") == before
 
 
+def test_an_answer_too_long_is_told(ask) -> None:
+    def told(app) -> bool:
+        from .test_editor_scene_passages import said as texts
+        return any("Cette réponse dépasse" in text for text, _ in texts(app))
+    app = ask("Oui", "Non")
+    assert not told(app)
+    app.speech.set_answer(1, "un petit mot " * 30)
+    app.drive.frame(2)
+    assert told(app) and app.speech.answer_rows_of("un petit mot " * 30) > 3 and app.speech.answer_rows_of("Oui") == 1
+
+
 def test_texts_of_every_part(ask) -> None:
     app = ask("Oui", "Non", paragraphs=["Après"])
     app.speech.add_paragraph(0)

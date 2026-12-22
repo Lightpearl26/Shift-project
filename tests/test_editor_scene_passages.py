@@ -130,6 +130,21 @@ def test_changing_the_dialog_forgets_its_answers(branches) -> None:       # noqa
     assert app.model.cinematic("evasion")["passages"][0]["tracks"][0]["keys"] == [] and not app.message_error
 
 
+def test_pasting_an_answer_whose_passage_is_not_there(branches) -> None:        # noqa: F811
+    app = branches(others=["suite"])
+    select_dialog(app)
+    app.scene.copy_keys()
+    app.scene.move_cursor(3)
+    app.scene.paste_keys()                      # same scene: the link stays
+    assert [key["answers"] for key in edits.tracks(app.scene.data)[0]["keys"]] == [{"Oui": "Aider"}] * 2
+    app.open_scene("suite")
+    app.drive.frame(2)
+    app.scene.paste_keys()
+    pasted = [key for track in edits.tracks(app.scene.data) if track["kind"] == "dialog" for key in track["keys"]]
+    assert [key["dialog"] for key in pasted] == ["question"] and "answers" not in pasted[0]
+    assert "réponses" in app.message and not app.message_error
+
+
 def test_an_answer_that_is_gone_can_be_unlinked(stage) -> None:         # noqa: F811
     app = stage(scenes={"evasion": scene(passages=[passage("Début", asks(2, Oui="Aider", Peut="Aider")),
                                                    passage("Aider")])})

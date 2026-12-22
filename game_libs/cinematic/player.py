@@ -246,7 +246,7 @@ class CinematicPlayer:
         if follower is not None and self._session.follow(self, follower, self._by):
             self.active, self.done = False, True
             held = self._session.level.camera_held
-            self._stage.release(self._by)
+            self._stage.release(self._by, over=False)
             self._session.level.camera_held = held
             CinematicManager.mark_done(self.name)
             CinematicManager.begin(follower)

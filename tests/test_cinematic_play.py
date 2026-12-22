@@ -559,6 +559,22 @@ def test_a_scene_that_cannot_follow_gives_the_hand_back(hands, name) -> None:
     assert session.cinematic is None and not session.engine.held
 
 
+@pytest.mark.parametrize("skipping", [False, True])
+def test_a_hidden_hero_stays_hidden_in_the_next_scene(hands, skipping) -> None:
+    first = scene(actor("player", {"t": 0, "visible": False}), length=1)
+    first["passages"][0]["next"] = {"cinematic": "suite"}
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": first, "suite": scene(asks(1), length=2)})
+    hero = session.level.player.eid
+    if skipping:
+        hold(session, hands, 1.6)
+    else:
+        run(session, 1.5)
+    assert session.cinematic.name == "suite" and hero in session.engine.absent
+    answer(session, hands, "Oui")
+    run(session, 4)
+    assert session.cinematic is None and hero not in session.engine.absent
+
+
 def test_skipping_three_scenes_that_follow(hands) -> None:
     scenes = {name: scene({"kind": "camera", "keys": [{"t": 0, "pos": [1500, 700]}]}, length=4)
               for name in ("evasion", "deux")}

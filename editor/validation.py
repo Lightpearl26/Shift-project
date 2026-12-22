@@ -25,7 +25,7 @@ from typing import Callable, Iterable
 # import game_libs
 from game_libs import config
 from game_libs.dialog.parser import ChoiceBlock, DialogError, parse_dialog_blocks
-from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES
+from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES, MAX_ROWS
 
 # import editor
 from .block_edits import Path, path_of
@@ -61,22 +61,31 @@ def quoted(names: Iterable[str]) -> str:
 
 
 def check(model: EditorModel, opened: str | None = None, rows: Callable[[str], int] | None = None,
-          scene: str | None = None, scenes: bool = True) -> list[Problem]:
+          scene: str | None = None, scenes: bool = True,
+          answer_rows: Callable[[str], int] | None = None) -> list[Problem]:
     """
     Problems of the level opened, the blocking ones first. opened, scene: a behaviour and a scene
     to check even if nothing uses them. rows: how many lines of the box of the game a text takes.
-    scenes: False: they will not be played, whatever is wrong with them.
+    scenes: False: they will not be played, whatever is wrong with them. answer_rows: as rows, for
+    an answer.
     """
-    problems = _Checker(model, rows or (lambda text: text.count("\n") + 1), scenes).run(opened, scene)
-    return sorted(dict.fromkeys(problems), key=lambda p: not p.blocking)
+    problems = _Checker(model, rows or (lambda text: text.count("\n") + 1), scenes,
+                        answer_rows or (lambda text: 1)).run(opened, scene)
+    found: dict[object, Problem] = {}
+    for problem in sorted(problems, key=lambda p: not p.blocking):
+        # what is wrong in a dialog is said once, whoever says it
+        found.setdefault((problem.message, problem.dialog) if problem.dialog else problem, problem)
+    return list(found.values())
 
 
 # ----- _Checker class ----- #
 class _Checker:
     """One check of a level; files are read once."""
 
-    def __init__(self, model: EditorModel, rows: Callable[[str], int], scenes: bool) -> None:
+    def __init__(self, model: EditorModel, rows: Callable[[str], int], scenes: bool,
+                 answer_rows: Callable[[str], int]) -> None:
         self.model, self.storage, self.rows, self.scenes = model, model.storage, rows, scenes
+        self.answer_rows = answer_rows
         self._said: set[tuple[str, str, bool]] = set()      # dialogs already checked: (where, name, in a scene)
         self._read_texts: set[tuple[str, str]] = set()      # those whose texts have been looked at
         self._speeches: dict[str, list[Speech] | None] = {}
@@ -408,6 +417,10 @@ class _Checker:
         if answers > MAX_ANSWERS:
             found.warn(f"Le dialogue « {name} » propose {answers} réponses : seules les {MAX_ANSWERS} premières "
                        "s'affichent.", dialog=(file, name))
+        for answer in answers_in(blocks):
+            if self.answer_rows(answer) > MAX_ROWS:
+                found.warn(f"La réponse « {answer} » du dialogue « {name} » est trop longue : sa fin ne s'affichera "
+                           "pas.", dialog=(file, name))
         if not answers and not gotos(blocks) and not any(text.strip() for text in texts):
             found.warn(f"Le dialogue « {name} » est vide.", dialog=(file, name))
 
