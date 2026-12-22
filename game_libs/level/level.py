@@ -26,6 +26,7 @@ from ..geometry import Rect
 if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
     from ..navigation.service import NavService
+    from ..reading import Reading
 
 
 # ----- Level ----- #
@@ -53,6 +54,11 @@ class Level:
     launched: dict[int, list] = field(default_factory=dict)     # eid -> speed, seconds left, just now
     crushed: set[int] = field(default_factory=set)              # during the last tick
     items: list[tuple[str, str]] = field(default_factory=list)  # what the hero has: image, look
+    reading: Optional[Reading] = None                           # the text in front of Kael
+    gazing: Optional[Reading] = None                            # the one Sora looks at alone
+    signs: Optional[tuple[int, int, str]] = None                # what she sees of a text: its mark, her hint
+    glance: Optional[int] = None                                # the text she could look at
+    found: list[tuple[str, str]] = field(default_factory=list)  # story objects: title, text
     sent: Optional[tuple[str, Optional[tuple[float, float]]]] = None    # level the hero is sent to, and where
     action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
 

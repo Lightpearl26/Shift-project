@@ -66,6 +66,8 @@ class Needs:
     levels: frozenset[str]              # where it sends the player
     gives: tuple[tuple[str, str], ...]  # objects, with their look, that the player receives
     takes: tuple[tuple[str, str], ...]
+    reads: tuple[tuple[str, str], ...]  # texts, with their hint
+    collects: tuple[tuple[str, str], ...]       # story objects: title, text
 
 
 # ----- Settings ----- #
@@ -150,7 +152,13 @@ def needs(script: str, args: dict) -> Needs:
               for point in _destination(c.kargs)),
         any(distance <= 0 for distance in distances),
         frozenset(str(c.kargs["to"]) for c in commands if c.cmd == "teleport" and c.kargs.get("to", "here") != "here"),
-        _objects(commands, "give_item"), _objects(commands, "take_item"))
+        _objects(commands, "give_item"), _objects(commands, "take_item"),
+        _said(commands, "read", "text", "hint"), _said(commands, "collect", "title", "text"))
+
+
+def _said(commands: list[AICommand], name: str, *keys: str) -> tuple[tuple[str, ...], ...]:
+    """What these commands have written in these values."""
+    return tuple(tuple(str(c.kargs.get(key) or "").strip() for key in keys) for c in commands if c.cmd == name)
 
 
 def _objects(commands: list[AICommand], name: str) -> tuple[tuple[str, str], ...]:

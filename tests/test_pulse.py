@@ -375,6 +375,11 @@ def trial(hands, helped: bool) -> LevelSession:
         edges = [12, 20, 98 if top.left > 98 * 48 or not helped else 100, 195,
                  session.engine.get_component(second, C.HITBOX).rect.left / 48]
         near, acted = level.action.near, "ACTION" in hands.down
+        if level.reading is not None:           # to the last page, then on his way
+            done.add(level.reading.eid)
+            hands.down = set() if acted else {"ACTION"}
+            run(session, DT)
+            continue
         rising = "JUMP" in hands.down and session.engine.get_component(level.player.eid, C.STATE).has_flag("JUMPING")
         hands.down = {"RIGHT", "JUMP"} if rising or any(0 < edge * 48 - x < 40 for edge in edges) else {"RIGHT"}
         if x > 63 * 48 and x < 64 * 48 and "ledge" not in done:
@@ -386,7 +391,7 @@ def trial(hands, helped: bool) -> LevelSession:
         if x > 172 * 48:
             help_at("plate", 176 * 48 - 30, FLOOR - 24)
         if near is not None and not acted:
-            if near not in session.engine.switched:
+            if near not in session.engine.switched and near not in done:
                 hands.down |= {"ACTION"}
         run(session, DT)
         listen()
@@ -398,6 +403,27 @@ def trial(hands, helped: bool) -> LevelSession:
 def test_the_trial_level_can_be_finished_by_two(hands) -> None:
     session = trial(hands, helped=True)
     assert session.finished and session.failed == []
+    assert [title for title, _ in session.level.found] == ["Lettre froissee"]
+    assert [one[1] for one in session.notebook.notes] == ["Lettre froissee"]
+
+
+def test_what_is_up_there_needs_sora(hands) -> None:
+    session = LevelSession("Mecaniques", shared=True)
+    session.load()
+    session.enter()
+    run(session, DT)
+    level, light = session.level, partner.find(session.level).eid
+    move(level, level.player.eid, (225 * 48 + 24, FLOOR))
+    run(session, 0.5)
+    hands.down = {"JUMP"}
+    run(session, 1.5)
+    hands.down = set()
+    run(session, 1)
+    assert level.found == []
+    move(level, light, (225 * 48 + 24, FLOOR + 10))
+    press(session)
+    run(session, 1.5)
+    assert [title for title, _ in level.found] == ["Medaillon terni"]
 
 
 def test_a_door_of_the_trial_level_needs_both(hands) -> None:

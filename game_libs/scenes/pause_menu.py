@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 # entry -> (scene it opens, or None for the one paused, transition out, transition in)
 TARGETS = {
     "Reprendre": (None, lambda: T.FadeOut(500), lambda: T.FadeIn(500)),
+    "Carnet": ("Notebook", lambda: T.FadeOut(300), lambda: T.FadeIn(300)),
     "Sauvegarder": ("SaveSelect", lambda: T.DisintegrateUp(1500), lambda: T.IntegrateUp(1500)),
     "Options": ("Options", lambda: T.DisintegrateDown(1500), lambda: T.IntegrateDown(1500)),
     "Retour au menu principal": ("MainMenu", lambda: T.DisintegrateRight(1500),

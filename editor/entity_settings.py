@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Callable
 # import game_libs
 from game_libs.geometry import Rect
 from game_libs.ui import checkbox, cut_left, cut_right, dropdown, number_field, scroll_area, text_field
+from game_libs.ui.text_area import text_area, text_height
 from game_libs.ui import theme
 
 # import editor
@@ -521,6 +522,10 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
             new = _pick(app, id, lines, app.levels, value)
         elif setting.type == "sound":
             new = sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
+        elif setting.type == "words":
+            text, edit = "" if value is None else str(value), ui.state.get(f"{id}:edit")
+            typed = text if edit is None else edit.text
+            new = text_area(ui, id, lines.line(max(3 * theme.ROW, text_height(typed, lines.area.w))), text)
         else:
             new = text_field(ui, id, lines.line(), "" if value is None else str(value),
                              placeholder="A remplir")

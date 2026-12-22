@@ -1,0 +1,17 @@
+# Texte a lire
+
+args:
+    texte: words  # Texte
+    indice: words  # Indice pour Sora
+    apparence: look = livre  # Apparence
+    distance: int = 96  # Distance
+
+page:
+    condition: action_pressed($distance)
+    commands:
+        read $texte $indice
+
+page:
+    condition: True
+    commands:
+        show_look $apparence

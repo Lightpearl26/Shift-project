@@ -30,15 +30,17 @@ from ..level_session import MAX_SUBSTEPS, LevelSession
 from ..managers.audio import AudioManager
 from ..managers.event import EventManager, KeyState
 from ..managers.options import OptionsManager
+from ..notebook import Entry
 from ..rendering.abilities import draw_icons
 from ..rendering.device_view import draw_items
 from ..rendering.entity_renderer import EntityRenderer
 from ..rendering.level_renderer import LevelRenderer
 from ..rendering.name_tag import draw_name
+from ..rendering.reading_view import draw_reading
 from .keys import pack
 from .link import LOST, Link
 from .protocol import ProtocolError
-from .state import MISTAKES, apply, number, safe_name
+from .state import ENTRIES, MISTAKES, apply, number, read_mark, safe_name, whole
 
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
@@ -68,6 +70,7 @@ class MirrorSession(LevelSession):
         self._last_veils: dict[str, float] = dict(self._veils)
         self._talk: DialogRuntime | None = None
         self._staged: bool = False              # a scene is played
+        self._story: tuple[list[Entry], int] = [], 0
 
     # ----- Life cycle ----- #
     def load(self) -> None:
@@ -127,8 +130,25 @@ class MirrorSession(LevelSession):
             self._pictures.append(message)
         elif message["kind"] == "sound":
             self._play(message)
+        elif message["kind"] == "notebook":
+            self._note(message)
         else:
             raise ProtocolError(f"{message['kind']} from the host")
+
+    def _note(self, message: dict) -> None:
+        """Take the notebook of Kael, in signs."""
+        try:
+            entries, missing = message["entries"], whole(message["missing"], 10 ** 6)
+            if not isinstance(entries, list) or len(entries) > ENTRIES:
+                raise ProtocolError("not a notebook")
+            self._story = [(read_mark(title), read_mark(text), kept is True) for title, text, kept in entries], missing
+        except MISTAKES as e:
+            if isinstance(e, ProtocolError):
+                raise
+            raise ProtocolError("not a notebook") from e
+
+    def story(self) -> tuple[list[Entry], int]:
+        return self._story
 
     def _play(self, sound: dict) -> None:
         try:
@@ -225,6 +245,7 @@ class MirrorSession(LevelSession):
             if not self._staged:
                 draw_icons(gfx, self.level, self._alpha * self._fixed_dt, EventManager.label_of)
                 draw_items(gfx, self.level)
+                draw_reading(gfx, self.level, self._alpha, EventManager.label_of)
             if self.named:
                 draw_name(gfx, self.named)
             draw_overlay(gfx, gfx.size, black, bars, 0)

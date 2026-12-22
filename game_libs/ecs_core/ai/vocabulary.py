@@ -22,6 +22,7 @@ KINDS: frozenset[str] = frozenset((
     "level",        # name of a level, "here" for this one
     "operator", "choice",
     "text",         # one word
+    "words",        # a text to read, which only a setting can hold
     "value",        # a number, yes, no or a word
     "action",       # target of jump_to
 ))
@@ -104,6 +105,10 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("take_item", "Reprendre au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK}),
     Phrase("show_look", "Prendre l'apparence {look}", "Objets", {"look": _LOOK}),
     Phrase("vanish", "Disparaitre", "Objets"),
+    Phrase("read", "Faire lire {text}, avec pour Sora l'indice {hint}", "Lecture",
+           {"text": Param("Texte", "words"), "hint": Param("Indice pour Sora", "words")}),
+    Phrase("collect", "Mettre dans le carnet {title} : {text}", "Lecture",
+           {"title": Param("Titre", "words"), "text": Param("Texte", "words")}),
     Phrase("teleport", "Teleporter {who} dans {to}, en {x}", "Deplacement", {
         "who": Param("Qui", "choice", "player", choices=(("player", "le joueur"), ("me", "moi"))),
         "to": Param("Niveau", "level", "here"), "x": Param("Endroit", "point")}),

@@ -112,6 +112,8 @@ def test_click_adds_after_the_selection(opened) -> None:
     app.drive.click_on(f"add:{JUMP}")
     assert lines(app) == ["idle", "jump", "wait 1.0"]
     app.blocks.path = None
+    app.drive.move(*app.drive.rects[f"add:{JUMP}"].center)
+    app.drive.scroll(-30)                       # the choices are at the end of the list
     app.drive.frame()
     app.drive.click_on("add:if")
     assert lines(app)[-1] == "if distance_to_player(<200):"

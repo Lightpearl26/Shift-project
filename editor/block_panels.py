@@ -40,7 +40,8 @@ EDGE: int = 36              # dragging this close to a border scrolls
 UNKNOWN: str = "Autres"
 COLORS: dict[str, tuple[int, int, int]] = {
     "Deplacement": (90, 170, 255), "Temps": (190, 150, 255), "Paroles et sons": (255, 170, 90),
-    "Memoire": (110, 220, 170), "Mecanismes": (255, 140, 190), "Objets": (120, 225, 235), "Choix": (255, 210, 90), ADVANCED: (150, 140, 166), UNKNOWN: (255, 120, 110)}
+    "Memoire": (110, 220, 170), "Mecanismes": (255, 140, 190), "Objets": (120, 225, 235),
+    "Lecture": (235, 215, 170), "Choix": (255, 210, 90), ADVANCED: (150, 140, 166), UNKNOWN: (255, 120, 110)}
 CATEGORY: dict[str, str] = {phrase.name: phrase.category for phrase in COMMANDS}
 
 

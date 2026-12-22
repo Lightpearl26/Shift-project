@@ -1,0 +1,23 @@
+{
+    "label": "Objet d'histoire",
+    "sprite": "objet_histoire",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 32,
+            "height": 32
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/objet_histoire",
+            "args": {}
+        }
+    }
+}

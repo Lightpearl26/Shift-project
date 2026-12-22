@@ -18,10 +18,11 @@ from typing import TYPE_CHECKING
 from .. import logger, partner
 from ..level_session import LevelSession
 from ..managers.audio import AudioManager
+from ..notebook import Notebook, veiled
 from .keys import RemoteKeys
 from .link import OVER, Link, Listener
 from .protocol import ProtocolError
-from .state import capture
+from .state import ENTRIES, capture
 
 if TYPE_CHECKING:
     from ..level.level import Level
@@ -38,8 +39,9 @@ class HostedSession(LevelSession):
     directs it, and swap() works.
     """
 
-    def __init__(self, level_name: str, listener: Listener) -> None:
-        super().__init__(level_name)
+    def __init__(self, level_name: str, listener: Listener, notebook: Notebook | None = None) -> None:
+        super().__init__(level_name, notebook=notebook)
+        self._told: tuple | None = None         # what the notebook of the other player holds
         self._listener: Listener = listener
         self._link: Link | None = None
         self._remote: RemoteKeys = RemoteKeys()
@@ -100,7 +102,7 @@ class HostedSession(LevelSession):
     def _join(self, link: Link) -> None:
         logger.info("[HostedSession] Sora is played from another computer")
         self._name("Sora a rejoint la partie")
-        self._link, self.shared = link, True
+        self._link, self.shared, self._told = link, True, None
         self._remote.clear()
         self._effects.clear()
         if self.level is not None:
@@ -145,4 +147,15 @@ class HostedSession(LevelSession):
             for effect in self._effects:
                 self._link.send(effect)
             self._link.send(capture(self), sure=False)
+            self._tell_story()
         self._effects.clear()
+
+    def _tell_story(self) -> None:
+        """Send the notebook when it has changed: signs only."""
+        now = self.main.name, tuple(self.main.found), tuple(self.notebook.notes)
+        if now == self._told:
+            return
+        self._told = now
+        entries, missing = self.story()
+        self._link.send({"kind": "notebook", "missing": missing, "entries": [
+            [list(title), list(text), kept] for title, text, kept in veiled(entries)[-ENTRIES:]]})

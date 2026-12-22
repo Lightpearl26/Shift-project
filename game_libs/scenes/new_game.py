@@ -20,6 +20,7 @@ from ..net.hosted import HostedSession
 from ..net.link import Listener
 from ..net.mirror import MirrorSession
 from ..net.protocol import PORT
+from ..notebook import FILE, Notebook
 from ..transitions import FadeIn, FadeOut
 from .game_test import GameTestScene
 
@@ -55,7 +56,7 @@ class NewGameScene(GameTestScene):
             return TAKEN
         if not local:
             self._doorway = Doorway(self._listener.port, self._listener.allow, self._listener.six)
-        self.session = HostedSession(level, self._listener)
+        self.session = HostedSession(level, self._listener, Notebook(FILE))
         return ""
 
     @property

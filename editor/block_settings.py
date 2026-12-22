@@ -123,7 +123,8 @@ def _param_rows(app: EditorApp, lines: Lines, key: str, phrase: Phrase, item: Bl
         id, value = f"{key}:{name}", item.params.get(name)
         follows = isinstance(value, str) and value.startswith("$")
         head = lines.line(gap=0)
-        if param.kind in ("number", "whole", "point", "dialog", "cinematic", "sound", "value", "devices", "look", "level"):
+        if param.kind in ("number", "whole", "point", "dialog", "cinematic", "sound", "value", "devices", "look", "level",
+                          "words"):
             gear, head = cut_right(head, theme.ROW)
             if ui.button(f"{id}:setting", gear, "", icon="⚙", selected=follows,
                          tooltip="Remettre ici une valeur fixe" if follows else
@@ -180,6 +181,9 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
         return _value(app, lines, id, value)
     if kind == "level":
         return _level(app, lines, id, value, item)
+    if kind == "words":
+        lines.text("Avec ⚙, chaque entite a le sien.")
+        return None
     if kind in ("text", "look", "devices"):
         return text_field(ui, id, lines.line(), "" if value is None else str(value))
     return None

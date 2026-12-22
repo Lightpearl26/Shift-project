@@ -26,6 +26,7 @@ from typing import Callable, Iterable
 from game_libs import config
 from game_libs.dialog.parser import ChoiceBlock, DialogError, parse_dialog_blocks
 from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES, MAX_ROWS
+from game_libs.reading import HINT
 
 # import editor
 from .block_edits import Path, path_of
@@ -101,6 +102,7 @@ class _Checker:
         self._run: list[tuple[int, str, str, dict, _Found]] = []    # entities with a script: name shown, text, settings
         self._given: list[tuple[str, str]] = []             # objects, by the entities of the level
         self._taken: list[tuple[str, str, str, _Found]] = []
+        self._titles: set[str] = set()          # of the story objects of the level
         self._files: dict[tuple[str, str], dict | str] = {}
         self._scripts: dict[tuple[str, str], Needs | None] = {}
         self._lists: dict[str, list[str]] = {}
@@ -271,6 +273,22 @@ class _Checker:
             else:
                 found.warn(f"Il manque l'objet « {item} {look} » pour {shown}.")
 
+    def _written(self, needed: Needs, shown: str, found: _Found) -> None:
+        """What an entity gives to read is there, and can be shown."""
+        for text, hint in needed.reads:
+            if not text:
+                found.warn(f"Le texte de {shown} est vide : la touche Action n'ouvrira rien.")
+            if len(hint) > HINT:
+                found.warn(f"L'indice de {shown} est trop long : Sora n'en verra que les {HINT} premiers caracteres.")
+        for title, text in needed.collects:
+            if not title:
+                found.warn(f"{shown} n'a pas de titre : il n'ira pas dans le carnet.")
+            elif not text:
+                found.warn(f"Le texte de l'objet d'histoire « {title} » est vide.")
+            if title and title in self._titles:
+                found.warn(f"Deux objets d'histoire s'appellent « {title} » : le carnet n'en garderait qu'un.")
+            self._titles.add(title)
+
     def _sprite(self, name: str, found: _Found) -> None:
         sheet = self._read("spritesheet", name, found)
         if sheet is not None and not self._exists(config.SPRITES_FOLDER, str(sheet.get("image"))):
@@ -291,7 +309,7 @@ class _Checker:
         args = ai.get("args") or {}
         places = {end: label for x, y, label in points(script["text"]) for end in (x, y)}
         for setting in settings(script["text"]):
-            if args.get(setting.name, setting.default) is None and setting.type != "devices":
+            if args.get(setting.name, setting.default) is None and setting.type not in ("devices", "words"):
                 asked = places.get(setting.name, setting.text)
                 found.block(f"Donnez une valeur a « {asked} » pour {shown}.")
                 return
@@ -306,6 +324,7 @@ class _Checker:
             self._run.append((found.entity, shown, script["text"], args, found))
             self._given.extend(needed.gives)
             self._taken.extend((*one, shown, found) for one in needed.takes)
+            self._written(needed, shown, found)
         for capability, verb in (("walk", "se deplace"), ("jump", "saute"), ("slide", "coulisse")):
             if capability in needed.capabilities - able and not (capability == "walk" and "fly" in able):
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")

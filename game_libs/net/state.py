@@ -20,6 +20,7 @@ from .. import devices, partner, pulse
 from ..assets_registry import AssetsRegistry
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
+from ..reading import HINT, WORDS, Mark
 from ..rendering.tilemap_renderer import TilemapRenderer
 from .protocol import ProtocolError
 
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     from ..level_session import LevelSession
 
 FAR: float = 1e7            # px: nothing goes there
+ENTRIES: int = 500          # of the notebook, at most
 ITEMS: int = 99             # the hero has, at most
 MADE: int = 64              # entities made during a game, at most
 MISTAKES = (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError, OSError)
@@ -50,7 +52,14 @@ def capture(session: LevelSession) -> dict:
         "staged": level.camera_held or scene is not None and scene.active,      # both see the same place
         "black": round(scene.black, 3) if scene else 0, "bars": round(scene.bars, 3) if scene else 0,
         "skip": round(scene.skip, 3) if scene else 0, "veil": round(travel.black, 3) if travel else 0,
+        # of what is written, only what Sora sees: never the text
+        "signs": None if level.signs is None else list(level.signs), "glance": _rank(level, level.glance),
         "dialog": dialog.picture() if dialog else None, "bgm": session.bgm, "bgs": session.bgs}
+
+
+def _rank(level: Level, eid: int | None) -> int | None:
+    """Where an entity is among those of the level."""
+    return next((rank for rank, entity in enumerate(level.entities) if entity.eid == eid), None)
 
 
 def _entity(level: Level, entity: EntityData) -> list:
@@ -100,6 +109,9 @@ def apply(level: Level, picture: dict) -> None:
         if picture["ring"] is not None:
             x, y, age = (number(value) for value in picture["ring"])
             level.ring = x, y, max(0.0, age)
+        signs, glance = picture["signs"], picture["glance"]
+        level.signs = None if signs is None else (*read_mark(signs[:2]), _hint(signs[2]))
+        level.glance = None if glance is None else level.entities[whole(glance, len(level.entities) - 1)].eid
         x, y, zoom, shake, *wave = (number(value) for value in picture["camera"])
         if not 0.05 <= zoom <= 50 or len(wave) != 2:
             raise ProtocolError("not a camera")
@@ -117,6 +129,26 @@ def number(value: object) -> float:
     if not isfinite(result) or abs(result) > FAR:
         raise ProtocolError("not a place")
     return result
+
+
+def whole(value: object, most: int) -> int:
+    """A whole number from 0 to most, or ProtocolError."""
+    if type(value) is not int or not 0 <= value <= most:
+        raise ProtocolError("not a number expected here")
+    return value
+
+
+def read_mark(value: object) -> Mark:
+    """What the signs of a text are drawn from, or ProtocolError."""
+    if not isinstance(value, list) or len(value) != 2:
+        raise ProtocolError("not signs")
+    return whole(value[0], 2 ** 32 - 1), max(1, whole(value[1], WORDS))
+
+
+def _hint(value: object) -> str:
+    if not isinstance(value, str) or len(value) > HINT:
+        raise ProtocolError("not a hint")
+    return value
 
 
 def _show_entity(level: Level, entity: EntityData, shown: list) -> None:

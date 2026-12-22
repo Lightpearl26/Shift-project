@@ -1,0 +1,12 @@
+{
+    "name": "objet_histoire",
+    "image": "objet_histoire.png",
+    "frame_width": 32,
+    "frame_height": 32,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2,
+    "looks": [
+        "lettre",
+        "medaillon"
+    ]
+}

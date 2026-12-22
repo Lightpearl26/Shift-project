@@ -19,6 +19,7 @@ from .new_game import JoinedScene, NewGameScene
 from .duo import HostScene, JoinScene
 from .pause_menu import PauseMenuScene
 from .options import OptionScene
+from .notebook import NotebookScene
 
 __all__ = [
     "BaseScene",
@@ -30,5 +31,6 @@ __all__ = [
     "HostScene",
     "JoinScene",
     "PauseMenuScene",
-    "OptionScene"
+    "OptionScene",
+    "NotebookScene"
 ]

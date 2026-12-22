@@ -357,10 +357,93 @@
             }
         },
         {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10056,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Registre des gardes\n\nTrois rondes par nuit. La troisieme passe par la grille du fond, jamais avant la cloche.",
+                        "indice": "La cloche ne sonne plus depuis longtemps.",
+                        "apparence": "livre",
+                        "distance": 96
+                    }
+                }
+            }
+        },
+        {
+            "name": "Objet_histoire",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10296,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "titre": "Lettre froissee",
+                        "texte": "Kael,\n\nSi tu lis ces mots, c'est que la porte s'est ouverte. Ne reviens pas en arriere. Suis la lumiere, meme quand elle ne dit rien.",
+                        "apparence": "lettre"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10536,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Reglement de la prison\n\n1. Le silence est la regle.\n2. Les leviers sont reserves aux gardes.\n3. Une porte ouverte doit etre refermee.\n4. Rien ne se ramasse, rien ne se garde.\n5. Aucune lumiere apres la derniere ronde.\n6. Ce qui vole sera attrape.\n7. Ce qui brille sera eteint.\n8. Nul ne lit les murs.\n9. Nul ne parle aux murs.\n10. Les murs ne repondent pas.\n\nSigne : le gardien",
+                        "indice": "",
+                        "apparence": "affiche",
+                        "distance": 96
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10824,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Ici s'est arretee la premiere lumiere.",
+                        "indice": "Elle a laisse quelque chose, juste au-dessus. Il faut le lancer tres haut.",
+                        "apparence": "gravure",
+                        "distance": 96
+                    }
+                }
+            }
+        },
+        {
+            "name": "Objet_histoire",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10824,
+                    "y": 624
+                },
+                "AI": {
+                    "args": {
+                        "titre": "Medaillon terni",
+                        "texte": "Au dos, deux noms. Le premier est efface. Le second est le tien.",
+                        "apparence": "medaillon"
+                    }
+                }
+            }
+        },
+        {
             "name": "Sortie",
             "overrides": {
                 "Hitbox": {
-                    "x": 10200,
+                    "x": 11544,
                     "y": 912
                 }
             }

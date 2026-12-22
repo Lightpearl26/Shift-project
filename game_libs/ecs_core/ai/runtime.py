@@ -407,6 +407,34 @@ def ai_take_item(eid: int, engine: Engine, level: Level, dt: float, item: str, l
     return 1
 
 
+@ai_command("read")
+def ai_read(eid: int, engine: Engine, level: Level, dt: float, text: Any, hint: Any = None) -> int:
+    """
+    Give the player something to read, and wait until they have finished. Sora only sees signs, and
+    the hint for her. Both come from settings (`read $texte $indice`): a script cannot hold spaces.
+    """
+    from ...reading import Reading                          # it imports the scripts
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    if "read" not in cmd_state:
+        if not str(text or "").strip():
+            return 1
+        if level.reading is not None:                       # something else is being read
+            return 0
+        level.reading = cmd_state["read"] = Reading(eid, str(text), str(hint or ""))
+    if level.reading is cmd_state["read"]:
+        return 0
+    del cmd_state["read"]
+    return 1
+
+
+@ai_command("collect")
+def ai_collect(eid: int, engine: Engine, level: Level, dt: float, title: Any, text: Any) -> int:
+    """Put a story object in the notebook of the player, who keeps it once the level is finished."""
+    if str(title or "").strip():
+        level.found.append((str(title).strip(), str(text or "")))
+    return 1
+
+
 @ai_command("slide")
 def ai_slide(eid: int, engine: Engine, level: Level, dt: float, open: bool = True) -> int:
     """Open or close what slides; the script goes on meanwhile."""

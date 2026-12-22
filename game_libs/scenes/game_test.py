@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from .. import logger
 from ..level_session import LevelSession, apply_player_controls
 from ..managers.event import KeyState
+from ..notebook import FILE, Notebook
 from .base import BaseScene
 from ..transitions import FadeIn, FadeOut
 from ..config import LEVEL_TEST_NAME
@@ -37,7 +38,7 @@ class GameTestScene(BaseScene):
 
     def __init__(self, name: str = "Tests", level: str = LEVEL_TEST_NAME) -> None:
         super().__init__(name)
-        self.session: LevelSession = LevelSession(level)
+        self.session: LevelSession = LevelSession(level, notebook=Notebook(FILE))
 
     def init(self) -> None:
         """Preload the level."""

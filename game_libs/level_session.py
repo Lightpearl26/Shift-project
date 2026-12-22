@@ -21,7 +21,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from . import config, devices, logger, partner, perils, pulse, teleport
+from . import config, devices, logger, partner, perils, pulse, reading, teleport
 from .assets_registry import AssetsRegistry
 from .cinematic.overlay import draw_overlay
 from .departure import Departure
@@ -37,11 +37,13 @@ from .managers.dialog import DialogManager
 from .managers.display import DisplayManager
 from .managers.event import EventManager, KeyState
 from .managers.options import OptionsManager
+from .notebook import Entry, Notebook, veiled
 from .rendering.action_prompt import draw_prompt
 from .rendering.abilities import draw_icons
 from .rendering.device_view import draw_items
 from .rendering.level_renderer import LevelRenderer
 from .rendering.name_tag import draw_name
+from .rendering.reading_view import draw_reading, pages
 from .rendering.tilemap_renderer import TilemapRenderer
 
 if TYPE_CHECKING:
@@ -83,18 +85,22 @@ class LevelSession:
         - finished (bool): The last way out has been taken: there is nothing more to play.
         - serial (int): Grows each time another level takes the screen.
         - named (str): Name to show: who has just been taken with swap().
+        - notebook (Notebook): The story objects found.
     """
 
-    def __init__(self, level_name: str, scenes: bool = True, shared: bool = False) -> None:
+    def __init__(self, level_name: str, scenes: bool = True, shared: bool = False,
+                 notebook: Notebook | None = None) -> None:
         """
         Args:
             - level_name (str): Name of the level to play.
             - scenes (bool): False: no scene is played, whoever asks for it goes on.
             - shared (bool): Two players at once: Sora is directed by partner_keys from the start.
+            - notebook (Notebook | None): None: what is found is forgotten with the game.
         """
         self.shared: bool = shared
         self.partner_keys: dict[str, KeyState] = {}
         self.scenes: bool = scenes
+        self.notebook: Notebook = notebook or Notebook()
         self.cinematic: CinematicPlayer | None = None
         self._played: set[str] = set()          # scenes that are not to be played again
         self._waited: set[str] = set()          # keys that count again once released
@@ -274,14 +280,20 @@ class LevelSession:
                 keys = {}
         self._waited = {key for key in self._waited if keys.get(key) or not keys}
         keys = {key: KeyState.RELEASED if key in self._waited else state for key, state in keys.items()}
-        action = self.level.action
+        action, found = self.level.action, len(self.level.found)
         if not busy and self.level.watched in self.engine.absent:       # a scene has hidden it
             self._back_to_hero()
         if self._departure is None and not self._leaving and self._left is None and (
                 self.cinematic is None or not self.cinematic.active):
             self._departure = Departure(self.level, self.bgm, self.bgs)
         alone = self.level.watched is not None              # the only player directs Sora
-        action.near = None if busy or alone or self._leaving or self.dialog is not None else look(self.level)
+        if busy:
+            reading.close(self.level)
+        elif self.level.reading is not None and not alone:
+            self._read_on(keys)
+            keys = {}                                       # Kael does not move meanwhile
+        action.near = None if (busy or alone or self._leaving or self.dialog is not None
+                               or self.level.reading is not None) else look(self.level)
         if action.near is not None and keys.get("ACTION") == KeyState.PRESSED:
             action.asked = action.near
             if keys.get("JUMP") == KeyState.PRESSED:        # the same button: it answers, and does not jump
@@ -300,8 +312,35 @@ class LevelSession:
         if not busy:
             partner.keep_on_map(self.level)
             devices.tick(self.level, dt)
+            sora = partner.directed(self.level)
+            able = sora is not None and sora not in self.engine.absent and self.level.stunned <= 0
+            reading.look(self.level, sora if able else None,
+                         theirs.get("ACTION") == KeyState.PRESSED and not (alone and self.dialog is not None))
             self._see_perils(dt)
         action.asked = None
+        if len(self.level.found) > found:
+            self._name(f"Carnet : {self.level.found[-1][0]}")
+
+    def _read_on(self, keys: dict) -> None:
+        """Turn the page of what Kael reads, or close it after the last one."""
+        pressed = {key for key in DIALOG_KEYS if keys.get(key) == KeyState.PRESSED}
+        self._waited |= {key for key in DIALOG_KEYS if keys.get(key)}       # not for what comes next
+        if pressed:
+            self.level.reading.page += 1
+            if self.level.reading.page >= len(pages(self.level.reading.text)):
+                self.level.reading = None
+
+    # ----- Notebook ----- #
+    def _keep_found(self) -> None:
+        """The level is finished: what was found there is kept for good."""
+        self.notebook.keep(self.level_name, self.main.found)
+
+    def story(self) -> tuple[list[Entry], int]:
+        """What the notebook shows to who is directed, and how many objects are missing."""
+        level = self.level and self.main
+        found = level.found if level else []
+        entries, missing = self.notebook.entries(self.level_name, found), self.notebook.missing(self.level_name, found)
+        return entries if level is None or level.watched is None else veiled(entries), missing
 
     def _see_perils(self, dt: float) -> None:
         """What happens to the players where they are."""
@@ -319,13 +358,18 @@ class LevelSession:
             partner.stun(level)
         way = perils.way_out(level, hero)
         if way == "":
+            if not self.finished:
+                self._keep_found()
             self.finished = True
         elif level.sent is not None:
             (name, place), level.sent = level.sent, None
             if ("level", name) not in self.failed and not self.go_to(name, place=place):
                 self.fail("level", name)
-        elif way is not None and ("level", way) not in self.failed and not self.go_to(way):
-            self.fail("level", way)
+        elif way is not None and ("level", way) not in self.failed:
+            if self.go_to(way):
+                self._keep_found()
+            else:
+                self.fail("level", way)
 
     def _start_cinematic(self) -> None:
         """Play the next scene asked for, once the previous one is over."""
@@ -452,6 +496,8 @@ class LevelSession:
         if level is None:
             self.fail("level", name)
         if level is not None:
+            if name != self.level_name:
+                self._keep_found()
             self.level_name = name
             self._begin(level)
             self._play_music_of(level)
@@ -538,6 +584,7 @@ class LevelSession:
             if self.cinematic is None or not self.cinematic.active:
                 draw_icons(gfx, self.level, self._alpha * self._fixed_dt, EventManager.label_of)
                 draw_items(gfx, self.level)
+                draw_reading(gfx, self.level, self._alpha, EventManager.label_of)
             if self.named:
                 draw_name(gfx, self.named)
         if self.cinematic is not None:
