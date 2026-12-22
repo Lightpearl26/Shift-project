@@ -51,12 +51,17 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: b
     except (StorageError, ValueError) as e:
         at(0).block(str(e))
         return
-    if scene.level != model.level.name:
-        at(0).warn(f"La cinématique « {name} » se passe dans le niveau « {scene.level} » : elle ne se jouera pas ici.")
+    if not _is_level(checker, scene.level):
+        at(0).block(f"La cinématique « {name} » se passe dans le niveau « {scene.level} », introuvable.")
         return
     played, leaves = _played_part(checker, scene)
-    states = _States(model, played)
     _rounds(checker, played, leaves, at)
+    if scene.level != model.level.name:         # the rest is looked at once its level is opened
+        for passage in played.passages:
+            if ways(played, passage.name, 1):
+                _follower(checker, name, passage, lambda t, passage=passage: at(t, None, passage.name), used)
+        return
+    states = _States(model, played)
     for passage in scene.passages:
         def here(t: float, position: Point | None = None, passage: Passage = passage) -> _Found:
             return at(t, position, passage.name)
@@ -69,8 +74,12 @@ def check_scene(checker: _Checker, name: str, at: Callable[..., _Found], used: b
             continue
         part = played.passage(passage.name)
         _played(checker, part, name, [states.at(way) for way in reached], here, leaves[passage.name])
-        if part.next is not None and part.next[0] == "cinematic":
-            _follower(checker, name, part, here, used)
+        _follower(checker, name, part, here, used)
+
+
+def _is_level(checker: _Checker, name: str) -> bool:
+    """A level exists; the one opened may not be saved yet."""
+    return name == checker.model.level.name or name in checker.names("level")
 
 
 def _read(checker: _Checker, name: str) -> Cinematic:
@@ -105,20 +114,49 @@ def _played_part(checker: _Checker, scene: Cinematic) -> tuple[Cinematic, dict[s
 
 
 def _follower(checker: _Checker, name: str, passage: Passage, at: Callable[..., _Found], used: bool) -> None:
-    """The scene played after a passage."""
-    follower = passage.next[1]
-    if follower not in checker.names("cinematic"):
+    """The scene or the level that comes after a passage."""
+    kind, follower = passage.next or ("", "")
+    if kind == "level" and not _is_level(checker, follower):
+        at(passage.length).block(f"La cinématique « {name} » mène au niveau « {follower} », introuvable.")
+    elif kind == "cinematic" and follower not in checker.names("cinematic"):
         at(passage.length).block(f"La cinématique « {name} » mène à « {follower} », introuvable.")
-        return
-    try:
-        elsewhere = _read(checker, follower).level != checker.model.level.name
-    except (StorageError, ValueError):
-        elsewhere = False                       # said when it is checked
-    if elsewhere:
-        at(passage.length).warn(f"La cinématique « {name} » mène à « {follower} », qui se passe dans un autre niveau : "
-                                "elle ne se jouera pas.")
-    else:
+    elif kind == "cinematic":
         checker.next_scene(follower, used)
+
+
+def _outcome(part: Cinematic, leaves: dict[str, float | None]) -> tuple[str, str] | None:
+    """
+    What comes after a scene whatever the player does: ("cinematic" or "level", its name), or None
+    when it may give the hand back or lead to several places. part, leaves: see _played_part().
+    """
+    found = {passage.next for passage in part.passages if ways(part, passage.name, 1) and leaves[passage.name] is None
+             and (passage.next is None or passage.next[0] != "passage")}
+    return found.pop() if len(found) == 1 else None
+
+
+def check_levels(checker: _Checker, at: Callable[..., _Found]) -> None:
+    """Levels that lead to one another from their first scene, for ever."""
+    levels, level = [], checker.model.level.name
+    while level is not None and level not in levels:
+        levels.append(level)
+        level = _next_level(checker, level)
+    if level == checker.model.level.name:
+        at(0).warn(f"Les niveaux {_together(levels)} se renvoient l'un à l'autre sans fin, sans rendre la main."
+                   if len(levels) > 1 else f"Le niveau {_together(levels)} recommence sans fin, sans rendre la main.")
+
+
+def _next_level(checker: _Checker, level: str) -> str | None:
+    """The level its first scene always leads to."""
+    model, chain = checker.model, []
+    try:
+        data = model.level.data if level == model.level.name else model.storage.read("level", level)
+        kind, name = "cinematic", data.get("cinematic")
+        while kind == "cinematic" and name and name not in chain:
+            chain.append(name)
+            kind, name = _outcome(*_played_part(checker, _read(checker, name))) or ("", "")
+    except (StorageError, ValueError):
+        return None                             # said elsewhere
+    return name if kind == "level" else None
 
 
 def _rounds(checker: _Checker, scene: Cinematic, leaves: dict[str, float | None],
@@ -127,7 +165,7 @@ def _rounds(checker: _Checker, scene: Cinematic, leaves: dict[str, float | None]
     outs = {passage.name: {target for _, target in links(passage)} for passage in scene.passages}
     reached = _reach(outs, scene.passages[0].name)
     over = {passage.name for passage in scene.passages
-            if leaves[passage.name] is None and (passage.next is None or passage.next[0] == "cinematic")}
+            if leaves[passage.name] is None and (passage.next is None or passage.next[0] != "passage")}
     stuck = [name for name in outs if name in reached and not _reach(outs, name) & over
              and any(name in _reach(outs, out) for out in outs[name])]
     if stuck:
@@ -141,15 +179,11 @@ def _rounds(checker: _Checker, scene: Cinematic, leaves: dict[str, float | None]
             one = scene if current == scene.name else _read(checker, current)
         except (StorageError, ValueError):
             return
-        if not one.replay or one.level != scene.level:
+        if not one.replay:
             return
-        part, left = (scene, leaves) if one is scene else _played_part(checker, one)
-        lasts = [passage for passage in part.passages if ways(part, passage.name, 1) and left[passage.name] is None
-                 and (passage.next is None or passage.next[0] == "cinematic")]
-        follows = {passage.next and passage.next[1] for passage in lasts}
-        if len(follows) != 1 or None in follows:
+        kind, current = _outcome(*((scene, leaves) if one is scene else _played_part(checker, one))) or ("", "")
+        if kind != "cinematic":
             return
-        current = follows.pop()
     ring = chain[chain.index(current):]
     if frozenset(ring) not in checker.rings and scene.name in ring:
         checker.rings.add(frozenset(ring))

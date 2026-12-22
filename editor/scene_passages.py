@@ -10,7 +10,7 @@ File infos:
 ___________________________________________________________________________________________________
 Description:
     The passages of a scene on the screen: their tabs, what comes after each of them, and where the
-    answers of a dialog lead. A scene with only one passage shows nothing of all this.
+    answers of a dialog lead. A scene with only one passage only shows what comes after it.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -96,19 +96,22 @@ def _tabs(app: EditorApp, row: Rect) -> str | None:
 
 # ----- Settings of a passage ----- #
 def passage_lines(app: EditorApp, lines: Lines) -> None:
-    """Name of the passage shown and what comes after it."""
+    """Name of the passage shown and what comes after it; a scene with only one has no use for its name."""
     ui, scene, passage = app.ui, app.scene, app.scene.data
-    first = passage is scene.whole["passages"][0]
-    if not tabs_height(app) and "next" not in passage:
-        return
-    ui.label(lines.line(), "Passage affiché", color=theme.ACCENT)
-    label, field = cut_left(lines.line(), 60)
-    ui.label(label, "Nom", color=theme.DIM)
-    name = text_field(ui, "passage:name", field, scene.shown)
+    first, several, name, asked = passage is scene.whole["passages"][0], tabs_height(app) > 0, None, False
+    if several:
+        ui.label(lines.line(), "Passage affiché", color=theme.ACCENT)
+        label, field = cut_left(lines.line(), 60)
+        ui.label(label, "Nom", color=theme.DIM)
+        name = text_field(ui, "passage:name", field, scene.shown)
     ui.label(lines.line(gap=0), "À la fin", color=theme.DIM)
     target = _next(app, lines.line(), passage)
-    asked = ui.button("passage:remove", lines.line(), "Supprimer ce passage…", enabled=not first,
-                      tooltip="La scène commence par ce passage." if first else "")
+    place = scene.place_text(str((passage.get("next") or {}).get("cinematic")))
+    if place:
+        lines.text(place)
+    if several:
+        asked = ui.button("passage:remove", lines.line(), "Supprimer ce passage…", enabled=not first,
+                          tooltip="La scène commence par ce passage." if first else "")
     if name is not None and name.strip() != scene.shown:
         scene.rename_passage(name.strip())
     elif target is not None:
@@ -123,12 +126,16 @@ def _next(app: EditorApp, rect: Rect, passage: dict) -> tuple[str, str] | tuple[
     current = next(iter(passage["next"].items())) if passage.get("next") else ()
     found: list[tuple[str, tuple | None]] = [(END, ())]
     others = [name for name in map(edits.name_of, scene.whole["passages"]) if name != scene.shown]
-    scenes = [name for name in app.model.scenes_here() if name != scene.name]
-    for title, kind, names in (("Passages", "passage", others), ("Cinématiques", "cinematic", scenes)):
+    scenes, here = [name for name in app.model.scenes_here() if name != scene.name], app.model.level.name
+    levels = app.levels if here in app.levels else [*app.levels, here]
+    for title, kind, names in (("Passages", "passage", others), ("Cinématiques", "cinematic", scenes),
+                               ("Cinématiques d'autres niveaux", "cinematic", scene.elsewhere),
+                               ("Aller au niveau", "level", levels)):
         if names:
-            found += [(title, None), *((name, (kind, name)) for name in names)]
+            found += [(title, None), *((f"{name} ({names[name]})" if names is scene.elsewhere else name, (kind, name))
+                                       for name in names)]
     if current not in [target for _, target in found]:
-        gone = current[1] != scene.shown and current[1] != scene.name
+        gone = current not in (("passage", scene.shown), ("cinematic", scene.name))
         found.append((f"{current[1]} (introuvable)" if gone else current[1], current))
     chosen = dropdown(app.ui, "passage:next", rect, [text for text, _ in found],
                       [target for _, target in found].index(current),

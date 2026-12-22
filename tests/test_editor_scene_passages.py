@@ -20,7 +20,7 @@ import pytest
 # import editor
 from editor import scene_edits as edits
 
-from .helpers_scene import asks, passage, scene
+from .helpers_scene import asks, cave, passage, scene
 from .test_editor_entity_panels import _click
 from .test_editor_scene import branches, stage, two_ways     # noqa: F401 (fixtures)
 
@@ -89,7 +89,7 @@ def fill(app, id: str, text: str) -> None:
 def test_a_scene_without_choice_does_not_speak_of_passages(stage) -> None:       # noqa: F811
     app = stage()
     texts = " ".join(text for text, _ in said(app)).casefold()
-    assert not shown(app, "passage:") and "passage" not in texts
+    assert not shown(app, "passage:name") and not shown(app, "passage:remove") and "passage" not in texts
 
 
 def test_make_a_passage_for_an_answer(stage) -> None:      # noqa: F811
@@ -162,7 +162,7 @@ def test_what_comes_after_a_passage(branches) -> None:   # noqa: F811
     app = branches(others=["suite"])
     _click(app, "passage:Aider")
     assert [text for text, _ in options(app, "passage:next")] == ["Rendre la main", "Passages", "Début",
-                                                                  "Cinématiques", "suite"]
+                                                                  "Cinématiques", "suite", "Aller au niveau", *levels(app)]
     app.drive.click_on("passage:next")
     app.drive.frame()
     pick(app, "passage:next", "suite")
@@ -204,7 +204,7 @@ def test_remove_a_passage_asks_when_something_leads_to_it(branches) -> None:    
     assert "Oui" in app.dialog.text
     app.drive.click_on("dialog:0")
     app.drive.frame(2)
-    assert app.scene.shown == "Début" and not shown(app, "passage:") and link(app) == {}
+    assert app.scene.shown == "Début" and not shown(app, "passage:name") and link(app) == {}
 
 
 def test_remove_a_passage_nothing_leads_to(stage) -> None:       # noqa: F811
@@ -244,3 +244,55 @@ def test_every_tab_can_be_reached(stage) -> None:   # noqa: F811
     app.drive.frame(2)
     assert app.drive.rects["passage:Début"].x >= row.x
     assert edits.passage_of(app.scene.whole, "Début") is app.scene.data
+
+
+# ----- Other levels ----- #
+SOUVENIR = scene(level="Grotte")
+
+
+def levels(app) -> list[str]:
+    return app.model.storage.names("level")
+
+
+def test_going_to_a_level(stage) -> None:           # noqa: F811
+    """Even from a scene made of only one passage."""
+    app = stage(more=cave())
+    assert not shown(app, "passage:name")
+    texts = [text for text, _ in options(app, "passage:next")]
+    assert texts == ["Rendre la main", "Aller au niveau", *levels(app)]
+    app.drive.click_on("passage:next")
+    app.drive.frame()
+    pick(app, "passage:next", "Grotte")
+    assert app.model.cinematic("evasion")["passages"][0]["next"] == {"level": "Grotte"}
+    app.undo()
+    app.drive.frame()
+    assert "next" not in app.model.cinematic("evasion")["passages"][0]
+
+
+def test_a_scene_of_another_level_can_follow(stage) -> None:        # noqa: F811
+    app = stage(more=cave(scenes={"souvenir": SOUVENIR}))
+    texts = [text for text, _ in options(app, "passage:next")]
+    assert texts[:4] == ["Rendre la main", "Cinématiques d'autres niveaux", "souvenir (Grotte)", "Aller au niveau"]
+    app.drive.click_on("passage:next")
+    app.drive.frame()
+    pick(app, "passage:next", "souvenir (Grotte)")
+    assert app.model.cinematic("evasion")["passages"][0]["next"] == {"cinematic": "souvenir"}
+    assert "Elle se passe dans « Grotte », puis le jeu revient ici." in [text for text, _ in said(app)]
+
+
+def test_starting_with_a_scene_of_another_level(stage) -> None:     # noqa: F811
+    app = stage(opened=None, more=cave(scenes={"souvenir": SOUVENIR, "perdue": scene(level="Nulle part")}))
+    app.open_tab("scenery")
+    app.drive.frame()
+    assert [text for text, _ in options(app, "start_scene")] == [
+        "Aucune", "evasion", "souvenir (Grotte)", "Nouvelle cinématique…"]
+    app.drive.click_on("start_scene")
+    app.drive.frame()
+    pick(app, "start_scene", "souvenir (Grotte)")
+    assert app.model.level.data["cinematic"] == "souvenir"
+    assert "Elle se passe dans « Grotte », puis le jeu revient ici." in [text for text, _ in said(app)]
+
+
+def test_a_level_that_is_gone_stays_in_the_list(stage) -> None:     # noqa: F811
+    app = stage(scenes={"evasion": scene(passages=[passage("A", next={"level": "Z"})])})
+    assert options(app, "passage:next")[-1][0] == "Z (introuvable)"

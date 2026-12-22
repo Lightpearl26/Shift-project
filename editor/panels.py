@@ -238,6 +238,9 @@ def level_panel(app: EditorApp, rect: Rect) -> None:
 
     ui.label(line(theme.ROW), "Cinématique de début", color=theme.DIM)
     start_scene_picker(app, line())
+    place = app.scene.place_text(str(model.level.data.get("cinematic") or ""))
+    if place:
+        ui.paragraph(cut_top(line(theme.ROW * 2), theme.ROW * 2)[0], place, color=theme.DIM)
 
     ui.label(line(theme.ROW), "Cadrage de départ", color=theme.DIM)
     if ui.button("use_view", line(), "Utiliser la vue actuelle",
@@ -248,13 +251,13 @@ def level_panel(app: EditorApp, rect: Rect) -> None:
 
 
 def name_picker(ui: Ui, id: str, rect: Rect, names: Sequence[str], current: str,
-                none: str | None = None) -> str | None:
+                none: str | None = None, places: dict[str, str] | None = None) -> str | None:
     """
     List of names of files; returns the new one. current may be empty, or a file that is gone.
-    none: how to say "no file", when it can be chosen.
+    none: how to say "no file", when it can be chosen. places: level said after some names.
     """
     names = ([""] if none else []) + list(names)
-    labels = [name or none for name in names]
+    labels = [f"{name} ({places[name]})" if places and name in places else name or none for name in names]
     if current and current not in names:
         names.append(current)
         labels.append(f"{current} (introuvable)")
@@ -277,11 +280,11 @@ def dialog_picker(app: EditorApp, rect: Rect, id: str, current: str,
 
 def _file_picker(app: EditorApp, rect: Rect, id: str, current: str, names: list[str], new: str,
                  create: Callable[[], object], show: Callable[[str], object], tip: str,
-                 none: str | None = None) -> str | None:
-    """List of files, with a line creating one and a button opening the one chosen."""
+                 none: str | None = None, places: dict[str, str] | None = None) -> str | None:
+    """List of files, with a line creating one and a button opening the one chosen; see name_picker()."""
     ui = app.ui
     button, place = cut_right(rect, theme.ROW)
-    chosen = name_picker(ui, id, cut_right(place, 4)[1], [*names, new], current, none)
+    chosen = name_picker(ui, id, cut_right(place, 4)[1], [*names, new], current, none, places)
     if ui.button(f"{id}:open", button, "", icon="✎", enabled=current in names, tooltip=tip):
         show(current)
     if chosen == new:
@@ -294,16 +297,16 @@ def cinematic_picker(app: EditorApp, rect: Rect, id: str, current: str,
                      then: Callable[[str], object]) -> str | None:
     """List of the scenes, as dialog_picker()."""
     return _file_picker(app, rect, id, current, app.cinematics, NEW_SCENE, lambda: app.ask_new_scene(then),
-                        app.open_scene, "Voir et changer cette scène")
+                        app.open_scene, "Voir et changer cette scène", places=app.scene.elsewhere)
 
 
 def start_scene_picker(app: EditorApp, rect: Rect) -> None:
-    """The scene played when the level starts, among those of the level."""
-    model = app.model
+    """The scene played when the level starts: those of the level, then of the others."""
+    model, others = app.model, app.scene.elsewhere
     here = [name for name, level in app.scene.rows if level == model.level.name]
-    name = _file_picker(app, rect, "start_scene", str(model.level.data.get("cinematic") or ""), here, NEW_SCENE,
-                        lambda: app.ask_new_scene(model.set_start_cinematic), app.open_scene,
-                        "Voir et changer cette scène", none="Aucune")
+    name = _file_picker(app, rect, "start_scene", str(model.level.data.get("cinematic") or ""), [*here, *others],
+                        NEW_SCENE, lambda: app.ask_new_scene(model.set_start_cinematic), app.open_scene,
+                        "Voir et changer cette scène", none="Aucune", places=others)
     if name is not None:
         model.set_start_cinematic(name or None)
 

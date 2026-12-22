@@ -33,8 +33,8 @@ pytestmark = pytest.mark.gpu
 @pytest.fixture
 def stage(app):
     """stage(*entities, **options): the level of the prison opened, and its scene "evasion"."""
-    def run(*entities, opened: str | None = "evasion", **options):
-        for (kind, name), content in prison(*entities, **options).items():
+    def run(*entities, opened: str | None = "evasion", more: dict | None = None, **options):
+        for (kind, name), content in {**(more or {}), **prison(*entities, **options)}.items():
             app.model.storage.write(kind, name, content if isinstance(content, dict) else {"text": content})
         app.open_level("Prison")
         app.dialog = None

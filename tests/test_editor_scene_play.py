@@ -29,8 +29,8 @@ from game_libs.cinematic.overlay import draw_overlay
 # import editor
 from editor import scene_edits as edits
 
-from .helpers_scene import (FLOOR_Y, Hands, actor, answer, asks, entity, evasion, forget_prison, open_prison, passage, run,
-                            scene, to_choice)
+from .helpers_scene import (COMPANION, FLOOR_Y, Hands, actor, answer, asks, cave, entity, evasion, forget_prison, open_prison,
+                            passage, run, scene, to_choice)
 from .test_editor_entity_panels import _click, _name, _pick
 from .test_editor_scene import branches, places, stage, two_ways    # noqa: F401 (fixtures)
 
@@ -370,7 +370,7 @@ def test_start_scene_of_the_level(stage) -> None:      # noqa: F811
     app.drive.frame()
     _pick(app, "start_scene", 0)
     assert app.model.level.data["cinematic"] == ""
-    _pick(app, "start_scene", 2)                # "autre" is not offered
+    _pick(app, "start_scene", 3)                # after "autre (Tests)"
     _name(app, "nouvelle")
     assert app.model.level.data["cinematic"] == "nouvelle" and app.tab == "scenery"
 
@@ -437,3 +437,58 @@ def test_pointing_in_a_zoomed_view(stage) -> None:             # noqa: F811
     place = app.viewport.game_place()
     x, y = app.viewport.game_point((place.x, place.y + place.h / 2), app.scene.level)
     assert (x, y) == pytest.approx((1000 - 480, 650), abs=2)
+
+
+# ----- Other levels ----- #
+def playing(app, until, limit: float = 8) -> None:
+    """Let the game go on in the editor until something is true."""
+    if app.mode != "play":
+        assert app.play.start()
+        app.drive.frame(2)
+    for _ in range(round(limit / 0.05)):
+        if until(app.play.session):
+            return
+        app.play.session.update(0.05 + 1e-9)
+    raise AssertionError("it never happens")
+
+
+BREAKS = "page:\n    condition: True\n    commands:\n        {}\n        move_to e404\n"
+
+
+@pytest.mark.parametrize("leaves", [False, True])
+def test_problems_of_the_level_left(stage, monkeypatch, leaves) -> None:    # noqa: F811
+    """The errors of the level opened are shown on its entities, those of another level on none."""
+    flash = scene(level="Grotte", passages=[passage("A", length=5)])
+    away = scene(passages=[passage("A", length=0.1, next={"level": "Grotte"})])
+    tells = "page:\n    condition: True\n    commands:\n        cinematic souvenir\n        wait 60\n"
+    app = stage(entity(1000, FLOOR_Y, "e1", None), entity(*COMPANION, "e2", None if leaves else "tells"),
+                scripts={"tells": tells}, start="evasion" if leaves else "", opened=None,
+                scenes={"evasion": away}, more=cave(entity(*COMPANION, "c1", None), scenes={"souvenir": flash}))
+    playing(app, lambda session: session.level.name == "Grotte")
+    session = app.play.session
+    session.level.ai_errors[session.level.entities[0].eid] = "broken"
+    if not leaves:
+        session.main.ai_errors[session.main.entities[1].eid] = "broken"
+    app.play.stop()
+    assert [p.entity for p in app.play_problems] == ([] if leaves else [1])
+
+
+def test_escape_in_the_middle_of_a_travel(stage) -> None:      # noqa: F811
+    app = stage(start="evasion", more=cave(),
+                scenes={"evasion": scene(passages=[passage("A", length=0.1, next={"level": "Grotte"})])})
+    before = app.model.level.data["cinematic"], app.model.dirty
+    playing(app, lambda session: session.travel is not None and session.travel.black > 0.3)
+    app.drive.key(keys.ESCAPE)
+    app.drive.frame(2)
+    assert app.mode == "edit" and app.model.level.name == "Prison" and app.level.name == "Prison"
+    assert (app.model.level.data["cinematic"], app.model.dirty) == before
+    playing(app, lambda session: session.level.name == "Grotte")        # and the game starts again as well
+    app.play.stop()
+
+
+def test_play_here_stops_at_the_end(stage) -> None:            # noqa: F811
+    app = stage(more=cave(), scenes={"evasion": scene(passages=[passage("A", length=1, next={"level": "Grotte"})])})
+    app.scene.play()
+    wait(app, 1.5)
+    assert not app.scene.playing and app.model.level.name == "Prison" and app.scene.name == "evasion"
+    assert app.message == "Ensuite, le jeu passe au niveau « Grotte ». La suite se voit avec Jouer (F5)."

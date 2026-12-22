@@ -32,7 +32,7 @@ from .block_edits import Path, path_of
 from .blocks import Condition, Script, Unreadable, conditions, read, walk
 from .entity_rules import CAPABILITIES, capabilities, display_name, effective
 from .model import PLAYER, Document, EditorModel, tile_size
-from .scene_checks import SOUNDS, check_scene
+from .scene_checks import SOUNDS, check_levels, check_scene
 from .script_model import CHANGES
 from .scripts import Needs, ScriptError, needs, points, settings
 from .sentences import block_text, incomplete
@@ -113,7 +113,10 @@ class _Checker:
             self._entity(index, tiles)
         if opened is not None and opened not in self._broken:
             self._opened(opened)
-        self._scene(self.model.level.data.get("cinematic"), None)
+        first = self.model.level.data.get("cinematic")
+        self._scene(first, None)
+        if self.scenes and first:
+            check_levels(self, lambda t: _Found(self, None, None, (first, t), ""))
         if scene in self.names("cinematic"):
             self._scene(scene, None, used=False)
         others = self.model.shared_with()

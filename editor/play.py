@@ -130,8 +130,10 @@ class PlayMode:
 
     def _stopped(self, session: LevelSession) -> list[Problem]:
         """Entities whose behaviour failed during the game."""
-        model, level = self.app.model, session.level
+        model, level = self.app.model, session.main
         found = []
+        if level.name != model.level.name:      # the player went to another one
+            return found
         for index, entity in ((PLAYER, level.player), *enumerate(level.entities)):
             if entity.eid in level.ai_errors:
                 shown = self.app.type_label(str(model.entity(index).get("name")))

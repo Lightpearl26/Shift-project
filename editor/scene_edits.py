@@ -120,7 +120,7 @@ def _link(key: dict, answer: str, target: str | None) -> None:
 
 
 def set_next(passage: dict, target: tuple[str, str] | None) -> None:
-    """Choose what comes after a passage: ("passage" or "cinematic", its name), or None."""
+    """Choose what comes after a passage: ("passage", "cinematic" or "level", its name), or None."""
     if target is None:
         passage.pop("next", None)
     else:

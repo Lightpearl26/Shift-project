@@ -128,18 +128,24 @@ def write_prison(*entities: dict, **options) -> None:
         AssetsRegistry.set_memory(kind, name, content)
 
 
-def write_cave(*entities: dict, scenes: dict | None = None, start: str = "") -> None:
-    """Put a second level in memory: the prison without its bars, with another music."""
+def cave(*entities: dict, scenes: dict | None = None, start: str = "") -> dict[tuple[str, str], dict]:
+    """A second level, the prison without its bars and with another music, as prison() gives the first."""
     rows = tiles()
     for x, y, _ in BARS:
         rows[y][x] = -1
-    AssetsRegistry.set_memory("tilemap", "Grotte", {"size": [WIDTH, HEIGHT], "bgm": "cave", "bgs": "", "tileset": "Cave",
-                                                    "tiles": rows, "parallax": []})
-    for name, data in (scenes or {}).items():
-        AssetsRegistry.set_memory("cinematic", name, data)
-    AssetsRegistry.set_memory("level", "Grotte", {
-        "tilemap": "Grotte", "player": {"Hitbox": {"x": CAVE_HERO[0], "y": CAVE_HERO[1]}}, "camera": {"x": 960, "y": 700},
-        "entities": list(entities), **({"cinematic": start} if start else {})})
+    return {
+        ("tilemap", "Grotte"): {"size": [WIDTH, HEIGHT], "bgm": "cave", "bgs": "", "tileset": "Cave", "tiles": rows,
+                                "parallax": []},
+        **{("cinematic", name): data for name, data in (scenes or {}).items()},
+        ("level", "Grotte"): {
+            "tilemap": "Grotte", "player": {"Hitbox": {"x": CAVE_HERO[0], "y": CAVE_HERO[1]}},
+            "camera": {"x": 960, "y": 700}, "entities": list(entities), **({"cinematic": start} if start else {})}}
+
+
+def write_cave(*entities: dict, **options) -> None:
+    """Put the second level in memory."""
+    for (kind, name), content in cave(*entities, **options).items():
+        AssetsRegistry.set_memory(kind, name, content)
 
 
 def forget_prison() -> None:

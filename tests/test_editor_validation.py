@@ -23,7 +23,8 @@ from editor.storage import Storage
 from editor.validation import Problem, check
 
 from .helpers_editor import copy_project
-from .helpers_scene import BARS, COMPANION, FLOOR_Y, actor, asks, entity, evasion, passage, prison, scene
+from .helpers_scene import (BARS, COMPANION, FLOOR_Y, actor, asks, cave, entity, evasion, passage, prison,
+                            scene)
 
 
 @pytest.fixture
@@ -456,10 +457,33 @@ def test_a_scene_launched_by_a_script_is_checked(staged) -> None:
     assert said(found) == [(True, "Le dialogue « absent » est introuvable.", ("evasion", 2))]
 
 
-def test_a_scene_of_another_level_warns(staged) -> None:
-    assert said(staged(data=scene(actor("e9", {"t": 0, "pos": None}), level="Tests"))) == [
-        (False, "La cinématique « evasion » se passe dans le niveau « Tests » : elle ne se jouera pas ici.",
-         ("evasion", 0))]
+def test_a_scene_elsewhere_is_not_a_problem(staged) -> None:
+    """Its characters are those of its level: it is looked at once that one is opened."""
+    data = scene(actor("e9", {"t": 0, "pos": None}), level="Tests")
+    assert staged(data=data) == []
+    script = "page:\n    condition: True\n    commands:\n        cinematic evasion\n"
+    assert staged(data=data, start="", people=(entity(900, FLOOR_Y, "e1", "chef"),), scripts={"chef": script}) == []
+
+
+def test_a_level_that_does_not_exist(staged) -> None:
+    leads, happens = scene(passages=[passage("Début", next={"level": "Z"})]), scene(level="Z")
+    leads_said = "La cinématique « evasion » mène au niveau « Z », introuvable."
+    happens_said = "La cinématique « evasion » se passe dans le niveau « Z », introuvable."
+    assert said(staged(data=leads)) == [(True, leads_said, ("evasion", 4))]
+    assert said(staged(data=happens)) == [(True, happens_said, ("evasion", 0))]
+    assert said(staged(data=leads, start="", opened="evasion")) == [(False, leads_said, ("evasion", 4))]
+    assert said(staged(data=happens, start="", opened="evasion")) == [(False, happens_said, ("evasion", 0))]
+
+
+def test_what_follows_a_scene_elsewhere_is_looked_for(staged) -> None:
+    def data(**after) -> dict:
+        return scene(level="Tests", passages=[passage("Début", next=after)])
+    assert [p.message for p in staged(data=data(cinematic="suite"))] == [
+        "La cinématique « evasion » mène à « suite », introuvable."]
+    assert [p.message for p in staged(data=data(level="Z"))] == [
+        "La cinématique « evasion » mène au niveau « Z », introuvable."]
+    here = {"suite": scene({"kind": "dialog", "keys": [{"t": 1, "dialog": "absent"}]})}
+    assert [p.scene for p in staged(data=data(cinematic="suite"), others=here)] == [("suite", 1)]
 
 
 def test_a_character_through_a_wall(staged) -> None:
@@ -567,9 +591,35 @@ def test_a_scene_that_follows_is_missing(staged) -> None:
 
 def test_a_scene_that_follows_is_elsewhere(staged) -> None:
     data = scene(passages=[passage("Début", next={"cinematic": "suite"})])
-    assert full(staged(data=data, others={"suite": scene(level="Tests")})) == [
-        (False, "La cinématique « evasion » mène à « suite », qui se passe dans un autre niveau : elle ne se jouera pas.",
-         ("evasion", 4), "Début")]
+    assert staged(data=data, others={"suite": scene(level="Tests")}) == []
+
+
+def test_scenes_of_two_levels_without_end(staged) -> None:
+    def one(after: str, level: str = "Prison") -> dict:
+        return scene(level=level, passages=[passage("Début", next={"cinematic": after})], replay=True)
+    assert [p.message for p in staged(data=one("suite"), others={"suite": one("evasion", "Tests")})] == [
+        "Les cinématiques « evasion » et « suite » se relancent sans fin."]
+
+
+def sends(level: str, to: str, *tracks: dict) -> dict:
+    return scene(level=level, passages=[passage("Début", *tracks, next={"level": to}), passage("Sortie")])
+
+
+def test_levels_that_send_back_for_ever(staged, model) -> None:
+    def found(back: dict, start: str = "retour", there: dict | None = None) -> list[tuple]:
+        for (kind, name), content in cave(scenes={"retour": back}, start=start).items():
+            model.storage.write(kind, name, content)
+        return [(p.blocking, p.message, p.scene) for p in staged(data=there or sends("Prison", "Grotte"))
+                if "Sortie" not in p.message]
+    back = sends("Grotte", "Prison")
+    assert found(back) == [(False, "Les niveaux « Prison » et « Grotte » se renvoient l'un à l'autre sans fin, sans rendre "
+                                   "la main.", ("evasion", 0))]
+    assert found(back, start="") == []
+    assert found(sends("Grotte", "Prison", asks(2, Oui="Sortie"))) == []
+    flash = scene(level="Grotte", passages=[passage("Début", next={"cinematic": "retour"})])
+    assert len(found(back, there=flash)) == 1       # through a scene somewhere else
+    assert found(back, there=sends("Prison", "Prison")) == [
+        (False, "Le niveau « Prison » recommence sans fin, sans rendre la main.", ("evasion", 0))]
 
 
 def test_a_scene_that_follows_is_checked(staged) -> None:
@@ -764,3 +814,9 @@ def test_action_inside_an_if_of_an_answer(model) -> None:
 def test_action_after_always(model) -> None:
     _run(model, "idle", more="\n" + HEAD.replace("True", "action_pressed(96)") + "        jump\n")
     assert _find(model, "toujours").script == ("Garde", (1,))
+
+
+def test_the_level_opened_exists_before_it_is_saved(staged, model) -> None:
+    staged(data=scene(passages=[passage("Début", next={"level": "Prison"})]))
+    model.storage.path("level", "Prison").unlink()
+    assert not [p.message for p in check(model) if "« Prison », introuvable" in p.message]

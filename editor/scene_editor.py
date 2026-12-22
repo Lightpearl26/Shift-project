@@ -59,6 +59,7 @@ class SceneEditor:
     Attributes:
         - rows (list[tuple[str, str | None]]): (scene, its level) of each line of the list, those
           of the level opened first; no level: the file cannot be read.
+        - elsewhere (dict[str, str]): The scenes of the other levels, and their level.
         - name (str | None): Scene opened.
         - whole (dict | None): What it says, or what the mouse is making of it: edit() changes the
           document.
@@ -80,6 +81,7 @@ class SceneEditor:
     def __init__(self, app: EditorApp) -> None:
         self.app: EditorApp = app
         self.rows: list[tuple[str, str | None]] = []
+        self.elsewhere: dict[str, str] = {}
         self.name: str | None = None
         self.whole: dict | None = None
         self.shown: str = ""
@@ -126,6 +128,8 @@ class SceneEditor:
                 found.append((name, None))
         here = model.level.name if model.level is not None else ""
         self.rows = sorted(found, key=lambda row: (row[1] != here, str(row[1] or "").casefold(), row[0].casefold()))
+        levels = {level for _, level in self.rows if level not in (None, here) and model.storage.exists("level", level)}
+        self.elsewhere = {name: level for name, level in self.rows if level in levels}
         self._load()
 
     def open(self, name: str) -> None:
@@ -193,7 +197,13 @@ class SceneEditor:
             return
         self.pause()
         if after is not None:
-            self.app.notify(f"La cinématique « {after[1]} » prend la suite.")
+            self.app.notify(f"La cinématique « {after[1]} » prend la suite." if after[0] == "cinematic" else
+                            f"Ensuite, le jeu passe au niveau « {after[1]} ». La suite se voit avec Jouer (F5).")
+
+    def place_text(self, name: str) -> str:
+        """Where a scene happens, when it is not in the level opened."""
+        level = self.elsewhere.get(name)
+        return f"Elle se passe dans « {level} », puis le jeu revient ici." if level else ""
 
     def pause(self) -> None:
         """Stop playing the scene, where it is."""
