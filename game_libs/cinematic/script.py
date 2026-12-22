@@ -12,7 +12,8 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, replace
 from math import isfinite
 from typing import Callable, Iterator
 
@@ -25,6 +26,7 @@ EASES: tuple[str, ...] = ("linear", "smooth", "step", "jump")       # how a key 
 ANIMATIONS: tuple[str, ...] = ("idle", "walk", "fall", "jump", "crouch", "hang", "wall", "climb", "dash")
 CAMERA: str = "camera"
 MAX_LENGTH: float = 3600.0      # seconds
+TRIES: int = 2000               # ways looked at between two passages
 MIN_ARC: float = 48.0           # height of a jump above the higher of its two ends, in pixels
 
 
@@ -54,6 +56,7 @@ class Passage:
     name: str
     length: float
     tracks: tuple[Track, ...]
+    next: tuple[str, str] | None = None     # ("passage" or "cinematic", its name); None: the end
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,10 @@ class Cinematic:
     replay: bool
     passages: tuple[Passage, ...]
 
+    def passage(self, name: str) -> Passage:
+        """The passage of this name."""
+        return next(passage for passage in self.passages if passage.name == name)
+
 
 @dataclass(frozen=True)
 class Actor:
@@ -73,6 +80,7 @@ class Actor:
     anim: str = "idle"
     visible: bool | None = None
     sprite: str | None = None
+    pose: str | None = None                 # the animation when a key asks for it
 
 
 @dataclass(frozen=True)
@@ -104,8 +112,12 @@ def parse(name: str, data: object) -> Cinematic:
     check(isinstance(data.get("level"), str) and bool(data["level"]), "elle n'indique pas son niveau")
     passages = data.get("passages")
     check(isinstance(passages, list) and bool(passages), "elle ne contient aucun passage")
-    return Cinematic(name, data["level"], data.get("replay") is True,
-                     tuple(_passage(passage, check) for passage in passages))
+    found = tuple(_passage(passage, check) for passage in passages)
+    names = [passage.name for passage in found]
+    check(len(set(names)) == len(names), "deux passages portent le même nom")
+    for _, target in (link for passage in found for link in links(passage)):
+        check(target in names, f"elle mène au passage « {target} », introuvable")
+    return Cinematic(name, data["level"], data.get("replay") is True, found)
 
 
 def _passage(data: object, check: Callable[[bool, str], None]) -> Passage:
@@ -115,7 +127,10 @@ def _passage(data: object, check: Callable[[bool, str], None]) -> Passage:
     check(isinstance(tracks, list), "pistes illisibles")
     read = tuple(_track(track, check) for track in tracks)
     last = max((key.t for track in read for key in track.keys), default=0)
-    return Passage(str(data.get("name") or ""), max(length, last), read)
+    after = data.get("next")
+    check(after is None or isinstance(after, dict) and len(after) == 1 and next(iter(after)) in ("passage", "cinematic")
+          and all(map(_is_name, after.values())), "suite d'un passage illisible")
+    return Passage(str(data.get("name") or ""), max(length, last), read, next(iter(after.items())) if after else None)
 
 
 def _track(data: object, check: Callable[[bool, str], None]) -> Track:
@@ -139,7 +154,7 @@ def _key(kind: str, data: object, check: Callable[[bool, str], None]) -> Key:
         if key in data:
             check(rule(data[key]), where)
             values[key] = data[key]
-    check(not needed or bool(values), where)
+    check(not needed or bool(values.keys() - {"answers"}), where)
     if values.get("pos") is not None:
         values["pos"] = tuple(values["pos"])
     if "cells" in values:
@@ -168,6 +183,10 @@ def _are_cells(value: object) -> bool:
                                            and all(type(n) is int for n in cell) for cell in value)
 
 
+def _are_answers(value: object) -> bool:
+    return isinstance(value, dict) and all(map(_is_name, value.values()))
+
+
 def _is_text(value: object) -> bool:
     return isinstance(value, str)
 
@@ -179,21 +198,24 @@ _RULES: dict[str, tuple[dict[str, Callable[[object], bool]], bool]] = {
                 "anim": lambda v: v is None or v in ANIMATIONS, "visible": lambda v: isinstance(v, bool),
                 "sprite": _is_name}, False),
     "tiles": ({"cells": _are_cells}, True),
-    "dialog": ({"dialog": _is_name}, True),
+    "dialog": ({"dialog": _is_name, "answers": _are_answers}, True),
     "sound": ({"se": _is_name, "bgm": _is_text, "bgs": _is_text}, True),
     "screen": ({"black": _is_share, "bars": _is_share}, True),
 }
 
 
 # ----- An instant ----- #
-def frame_at(passage: Passage, t: float, bases: Bases) -> Frame:
-    """What a passage shows at an instant. bases: see Bases."""
+def frame_at(passage: Passage, t: float, bases: Bases, before: Frame | None = None) -> Frame:
+    """What a passage shows at an instant. bases: see Bases; before: what the last passage left."""
     actors, camera, tiles, screen = {}, None, {}, {"black": 0.0, "bars": 0.0}
+    if before is not None:
+        actors = {id: replace(actor, anim=actor.pose or "idle") for id, actor in before.actors.items()}
+        camera, tiles, screen = before.camera, dict(before.tiles), {"black": before.black, "bars": before.bars}
     for track in passage.tracks:
         if track.kind == "entity":
-            actors[track.target] = _actor(track, t, bases)
+            actors[track.target] = _actor(track, t, bases, actors.get(track.target, Actor()))
         elif track.kind == "camera":
-            camera = _shot(track, t, bases)
+            camera = _shot(track, t, bases) or camera
         elif track.kind == "tiles":
             for key in _reached(track, t, "cells"):
                 tiles.update(key.values["cells"])
@@ -251,20 +273,20 @@ def _shot(track: Track, t: float, bases: Bases) -> Shot | None:
     return Shot(place, place, 0)
 
 
-def _actor(track: Track, t: float, bases: Bases) -> Actor:
+def _actor(track: Track, t: float, bases: Bases, before: Actor) -> Actor:
     def place(key: Key) -> Point:
         return key.values["pos"] or bases[track.target]
 
     a, b, u = _around(track, t, "pos")
-    pos, anim = None, "idle"
+    pos, anim = before.pos, "idle"
     if a is not None:
         pos = place(a)
         if b is not None and b.ease != "step":
             pos, anim = _on_the_way(place(a), place(b), u, b.ease)
-    latest = {name: key.values[name] for name in ("anim", "visible", "sprite")
-              for key in _reached(track, t, name)}
-    return Actor(pos, _facing(track, t, place), latest.get("anim") or anim, latest.get("visible"),
-                 latest.get("sprite"))
+    latest = {"anim": before.pose, "visible": before.visible, "sprite": before.sprite}
+    latest |= {name: key.values[name] for name in latest for key in _reached(track, t, name)}
+    return Actor(pos, _facing(track, t, place) or before.facing, latest["anim"] or anim, latest["visible"],
+                 latest["sprite"], latest["anim"])
 
 
 def _on_the_way(a: Point, b: Point, u: float, ease: str) -> tuple[Point, str]:
@@ -295,6 +317,44 @@ def _facing(track: Track, t: float, place: Callable[[Key], Point]) -> int | None
         if dx and started <= t and started > since:
             facing = 1 if dx > 0 else -1
     return facing
+
+
+# ----- From passage to passage ----- #
+Way = tuple[tuple[str, float], ...]         # passages gone through, and when each was left
+
+
+def links(passage: Passage) -> list[tuple[float, str]]:
+    """(instant, passage) of each way out: the answers, then the end."""
+    found = [(key.t, target) for track in passage.tracks if track.kind == "dialog" for key in track.keys
+             for target in key.values.get("answers", {}).values()]
+    if passage.next is not None and passage.next[0] == "passage":
+        found.append((passage.length, passage.next[1]))
+    return list(dict.fromkeys(found))
+
+
+def ways(cinematic: Cinematic, name: str, limit: int = 20) -> list[Way]:
+    """
+    How a passage is reached from the first one, the shortest ways first, without going twice
+    through a passage. Empty when nothing leads to it.
+    """
+    outs = {passage.name: links(passage) for passage in cinematic.passages}
+    near, size = {name}, 0                      # those that lead to it
+    while len(near) != size:
+        size = len(near)
+        near |= {start for start, out in outs.items() if any(target in near for _, target in out)}
+    found: list[Way] = []
+    waiting: deque[tuple[str, Way]] = deque([(cinematic.passages[0].name, ())])
+    for _ in range(TRIES):
+        if not waiting or len(found) >= limit:
+            break
+        here, way = waiting.popleft()
+        if here == name:
+            found.append(way)
+            continue
+        crossed = {here, *(passed for passed, _ in way)}
+        waiting.extend((target, (*way, (here, t))) for t, target in outs[here]
+                       if target in near and target not in crossed)
+    return found
 
 
 # ----- Along the time ----- #

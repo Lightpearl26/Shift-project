@@ -14,8 +14,10 @@ import pytest
 
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
-from game_libs.cinematic.script import (CinematicError, Shot, cuts, frame_at, last_music, parse, sounds_between,
-                                        stops)
+from game_libs.cinematic.script import (Cinematic, CinematicError, Shot, cuts, frame_at, last_music, parse,
+                                        sounds_between, stops, ways)
+
+from . import helpers_scene as h
 
 BASES = {"e1": (10.0, 20.0), "camera": (500.0, 400.0)}
 
@@ -178,3 +180,63 @@ def test_loaded_by_the_registry(tmp_path, monkeypatch) -> None:
     AssetsRegistry.clear_memory()
     with pytest.raises(OSError):
         AssetsRegistry.load_cinematic("x")
+
+
+# ----- Passages ----- #
+def branching() -> Cinematic:
+    say = {"kind": "dialog", "keys": [{"t": 2, "dialog": "d", "answers": {"Oui": "Aider", "Non": "Fuir"}}]}
+    return parse("s", h.scene(passages=[h.passage("Début", say), h.passage("Aider", next={"passage": "Fin"}),
+                                      h.passage("Fuir", next={"passage": "Fin"}), h.passage("Fin"), h.passage("Perdu")]))
+
+
+def test_ways() -> None:
+    s = branching()
+    assert ways(s, "Début") == [()]
+    assert ways(s, "Aider") == [(("Début", 2),)]
+    assert ways(s, "Fin") == [(("Début", 2), ("Aider", 4)), (("Début", 2), ("Fuir", 4))]
+    assert ways(s, "Perdu") == []
+
+
+def test_ways_of_a_loop_end() -> None:
+    s = parse("s", h.scene(passages=[h.passage("A", next={"passage": "B"}), h.passage("B", next={"passage": "A"})]))
+    assert ways(s, "B") == [(("A", 4),)] and ways(s, "A") == [()]
+
+
+@pytest.mark.parametrize("passages", [
+    [h.passage("A"), h.passage("A")],
+    [h.passage("A", next={"passage": "Z"})],
+    [h.passage("A", {"kind": "dialog", "keys": [{"t": 0, "dialog": "d", "answers": {"Oui": "Z"}}]})],
+    [h.passage("A", next={"level": "x"})]])
+def test_links_that_cannot_be_followed(passages) -> None:
+    with pytest.raises(CinematicError, match="« s »"):
+        parse("s", h.scene(passages=passages))
+
+
+def test_a_passage_starts_from_what_the_last_one_left() -> None:
+    first = parse("s", h.scene(
+        h.actor("e1", {"t": 0, "pos": [10, 20]}, {"t": 1, "pos": [90, 20], "anim": "crouch", "visible": False}),
+        {"kind": "tiles", "name": "b", "keys": [{"t": 1, "cells": [[1, 1, -1], [2, 1, -1]]}]},
+        {"kind": "screen", "keys": [{"t": 1, "black": 1, "bars": 0.5}]},
+        {"kind": "camera", "keys": [{"t": 0, "pos": [5, 6]}]})).passages[0]
+    left = frame_at(first, 4, {})
+    second = parse("s", h.scene(
+        h.actor("e1", {"t": 1, "facing": -1}),
+        {"kind": "tiles", "name": "b", "keys": [{"t": 1, "cells": [[2, 1, 7]]}]},
+        {"kind": "screen", "keys": [{"t": 2, "black": 0}]})).passages[0]
+    now = frame_at(second, 0, {}, left)
+    assert now.actors["e1"].pos == (90, 20) and now.actors["e1"].anim == "crouch"
+    assert now.actors["e1"].facing == 1 and now.actors["e1"].visible is False
+    assert (now.black, now.bars, now.camera) == (1, 0.5, left.camera)
+    end = frame_at(second, 4, {}, left)
+    assert end.actors["e1"].facing == -1 and end.tiles == {(1, 1): -1, (2, 1): 7} and (end.black, end.bars) == (0, 0.5)
+
+
+def test_who_has_no_track_in_a_passage_stays() -> None:
+    left = frame_at(parse("s", h.scene(h.actor("e1", {"t": 0, "pos": [1, 2]}))).passages[0], 4, {})
+    assert frame_at(parse("s", h.scene()).passages[0], 0, {}, left).actors["e1"].pos == (1, 2)
+
+
+def test_a_pose_is_given_up_when_asked() -> None:
+    left = frame_at(parse("s", h.scene(h.actor("e1", {"t": 0, "pos": [1, 2], "anim": "crouch"}))).passages[0], 4, {})
+    free = parse("s", h.scene(h.actor("e1", {"t": 1, "anim": None}))).passages[0]
+    assert [frame_at(free, t, {}, left).actors["e1"].anim for t in (0, 1)] == ["crouch", "idle"]

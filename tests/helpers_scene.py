@@ -41,9 +41,19 @@ def entity(x: float, y: float, id: str = "", script: str | None = "follow", kind
     return {"name": kind, **({"id": id} if id else {}), "overrides": {"Hitbox": {"x": x, "y": y}, "AI": ai}, **more}
 
 
-def scene(*tracks: dict, length: float = 4, level: str = "Prison", **more) -> dict:
-    """Data of a scene with one passage."""
-    return {"level": level, **more, "passages": [{"name": "Début", "length": length, "tracks": list(tracks)}]}
+def scene(*tracks: dict, length: float = 4, level: str = "Prison", passages: list[dict] | None = None, **more) -> dict:
+    """Data of a scene: of one passage holding the tracks, or of these passages."""
+    return {"level": level, **more, "passages": passages or [passage("Début", *tracks, length=length)]}
+
+
+def passage(name: str, *tracks: dict, length: float = 4, next: dict | None = None) -> dict:
+    """A passage of a scene; next: what comes at its end."""
+    return {"name": name, "length": length, "tracks": list(tracks), **({"next": next} if next else {})}
+
+
+def asks(t: float, dialog: str = "question", **answers: str) -> dict:
+    """A track saying a dialog, with the passage of each answer."""
+    return {"kind": "dialog", "keys": [{"t": t, "dialog": dialog, **({"answers": answers} if answers else {})}]}
 
 
 def actor(id: str, *keys: dict) -> dict:
