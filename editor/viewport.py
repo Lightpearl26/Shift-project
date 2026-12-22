@@ -174,13 +174,18 @@ class Viewport:
         w, h = round(width * scale), round(height * scale)
         return Rect(self.rect.x + (self.rect.w - w) // 2, self.rect.y + (self.rect.h - h) // 2, w, h)
 
-    def game_point(self, screen: tuple[float, float], level: Level) -> tuple[float, float] | None:
-        """Point of the level under a point of what render_game() draws, or None beside it."""
-        place, camera = self.game_place(), level.camera.rect
+    def game_pixel(self, screen: tuple[float, float]) -> tuple[float, float] | None:
+        """Point of the screen of the game under a point of what render_game() draws, or None beside it."""
+        place = self.game_place()
         if not contains(place, screen):
             return None
-        return (camera.x + (screen[0] - place.x) * config.CAMERA_SIZE[0] / place.w,
-                camera.y + (screen[1] - place.y) * config.CAMERA_SIZE[1] / place.h)
+        return ((screen[0] - place.x) * config.CAMERA_SIZE[0] / place.w,
+                (screen[1] - place.y) * config.CAMERA_SIZE[1] / place.h)
+
+    def game_point(self, screen: tuple[float, float], level: Level) -> tuple[float, float] | None:
+        """Point of the level under a point of what render_game() draws, or None beside it."""
+        pixel, camera = self.game_pixel(screen), level.camera.rect
+        return None if pixel is None else (camera.x + pixel[0], camera.y + pixel[1])
 
     def _camera(self) -> Camera:
         """Camera covering the view, on whole even pixels so that its rect is exact."""

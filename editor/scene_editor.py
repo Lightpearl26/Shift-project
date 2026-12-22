@@ -22,11 +22,11 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from game_libs import logger
+from game_libs import config, logger
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.cinematic.overlay import draw_overlay
-from game_libs.cinematic.script import (Cinematic, CinematicError, Frame, Passage, Way, links, parse, sounds_between,
-                                          stops, ways)
+from game_libs.cinematic.script import (Cinematic, CinematicError, Frame, Passage, Way, answers_at, links, parse,
+                                          sounds_between, stops, ways)
 from game_libs.cinematic.stage import Stage
 from game_libs.dialog.runtime import DialogRuntime
 from game_libs.ecs_core import systems
@@ -98,6 +98,8 @@ class SceneEditor:
         self.through_camera: bool = False
         self.talk: DialogRuntime | None = None  # what is said while playing
         self._stops: list[tuple[float, str]] = []
+        self._links: dict[str, str] = {}        # where the answers of the dialog being said lead
+        self._origin: tuple[str, Way] | None = None     # passage shown when it was played, and how it is reached
         self.ranks: list[int] = []              # of the entities of level, in the document
         self.saved: dict | None = None          # the document as it was read
         self._known: list[dict] = []            # the passages, before the next change
@@ -136,7 +138,7 @@ class SceneEditor:
         self.stop()
         self.name = self.whole = self.saved = self.problem = self.track = None
         self.shown, self.lost, self.ways, self.way, self._known = "", set(), [], 0, []
-        self.level = self.frame = self._stage = None
+        self.level = self.frame = self._stage = self._origin = None
         self.cursor, self.chosen, self.broken, self.uses, self._stale = 0.0, set(), {}, [], True
         self.timeline.show_all()
         self.tool.clear()
@@ -164,9 +166,32 @@ class SceneEditor:
         if self.cursor >= self.length:
             self.cursor = 0.0
         self.tool.clear()
+        self._origin = self._origin or (self.shown, self._way)
+        self._go_on()
+
+    def _go_on(self) -> None:
+        """Play the passage shown from the cursor."""
         self.playing, self.chosen = True, set()
         self._stops = [stop for stop in stops(self.passage) if stop[0] >= self.cursor]
         self._hear(self.cursor - STEP / 1000, self.cursor)
+
+    def _enter(self, name: str) -> None:
+        """Go on with another passage, reached the way that has just been played."""
+        way = (*self._way, (self.shown, self.cursor))
+        self._turn_to(name)
+        self.ways = [way]
+        self.sync()                             # the shortest way when it went round
+        self._go_on()
+
+    def _leave(self) -> None:
+        """The passage played is over."""
+        after = self.passage.next
+        if after is not None and after[0] == "passage":
+            self._enter(after[1])
+            return
+        self.pause()
+        if after is not None:
+            self.app.notify(f"La cinématique « {after[1]} » prend la suite.")
 
     def pause(self) -> None:
         """Stop playing the scene, where it is."""
@@ -184,8 +209,13 @@ class SceneEditor:
                 entity.sprite.current_frame.pop(entity.eid, None)
 
     def rewind(self) -> None:
-        """Stop playing, and go back to the start."""
+        """Stop playing, and go back to the start of the passage where it was asked."""
         self.stop()
+        origin, self._origin = self._origin, None
+        if origin is not None and origin[0] != self.shown and self.whole is not None and origin[0] in map(
+                edits.name_of, self.whole["passages"]):
+            self._turn_to(origin[0])
+            self.ways = [origin[1]]
         self.cursor = 0.0
 
     def _everyone(self) -> list[EntityData]:
@@ -199,9 +229,15 @@ class SceneEditor:
         frame = self.app.ui.frame
         systems.animation_system(self.level.engine, self.level, dt)
         if self.talk is not None and self.talk.active:
-            if frame.shortcut("space") or LEFT in frame.pressed and self.app.pointing_at_map:
+            if self.talk.choosing:
+                self._choose_answer()
+            elif frame.shortcut("space") or LEFT in frame.pressed and self.app.pointing_at_map:
                 self._say(DialogRuntime.press)
             self._say(lambda talk: talk.update(dt))
+            target = None if self.talk.active else next(
+                (self._links[answer] for answer in reversed(self.talk.answers) if answer in self._links), None)
+            if target is not None:
+                self._enter(target)
             return
         before, target = self.cursor, min(self.cursor + dt, self.length)
         said = bool(self._stops) and self._stops[0][0] <= target
@@ -210,10 +246,26 @@ class SceneEditor:
         self.cursor = target
         self._hear(before, target)
         if said:
+            self._links = answers_at(self.passage, target, name)
             self.talk = DialogRuntime.for_game(self.app.speech.loader(name))
             self._say(lambda talk: talk.start(name))
         elif target >= self.length:
-            self.pause()
+            self._leave()
+
+    def _choose_answer(self) -> None:
+        """The arrows select an answer and Space gives it; a click on an answer does both."""
+        frame, view = self.app.ui.frame, self.app.viewport
+        for combo, step in (("up", -1), ("down", 1)):
+            if frame.shortcut(combo):
+                self.talk.move(step)
+        if frame.shortcut("space"):
+            self._say(DialogRuntime.press)
+        elif LEFT in frame.pressed and self.app.pointing_at_map:
+            pixel = view.game_pixel(frame.mouse)
+            rank = self.talk.answer_at(pixel, config.CAMERA_SIZE) if pixel is not None else None
+            if rank is not None:
+                self.talk.selected = rank
+                self._say(DialogRuntime.press)
 
     def _say(self, step: Callable[[DialogRuntime], object]) -> None:
         try:
@@ -291,6 +343,15 @@ class SceneEditor:
     def show_passage(self, name: str) -> None:
         """Show another passage, from its start."""
         self.stop()
+        self._origin = None
+        self._turn_to(name)
+
+    @property
+    def _way(self) -> Way:
+        """How the passage shown is reached, as it is shown."""
+        return self.ways[self.way] if self.way < len(self.ways) else ()
+
+    def _turn_to(self, name: str) -> None:
         self.shown, self.ways, self.way = name, [], 0
         self.cursor, self.chosen, self.track, self._changed = 0.0, set(), None, True
         self.timeline.show_all()
@@ -485,7 +546,7 @@ class SceneEditor:
         for name in reached:                    # it grows on the way
             reached += {target for _, target in links(scene.passage(name))}.difference(reached)
         self.lost = {passage.name for passage in scene.passages}.difference(reached)
-        way = self.ways[self.way] if self.ways else ()
+        way = self._way
         needed = {self.shown, *(name for name, _ in way)}
         passages = tuple(self._playable(scene, passage) for passage in scene.passages if passage.name in needed)
         self._stage = Stage(self.level, replace(scene, passages=passages))
@@ -494,12 +555,12 @@ class SceneEditor:
 
     def _look_for_ways(self, scene: Cinematic) -> None:
         """Ways to the passage shown; the one chosen stays as long as it exists."""
-        chosen = self.ways[self.way] if self.way < len(self.ways) else ()
-        self.ways = ways(scene, self.shown)
-        through = [[name for name, _ in way] for way in self.ways]
-        names = [name for name, _ in chosen]
-        self.way = (self.ways.index(chosen) if chosen in self.ways else through.index(names) if names in through else
-                    0) if self.way else 0
+        chosen, self.ways, self.way = self._way, ways(scene, self.shown), 0
+        through, names = [[name for name, _ in way] for way in self.ways], [name for name, _ in chosen]
+        if chosen in self.ways:
+            self.way = self.ways.index(chosen)
+        elif names in through:                  # an instant has changed
+            self.way = through.index(names)
 
     def _playable(self, scene: Cinematic, passage: Passage) -> Passage:
         """A passage without the tracks that cannot be played."""

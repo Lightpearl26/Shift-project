@@ -29,9 +29,10 @@ from game_libs.cinematic.overlay import draw_overlay
 # import editor
 from editor import scene_edits as edits
 
-from .helpers_scene import FLOOR_Y, actor, entity, evasion, scene
+from .helpers_scene import (FLOOR_Y, Hands, actor, answer, asks, entity, evasion, forget_prison, open_prison, passage, run,
+                            scene, to_choice)
 from .test_editor_entity_panels import _click, _name, _pick
-from .test_editor_scene import places, stage    # noqa: F401 (fixture)
+from .test_editor_scene import branches, places, stage, two_ways    # noqa: F401 (fixtures)
 
 pytestmark = pytest.mark.gpu
 
@@ -220,6 +221,139 @@ def test_f5_plays_changes_not_saved(stage) -> None:    # noqa: F811
     app.play.stop()
     app.drive.frame()
     assert app.scene.whole["replay"] and places(app.scene.level)["e1"]
+
+
+# ----- Answers ----- #
+def playing_to_choice(app):
+    """The scene played until the player has to answer."""
+    app.scene.play()
+    for _ in range(200):
+        app.scene.update(0.05)
+        if app.scene.talk is not None and app.scene.talk.choosing:
+            break
+    wait(app, 0.5)
+    app.drive.frame()
+    assert app.scene.talk.choosing
+    return app
+
+
+def answer_on_map(app, text: str) -> tuple[float, float]:
+    """Point of the window showing an answer."""
+    talk, place = app.scene.talk, app.viewport.game_place()
+    box = talk.answer_places(config.CAMERA_SIZE)[talk.options.index(text)]
+    scale = place.w / config.CAMERA_SIZE[0]
+    return place.x + box.center[0] * scale, place.y + box.center[1] * scale
+
+
+def test_answer_with_the_mouse_shows_its_passage(branches) -> None:    # noqa: F811
+    app = playing_to_choice(branches())
+    app.drive.click(*answer_on_map(app, "Oui"))
+    wait(app, 0.2)
+    assert app.scene.playing and app.scene.shown == "Aider" and 0 < app.scene.cursor < 0.5
+
+
+def test_answer_with_the_keyboard(branches) -> None:   # noqa: F811
+    app = playing_to_choice(branches())
+    app.drive.key(keys.DOWN)
+    app.drive.key(keys.SPACE)
+    wait(app, 0.2)
+    assert app.scene.talk.answers == ["Non"]
+    assert app.scene.shown == "Début" and app.scene.playing and app.scene.cursor > 2
+
+
+def test_a_click_beside_the_answers_does_not_answer(branches) -> None:         # noqa: F811
+    app = playing_to_choice(branches())
+    place = app.viewport.game_place()
+    app.drive.click(place.x + 5, place.y + 5)
+    assert app.scene.talk.answers == [] and app.scene.playing
+
+
+def test_the_end_of_a_passage_goes_on(two_ways) -> None:       # noqa: F811
+    app = two_ways()
+    app.scene.show_passage("Aider")
+    app.scene.play()
+    wait(app, 4.3)
+    assert app.scene.shown == "Fin" and app.scene.playing
+
+
+@pytest.mark.parametrize("first, second", [("Aider", "Fuir"), ("Fuir", "Aider")])
+def test_the_passage_reached_starts_from_the_way_played(two_ways, first, second) -> None:      # noqa: F811
+    app = two_ways(first, second)
+    app.scene.show_passage("Fuir")
+    app.scene.play()
+    wait(app, 4.3)
+    assert app.scene.shown == "Fin" and places(app.scene.level)["e1"][0][0] == 300
+
+
+def test_rewind_goes_back_to_where_play_started(two_ways) -> None:     # noqa: F811
+    app = playing_to_choice(two_ways())
+    app.drive.click(*answer_on_map(app, "Oui"))
+    app.scene.rewind()
+    assert app.scene.shown == "Début" and app.scene.cursor == 0
+    app.scene.show_passage("Fin")
+    app.scene.rewind()
+    assert app.scene.shown == "Fin"
+
+
+def test_passages_in_a_loop_go_on(stage) -> None:      # noqa: F811
+    app = stage(scenes={"evasion": scene(passages=[passage("Début", length=1, next={"passage": "Tour"}),
+                                                   passage("Tour", length=1, next={"passage": "Début"})])})
+    app.scene.play()
+    seen = []
+    for _ in range(70):
+        app.scene.update(0.05)
+        seen.append(app.scene.shown)
+    assert app.scene.playing and [name for name, last in zip(seen, [None, *seen]) if name != last] == [
+        "Début", "Tour", "Début", "Tour"]
+
+
+def test_sounds_at_the_start_of_the_next_passage(stage, heard) -> None:        # noqa: F811
+    app = stage(scenes={"evasion": scene(passages=[
+        passage("Début", length=1, next={"passage": "Suite"}),
+        passage("Suite", {"kind": "sound", "keys": [{"t": 0, "se": "gate"}]})])})
+    app.scene.play()
+    wait(app, 1.5)
+    assert heard == [("play_se", "gate")]
+
+
+def test_a_scene_that_follows_is_announced(branches) -> None:  # noqa: F811
+    app = branches(others=["suite"])
+    app.scene.show_passage("Aider")
+    app.scene.edit("x", lambda data: edits.set_next(data, ("cinematic", "suite")))
+    app.scene.play()
+    wait(app, 4.5)
+    assert not app.scene.playing and app.message == "La cinématique « suite » prend la suite."
+
+
+def test_the_editor_and_the_game_show_the_same(stage, monkeypatch) -> None:    # noqa: F811
+    """Same places, tiles, black and camera one second into the passage of the answer."""
+    from .helpers_scene import choice_scene
+    data = choice_scene()
+    data["passages"][0]["tracks"].append({"kind": "camera", "keys": [{"t": 0, "pos": [1500, 700]}]})
+    app = playing_to_choice(stage(scenes={"evasion": data}))
+    app.drive.click(*answer_on_map(app, "Oui"))
+    app.scene.pause()
+    app.scene.move_cursor(1)
+    app.scene.sync()
+    level = app.scene.level
+    edited = places(level), [row[:] for row in level.tilemap.grid], app.scene.frame.black, tuple(level.camera.pos)
+    hands = Hands(monkeypatch)
+    try:
+        session = open_prison(start="evasion", scenes={"evasion": data})
+        to_choice(session, hands)
+        answer(session, hands, "Oui")
+        while session.cinematic.passage.name != "Aider" or session.cinematic.t < 1 - 1e-6:
+            assert session.cinematic.active
+            run(session, 0.05)
+        level = session.level
+        played = places(level)
+        assert session.cinematic.t == pytest.approx(1, abs=0.06)
+        assert played["e1"][0] == pytest.approx(edited[0]["e1"][0], abs=12)
+        assert played["e1"][1:] == edited[0]["e1"][1:]
+        assert level.tilemap.grid == edited[1] and session.cinematic.black == pytest.approx(edited[2], abs=0.03)
+        assert tuple(level.camera.pos) == edited[3]
+    finally:
+        forget_prison()
 
 
 # ----- Start of the level ----- #
