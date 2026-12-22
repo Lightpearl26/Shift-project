@@ -249,8 +249,6 @@ class AssetsRegistry:
                 parallax
             )
             logger.info(f"Tilemap [{tilemap_name}] loaded and cached")
-
-        logger.info(f"Tilemap [{tilemap_name}] loaded successfully")
         return cls._tilemaps[tilemap_name]
 
     @classmethod
