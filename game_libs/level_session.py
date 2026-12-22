@@ -163,7 +163,7 @@ class LevelSession:
 
     def leave(self) -> None:
         """Stop showing the level; the game stays as it is."""
-        OptionsManager.play_as("kael")
+        OptionsManager.play_as("menu")
         self._stop_music("bgm")
         self._stop_music("bgs")
         DisplayManager.leave_gameplay()

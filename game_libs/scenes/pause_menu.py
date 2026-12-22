@@ -46,6 +46,8 @@ class PauseMenuScene(MenuScene):
     PauseMenuScene object
     This is the pause menu scene for the game.
     """
+    way_back = "Reprendre"
+
     def __init__(self) -> None:
         super().__init__("PauseMenu", "SHIFT PROJECT", list(TARGETS), centered=True)
         self.paused: str = "Tests"         # scene of the game to resume

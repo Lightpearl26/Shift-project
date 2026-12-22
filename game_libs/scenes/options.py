@@ -6,27 +6,32 @@ ________________________________________________________________________________
 File infos:
 
     - Author: Franck Lafiteau
-    - Version: 3.0
+    - Version: 4.0
 ___________________________________________________________________________________________________
 Description:
-    This module defines the OptionScene class: Audio, Affichage, Clavier and Manette
-    sections described by tables of rows (sliders, choices, key and button bindings).
-    Settings the machine cannot run (DLSS, Reflex) are greyed out.
+    This module defines the OptionScene class: three pages (General, Kael, Sora), each with tabs.
+    A tab is a table of rows (sliders, choices), or the keys or the gamepad of a character or of
+    the menus. Settings the machine cannot run (DLSS, Reflex) are greyed out.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
 # import built-in modules
 from __future__ import annotations
+from os.path import join
 from typing import TYPE_CHECKING, Callable, NamedTuple, Optional
 
 # import game_libs
+from .. import config
 from ..assets_cache import AssetsCache
+from ..managers.audio import AudioManager
 from ..managers.display import COLORBLIND_MODES, DisplayManager
 from ..managers.event import EventManager, KeyState
 from ..managers.options import OptionsManager
+from ..rendering import pad_view
+from ..rendering.key_cap import SIDE, draw_key, key_width
 from ..transitions import FadeIn, FadeOut
-from .base import BACKGROUND, FONT_PATH, SELECTED, WHITE, BaseScene
+from .base import FONT_PATH, BaseScene
 
 # import logger
 from .. import logger
@@ -34,19 +39,25 @@ from .. import logger
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
 
-EDITING = (255, 155, 55)
-BLACK = (0, 0, 0)
-GREY = (55, 55, 55)
-DISABLED = (110, 110, 110)
+WHITE, FAINT, DISABLED = (235, 235, 245), (150, 156, 180), (90, 95, 120)
+STONE, EDGE, BAND, INK = (18, 20, 30, 240), (58, 62, 84, 255), (44, 48, 68, 255), (18, 20, 30)
+PANEL: tuple[int, int, int, int] = (460, 190, 1370, 760)
+LEFT: int = 510                 # of the rows
+MIDDLE: int = 940               # of what they hold
+BARS: int = 20                  # pieces of a slider
 MAX_BINDINGS: int = 3
-CAPTURE_TIMEOUT: float = 5.0  # seconds a capture waits before giving up
+CAPTURE_TIMEOUT: float = 5.0    # seconds a capture waits before giving up
+HOLD, REPEAT = 0.4, 0.07        # s before a direction that stays down repeats, then between two times
 VALUE_LABELS: dict[str, str] = {"none": "aucun", "protanopia": "protanopie",
                                  "deuteranopia": "deuteranopie", "tritanopia": "tritanopie"}
-ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite",
-                           "JUMP": "Saut", "PAUSE": "Pause", "ACTION": "Action",
-                           "GRAB": "Saisir", "SPELL": "Sort", "FUSION": "Fusion"}
+KAEL_ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite",
+                                "JUMP": "Saut", "PAUSE": "Pause", "ACTION": "Action",
+                                "GRAB": "Saisir", "SPELL": "Sort", "FUSION": "Fusion"}
 SORA_ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite", "PULSE": "Impulsion",
                                 "PAUSE": "Pause", "ACTION": "Action", "FUSION": "Fusion"}
+MENU_ACTIONS: dict[str, str] = {"UP": "Haut", "DOWN": "Bas", "LEFT": "Gauche", "RIGHT": "Droite", "ACTION": "Valider",
+                                "BACK": "Retour", "PREVIOUS": "Page avant", "NEXT": "Page apres", "ADD": "Ajouter",
+                                "REMOVE": "Enlever"}
 
 
 def value_label(value) -> str:
@@ -56,7 +67,7 @@ def value_label(value) -> str:
     return "illimite" if value == 0 else VALUE_LABELS.get(value, str(value))
 
 
-# ----- Row class ----- #
+# ----- Row and Tab classes ----- #
 class Row(NamedTuple):
     """
     One setting: its label, its OptionsManager key (or action), then either the values it
@@ -71,76 +82,124 @@ class Row(NamedTuple):
     available: Optional[Callable[[], bool]] = None
 
 
-SECTIONS: dict[str, list[Row]] = {
-    "Audio": [Row("General", "master_volume"), Row("Musique", "bgm_volume"),
-              Row("Ambiance", "bgs_volume"), Row("Jingles", "me_volume"),
-              Row("Effets", "se_volume")],
-    "Affichage": [Row("Plein ecran", "fullscreen", (False, True)),
-                  Row("VSync", "vsync", (False, True)),
-                  Row("Limite d'images", "fps_cap", (20, 30, 60, 120, 144, 180, 240, 300, 0)),
-                  Row("Luminosite", "luminosity"), Row("Contraste", "contrast"),
-                  Row("Gamma", "gamma", lo=0.1, hi=3.0, step=0.1),
-                  Row("Daltonisme", "colorblind_mode", COLORBLIND_MODES),
-                  Row("DLSS", "dlss", (False, True), available=lambda: DisplayManager.dlss_available()),
-                  Row("Reflex", "reflex", (False, True),
-                      available=lambda: DisplayManager.reflex_available())],
-    "Clavier Kael": [Row(label, action) for action, label in ACTIONS.items()],
-    "Manette Kael": [Row(label, action) for action, label in ACTIONS.items()],
-    "Clavier Sora": [Row(label, action) for action, label in SORA_ACTIONS.items()],
-    "Manette Sora": [Row(label, action) for action, label in SORA_ACTIONS.items()],
+class Tab(NamedTuple):
+    """A tab of a page: its rows and, when they are actions, whose they are and on what they are pressed."""
+    label: str
+    rows: list[Row]
+    player: str = ""
+    pad: bool = False
+
+
+class Page(NamedTuple):
+    """A page, its colour, and the picture beside its name."""
+    color: tuple[int, int, int]
+    tabs: list[Tab]
+    picture: str = ""
+
+
+def controls(actions: dict[str, str], player: str) -> list[Tab]:
+    """The two tabs of the keys of a player."""
+    rows = [Row(label, action) for action, label in actions.items()]
+    return [Tab("Clavier", rows, player), Tab("Manette", rows, player, pad=True)]
+
+
+PAGES: dict[str, Page] = {
+    "General": Page((186, 168, 255), [
+        Tab("Son", [Row("General", "master_volume"), Row("Musique", "bgm_volume"),
+                    Row("Ambiance", "bgs_volume"), Row("Jingles", "me_volume"),
+                    Row("Effets", "se_volume")]),
+        Tab("Image", [Row("Plein ecran", "fullscreen", (False, True)),
+                      Row("VSync", "vsync", (False, True)),
+                      Row("Limite d'images", "fps_cap", (20, 30, 60, 120, 144, 180, 240, 300, 0)),
+                      Row("Luminosite", "luminosity"), Row("Contraste", "contrast"),
+                      Row("Gamma", "gamma", lo=0.1, hi=3.0, step=0.1),
+                      Row("Daltonisme", "colorblind_mode", COLORBLIND_MODES),
+                      Row("DLSS", "dlss", (False, True), available=lambda: DisplayManager.dlss_available()),
+                      Row("Reflex", "reflex", (False, True),
+                          available=lambda: DisplayManager.reflex_available())]),
+        *(tab._replace(label=f"{tab.label} des menus") for tab in controls(MENU_ACTIONS, "menu"))]),
+    "Kael": Page((255, 178, 84), controls(KAEL_ACTIONS, "kael"), "heros.png"),
+    "Sora": Page((98, 232, 200), controls(SORA_ACTIONS, "sora"), "acolyte.png"),
 }
-BINDINGS: dict[str, tuple[str, bool]] = {       # section -> whose keys they are, and keyboard or not
-    "Clavier Kael": ("kael", True), "Manette Kael": ("kael", False),
-    "Clavier Sora": ("sora", True), "Manette Sora": ("sora", False)}
 
 
 # ----- OptionScene class ----- #
 class OptionScene(BaseScene):
     """
     Option scene
-    LEFT / RIGHT pick a section, ACTION enters it; there UP / DOWN pick a row and
-    LEFT / RIGHT change it, or pick a binding slot in the sections of BINDINGS where Suppr or BACK
-    remove the binding and ACTION waits for any key / button (Echap and B included). The
-    other device, or CAPTURE_TIMEOUT seconds without input, cancels. PAUSE or GRAB go back.
+    PREVIOUS / NEXT change the page. UP / DOWN pick a row, or the line of the tabs above the first
+    one; LEFT / RIGHT change it. In the keys and the gamepad they pick a binding, that ACTION
+    replaces by any key / button, REMOVE takes off and ADD completes. The other device, or
+    CAPTURE_TIMEOUT seconds without input, cancels. BACK leaves.
     """
     def __init__(self) -> None:
         super().__init__("Options")
-        self._title_font = self._row_font = None
-        self.section: int = 0
-        self.row: int = 0
+        self._big = self._font = self._middle = self._small = None
+        self.page: int = 0
+        self.tab: int = 0
+        self.row: int = 0                               # -1: the line of the tabs
         self.slot: int = 0
-        self.in_section: bool = False
+        self.entry: Optional[pad_view.Entry] = None     # what is chosen on the gamepad
         self.capturing: bool = False
+        self._adding: bool = False
         self._capture_left: float = 0.0
+        self._held: str = ""                            # the direction that stays down
+        self._wait: float = 0.0                         # before it repeats
 
     def init(self) -> None:
-        self._title_font = AssetsCache.load_font(FONT_PATH, 48)
-        self._row_font = AssetsCache.load_font(FONT_PATH, 24)
+        self._big, self._font, self._middle, self._small = (
+            AssetsCache.load_font(FONT_PATH, size) for size in (64, 32, 28, 24))
 
     def on_enter(self) -> None:
-        self.section = self.row = self.slot = 0
-        self.in_section = self.capturing = False
+        self.capturing, self._held = False, ""
+        self._open(0)
 
     def on_exit(self) -> None:
         OptionsManager.save()
+
+    def _open(self, page: int) -> None:
+        """Show a page; that of a character opens on what the player has in hands."""
+        self.page = page
+        self._show(int(EventManager.pad_in_use) if len(self._page.tabs) == 2 else 0)
+
+    def _show(self, tab: int, row: int = 0) -> None:
+        self.tab, self.row, self.slot = tab, row, 0
+        found = self.entries
+        self.entry = found[0] if found else None
 
     def update(self, dt: float) -> None:
         self.event_manager.update(dt)
         self._capture_left -= dt
         self.capturing = self.capturing and self._capture_left > 0
+        keys = self.event_manager.get_keys()
+        held = next((name for name in ("UP", "DOWN", "LEFT", "RIGHT") if keys.get(name)), "")
+        self._wait = self._wait - dt if held == self._held else HOLD
+        self._held = held
 
     @property
-    def _name(self) -> str:
-        return list(SECTIONS)[self.section]
+    def _page(self) -> Page:
+        return list(PAGES.values())[self.page]
 
     @property
-    def _rows(self) -> list[Row]:
-        return SECTIONS[self._name]
+    def current_tab(self) -> Tab:
+        """Tab that is shown."""
+        return self._page.tabs[self.tab]
 
     @property
     def current_row(self) -> Row:
         """Row under the cursor."""
-        return self._rows[self.row]
+        tab = self.current_tab
+        if tab.pad:
+            return next(row for row in tab.rows if row.key == self.entry[1])
+        return tab.rows[max(0, self.row)]
+
+    @property
+    def entries(self) -> list[pad_view.Entry]:
+        """What the gamepad of this tab does."""
+        tab = self.current_tab
+        if not tab.pad:
+            return []
+        return pad_view.entries(OptionsManager.get_gamepad_bindings(tab.player), [row.key for row in tab.rows])
 
     @staticmethod
     def row_enabled(row: Row) -> bool:
@@ -148,29 +207,27 @@ class OptionScene(BaseScene):
         return row.available is None or row.available()
 
     # ----- Bindings ----- #
-    def _bindings(self, row: Row) -> list:
-        """Keys or button names bound to the row's action."""
-        player, keyboard = BINDINGS[self._name]
-        if keyboard:
-            return OptionsManager.get_action_keys(row.key, player)
-        return list(OptionsManager.get_gamepad_bindings(player)[row.key])
+    def _bindings(self, action: str) -> list:
+        """Keys or button names bound to an action."""
+        tab = self.current_tab
+        if tab.pad:
+            return list(OptionsManager.get_gamepad_bindings(tab.player)[action])
+        return list(OptionsManager.get_action_keys(action, tab.player))
 
-    def _set_bindings(self, row: Row, bindings: list) -> None:
-        player, keyboard = BINDINGS[self._name]
-        change = OptionsManager.set_action_keys if keyboard else OptionsManager.set_action_buttons
-        change(row.key, bindings, player)
+    def _set_bindings(self, action: str, bindings: list) -> None:
+        tab = self.current_tab
+        change = OptionsManager.set_action_buttons if tab.pad else OptionsManager.set_action_keys
+        change(action, bindings, tab.player)
 
     def _slots(self, row: Row) -> list:
         """Bindings of the row, plus an empty slot to add one while under MAX_BINDINGS."""
-        bindings = self._bindings(row)
+        bindings = self._bindings(row.key)
         return bindings + [None] if len(bindings) < MAX_BINDINGS else bindings
 
     def _label(self, binding) -> str:
         if binding is None:
             return "+"
-        if BINDINGS[self._name][1]:
-            return EventManager.key_label(binding)
-        return EventManager.button_label(binding)
+        return EventManager.button_label(binding) if self.current_tab.pad else EventManager.key_label(binding)
 
     # ----- Input ----- #
     def handle_events(self) -> None:
@@ -179,96 +236,227 @@ class OptionScene(BaseScene):
             return
         keys = {name for name, state in self.event_manager.get_keys().items()
                 if state == KeyState.PRESSED}
-        delta = ("RIGHT" in keys) - ("LEFT" in keys)
-        if "PAUSE" in keys or "GRAB" in keys:
-            if self.in_section:
-                self.in_section = False
-            else:
-                self.scene_manager.change_scene(self.scene_manager.get_previous_scene().name,
-                                                transition_in=FadeIn(500),
-                                                transition_out=FadeOut(500))
-        elif not self.in_section:
-            self.section = max(0, min(self.section + delta, len(SECTIONS) - 1))
-            if "ACTION" in keys:
-                self.in_section, self.row, self.slot = True, 0, 0
-        elif "UP" in keys or "DOWN" in keys:
-            self.row = max(0, min(self.row + ("DOWN" in keys) - ("UP" in keys),
-                                  len(self._rows) - 1))
-            self.slot = 0
-        elif self._name in BINDINGS:
-            if (EventManager.last_key_pressed() == EventManager.KEY_DELETE
-                    or EventManager.last_button_pressed() == "BACK"):
-                self._remove_binding()
-            self.slot = max(0, min(self.slot + delta, len(self._slots(self.current_row)) - 1))
-            self.capturing, self._capture_left = "ACTION" in keys, CAPTURE_TIMEOUT
-        elif delta and self.row_enabled(self.current_row):
-            self._edit(self.current_row, delta)
+        first = bool(keys)
+        if not keys and self._held and self._wait <= 0:
+            keys, self._wait = {self._held}, REPEAT
+        turn, right = ("NEXT" in keys) - ("PREVIOUS" in keys), ("RIGHT" in keys) - ("LEFT" in keys)
+        down = ("DOWN" in keys) - ("UP" in keys)
+        if "BACK" in keys:
+            AudioManager.play_menu("Cancel")
+            self.scene_manager.change_scene(self.scene_manager.get_previous_scene().name,
+                                            transition_in=FadeIn(500), transition_out=FadeOut(500))
+        elif turn:
+            self._open((self.page + turn) % len(PAGES))
+            AudioManager.play_menu("Cursor")
+        elif self.row < 0:
+            tab = max(0, min(self.tab + right, len(self._page.tabs) - 1))
+            if tab != self.tab:
+                self._show(tab, row=-1)
+                AudioManager.play_menu("Cursor")
+            elif down > 0 or "ACTION" in keys:
+                self.row = 0
+                AudioManager.play_menu("Cursor")
+        elif self.current_tab.pad:
+            self._handle_pad(keys, right, down)
+        elif down:
+            row = max(-1, min(self.row + down, len(self.current_tab.rows) - 1))
+            if row != self.row:
+                self.row, self.slot = row, 0
+                AudioManager.play_menu("Cursor")
+        elif self.current_tab.player:
+            slot = max(0, min(self.slot + right, len(self._slots(self.current_row)) - 1))
+            if slot != self.slot:
+                self.slot = slot
+                AudioManager.play_menu("Cursor")
+            self._handle_binding(keys)
+        elif right or "ACTION" in keys:
+            self._edit(self.current_row, right, first)
 
-    def _edit(self, row: Row, delta: int) -> None:
-        """Move a setting one step."""
+    def _handle_pad(self, keys: set[str], right: int, down: int) -> None:
+        if right or down:
+            entry = pad_view.step(self.entries, self.entry, right, down)
+            if entry is not None:
+                self.entry = entry
+                AudioManager.play_menu("Cursor")
+            elif down < 0:
+                self.row = -1
+                AudioManager.play_menu("Cursor")
+            return
+        self.slot = self._bindings(self.entry[1]).index(self.entry[0])
+        self._handle_binding(keys)
+
+    def _handle_binding(self, keys: set[str]) -> None:
+        """Replace, add or remove the chosen binding."""
+        bindings = self._bindings(self.current_row.key)
+        if "REMOVE" in keys:
+            if self.slot < len(bindings) and len(bindings) > 1:     # an action keeps at least one
+                bindings.pop(self.slot)
+                self._set_bindings(self.current_row.key, bindings)
+                self.slot = min(self.slot, len(bindings) - 1)
+                self._follow(bindings)
+                AudioManager.play_menu("Cancel")
+            else:
+                AudioManager.play_menu("Buzzer")
+        elif "ACTION" in keys or "ADD" in keys:
+            adding = "ADD" in keys
+            if adding and len(bindings) >= MAX_BINDINGS or self.current_tab.pad and not self._plugged():
+                AudioManager.play_menu("Buzzer")
+                return
+            self.capturing, self._capture_left, self._adding = True, CAPTURE_TIMEOUT, adding
+            AudioManager.play_menu("Decision")
+
+    @staticmethod
+    def _plugged() -> bool:
+        return EventManager.window.gamepad(0).connected
+
+    def _follow(self, bindings: list) -> None:
+        """Stay on the same action, on the gamepad."""
+        if self.current_tab.pad:
+            self.entry = (bindings[self.slot], self.entry[1])
+
+    def _edit(self, row: Row, delta: int, first: bool) -> None:
+        """Move a setting one step; without a direction, take the next choice."""
         value = OptionsManager.get(row.key)
-        if row.choices is not None:
-            index = row.choices.index(value) + delta
-            value = row.choices[max(0, min(index, len(row.choices) - 1))]
+        if row.choices is None:
+            new = round(max(row.lo, min(value + delta * row.step, row.hi)), 2)
+        elif delta:
+            new = row.choices[max(0, min(row.choices.index(value) + delta, len(row.choices) - 1))]
         else:
-            value = round(max(row.lo, min(value + delta * row.step, row.hi)), 2)
-        getattr(OptionsManager, f"set_{row.key}")(value)
-        logger.info(f"[OptionScene] {row.key} set to {value}")
+            new = row.choices[(row.choices.index(value) + 1) % len(row.choices)]
+        if not self.row_enabled(row) or new == value:
+            if first and (delta or row.choices is not None):        # once, not while it stays down
+                AudioManager.play_menu("Buzzer")
+            return
+        getattr(OptionsManager, f"set_{row.key}")(new)
+        AudioManager.play_menu("Cursor")
+        logger.info(f"[OptionScene] {row.key} set to {new}")
 
     def _capture(self, key: int | None, button: str | None) -> None:
-        """Bind the captured key / button to the selected slot; the other device cancels."""
-        binding, other = (key, button) if BINDINGS[self._name][1] else (button, key)
+        """Bind the captured key / button to the chosen slot; the other device cancels."""
+        binding, other = (button, key) if self.current_tab.pad else (key, button)
         if binding is not None:
-            bindings = self._bindings(self.current_row)
-            bindings[self.slot:self.slot + 1] = [binding]
-            self._set_bindings(self.current_row, bindings)
+            AudioManager.play_menu("Decision" if self._bind(binding) else "Buzzer")
+        elif other is not None:
+            AudioManager.play_menu("Cancel")
         self.capturing = binding is None and other is None
 
-    def _remove_binding(self) -> None:
-        """Remove the selected binding, keeping at least one per action."""
-        bindings = self._bindings(self.current_row)
-        if self.slot < len(bindings) and len(bindings) > 1:
-            bindings.pop(self.slot)
-            self._set_bindings(self.current_row, bindings)
+    def _bind(self, binding) -> bool:
+        """Give a key or a button to the action. In the menus, the action that had it takes the old one."""
+        action = self.current_row.key
+        bindings = self._bindings(action)
+        slot = len(bindings) if self._adding else self.slot
+        old = bindings[slot] if slot < len(bindings) else None
+        if binding in bindings:
+            self.slot = bindings.index(binding)
+            self._follow(bindings)
+            return True
+        if self.current_tab.player == "menu":
+            for row in self.current_tab.rows:
+                others = self._bindings(row.key)
+                if binding in others:
+                    if old is None and len(others) == 1:
+                        return False
+                    others[others.index(binding):others.index(binding) + 1] = [] if old is None else [old]
+                    self._set_bindings(row.key, others)
+        bindings[slot:slot + 1] = [binding]
+        self._set_bindings(action, bindings)
+        self.slot = slot
+        self._follow(bindings)
+        return True
 
     # ----- Rendering ----- #
     def render(self, gfx: Gfx) -> None:
-        width, height = gfx.size
-        top = height // 5
-        gfx.draw_rect((0, 0, width, top), BACKGROUND)
-        gfx.draw_rect((0, top, width, height - top), BLACK)
-        gfx.draw_text(self._title_font, "Options", 10, 10)
-        for i, name in enumerate(SECTIONS):
-            color = (EDITING if self.in_section else SELECTED) if i == self.section else WHITE
-            gfx.draw_text(self._title_font, name, 40 + i * (width - 40) // len(SECTIONS), top - 60, color)
-        bindings = self._name in BINDINGS
-        for i, row in enumerate(self._rows):
-            y = top + 80 + i * 70
-            current = self.in_section and i == self.row
-            enabled = self.row_enabled(row)
-            color = SELECTED if current else WHITE if enabled else DISABLED
-            gfx.draw_text(self._title_font, row.label, 100, y, color)
-            if bindings:
-                for k, binding in enumerate(self._slots(row)):
-                    selected = current and k == self.slot
-                    label = ">   <" if selected and self.capturing else self._label(binding)
-                    self._box(gfx, (width // 3 + k * 250, y, 192, 48), label, selected)
-                continue
-            value = OptionsManager.get(row.key)
-            if row.choices is not None:
-                self._box(gfx, (width - 292, y, 192, 48), value_label(value), current,
-                          enabled)
-                continue
-            frac = (value - row.lo) / (row.hi - row.lo)
-            gfx.draw_rect((width // 3, y + 23, width // 2, 2), WHITE)
-            gfx.draw_rect((width // 3 + frac * width // 2 - 10, y, 20, 48), SELECTED)
-            text = str(round(value * 100)) if row.hi == 1.0 else f"{value:.1f}"
-            gfx.draw_text(self._row_font, text, width - 300, y + 12, max_width=200, align="right")
+        color, tab = self._page.color, self.current_tab
+        gfx.draw_image(AssetsCache.load_image(join(config.SPRITES_FOLDER, "fond_options.png")), 0, 0, size=gfx.size)
+        gfx.draw_text(self._big, "OPTIONS", 90, 70, WHITE)
+        for i, (name, page) in enumerate(PAGES.items()):
+            self._draw_page(gfx, PANEL[1] + i * 104, name, page, i == self.page)
+        gfx.draw_rect(PANEL, STONE)
+        gfx.draw_rect(PANEL, (*color, 255), thickness=2)
+        self._draw_tabs(gfx, color)
+        if tab.pad:
+            names = {row.key: row.label for row in tab.rows}
+            pad_view.draw_pad(gfx, self.entries, names, self.entry if self.row >= 0 else None, color, self._middle)
+        else:
+            pitch = min(96, 600 // len(tab.rows))
+            for i, row in enumerate(tab.rows):
+                self._draw_row(gfx, PANEL[1] + 105 + i * pitch, pitch, row, i == self.row, color)
+        gfx.draw_text(self._middle, self.message(), PANEL[0] + PANEL[2] // 2, PANEL[1] + PANEL[3] - 34, color, center=True)
+        self._draw_hints(gfx)
 
-    def _box(self, gfx: Gfx, rect: tuple[int, int, int, int], text: str, selected: bool,
-             enabled: bool = True) -> None:
-        """Box with centred text and a coloured border (grey when disabled)."""
-        x, y, w, h = rect
-        gfx.draw_rect(rect, WHITE if enabled else DISABLED)
-        gfx.draw_rect(rect, SELECTED if selected else GREY, thickness=2)
-        gfx.draw_text(self._row_font, text, x + w / 2, y + h / 2, BLACK, center=True)
+    def message(self) -> str:
+        """What to know about what is chosen."""
+        tab = self.current_tab
+        if self.row < 0 or not tab.player:
+            return "" if self.row < 0 or self.row_enabled(self.current_row) else "Indisponible sur ce PC"
+        if self.capturing:
+            return f"{'Appuyez sur un bouton' if tab.pad else 'Appuyez sur une touche'} pour : {self.current_row.label}"
+        if not tab.pad:
+            return ""
+        if not self._plugged():
+            return "Aucune manette branchee"
+        return f"{self.current_row.label} : {', '.join(map(self._label, self._bindings(self.current_row.key)))}"
+
+    def _draw_page(self, gfx: Gfx, top: int, name: str, page: Page, on: bool) -> None:
+        """The name of a page, on the left."""
+        rect = (90, top, 330, 84)
+        gfx.draw_rect(rect, (*page.color, 255) if on else STONE)
+        gfx.draw_rect(rect, EDGE, thickness=2)
+        gfx.draw_text(self._font, name, 120, top + 26, INK if on else WHITE)
+        if page.picture:
+            image = AssetsCache.load_image(join(config.SPRITES_FOLDER, page.picture))
+            gfx.draw_image(image, 340, top + 18, src=(0, 0, 48, 48))
+
+    def _draw_tabs(self, gfx: Gfx, color: tuple[int, int, int]) -> None:
+        left, top = LEFT, PANEL[1] + 28
+        for i, tab in enumerate(self._page.tabs):
+            width, on = round(gfx.measure_text(self._font, tab.label)[0]), i == self.tab
+            if on and self.row < 0:
+                gfx.draw_rect((left - 14, top - 10, width + 28, 52), BAND)
+            gfx.draw_text(self._font, tab.label, left, top, color if on else FAINT)
+            if on:
+                gfx.draw_rect((left, top + 38, width, 4), (*color, 255))
+            left += width + 60
+
+    def _draw_row(self, gfx: Gfx, top: int, pitch: int, row: Row, on: bool, color: tuple[int, int, int]) -> None:
+        enabled, middle = self.row_enabled(row), top + pitch // 2
+        light = color if on and enabled else WHITE if enabled else DISABLED
+        if on:
+            gfx.draw_rect((PANEL[0] + 20, top + 2, PANEL[2] - 40, pitch - 4), BAND)
+        gfx.draw_text(self._font, row.label, LEFT, middle - 14, light)
+        if self.current_tab.player:
+            left = MIDDLE
+            for i, binding in enumerate(self._slots(row)):
+                chosen = on and i == self.slot
+                if binding is None and not on:          # the empty place is only shown where it can be used
+                    continue
+                waits = self.capturing and on and i == (len(self._bindings(row.key)) if self._adding else self.slot)
+                label = "..." if waits else self._label(binding)
+                draw_key(gfx, label, left, middle - SIDE // 2, (*light, 255), filled=chosen)
+                left += key_width(label) + 14
+            return
+        value = OptionsManager.get(row.key)
+        if row.choices is not None:
+            index = row.choices.index(value)
+            gfx.draw_text(self._font, value_label(value), MIDDLE + 220, middle, light, center=True)
+            for sign, left, there in (("<", MIDDLE, index > 0), (">", MIDDLE + 440, index < len(row.choices) - 1)):
+                gfx.draw_text(self._big, sign, left, middle, light if there and enabled else DISABLED, center=True)
+            return
+        full = round((value - row.lo) / (row.hi - row.lo) * BARS)
+        for i in range(BARS):
+            gfx.draw_rect((MIDDLE - 10 + i * 36, middle - 17, 28, 34), (*light, 255) if i < full else EDGE)
+        text = str(round(value * 100)) if row.hi == 1.0 else f"{value:.1f}"
+        gfx.draw_text(self._font, text, MIDDLE + BARS * 36 + 20, middle - 14, light)
+
+    def _draw_hints(self, gfx: Gfx) -> None:
+        """What to press, at the bottom, with the keys of the menus."""
+        hints = [(("ACTION",), "Changer"), (("PREVIOUS", "NEXT"), "Page"), (("BACK",), "Retour")]
+        if self.current_tab.player:
+            hints[1:1] = [(("ADD",), "Ajouter"), (("REMOVE",), "Enlever")]
+        left, top = 90, 985
+        for actions, text in hints:
+            for action in actions:
+                label = EventManager.label_of(action, EventManager.pad_in_use)
+                draw_key(gfx, label, left, top, (*FAINT, 255))
+                left += key_width(label) + 8
+            left += 6 + round(gfx.draw_text(self._small, text, left + 4, top + 9, FAINT)[0]) + 34

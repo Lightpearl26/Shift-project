@@ -30,6 +30,7 @@ WRONG: str = "Ce code est mal recopie"
 
 class HostScene(MenuScene):
     """« Lancer la partie »: gives the code, and starts the game once the other player is there."""
+    way_back = BACK
 
     def __init__(self) -> None:
         super().__init__("Host", "LANCER LA PARTIE", [COPY, ALONE, BACK], centered=True)

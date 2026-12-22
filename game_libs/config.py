@@ -122,10 +122,15 @@ DEFAULT_KEY_BINDINGS: dict[str, list[int]] = {
     "ACTION": sorted(KEYS_ACTION), "GRAB": sorted(KEYS_GRAB), "SPELL": sorted(KEYS_SPELL),
     "FUSION": sorted(KEYS_FUSION)
 }
-# each character has its own keys; the menus take those of Kael
+# each character has its own keys, and the menus theirs
 SORA_KEY_BINDINGS: dict[str, list[int]] = {
     **{action: DEFAULT_KEY_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT", "PAUSE", "ACTION")},
     "PULSE": sorted(KEYS_PULSE), "FUSION": sorted(KEYS_FUSION)
+}
+MENU_KEY_BINDINGS: dict[str, list[int]] = {
+    **{action: DEFAULT_KEY_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT")},
+    "ACTION": [keys.ENTER, keys.SPACE, keys.E], "BACK": [keys.ESCAPE, keys.BACKSPACE],
+    "PREVIOUS": [keys.PAGE_UP], "NEXT": [keys.TAB, keys.PAGE_DOWN], "ADD": [keys.INSERT], "REMOVE": [keys.DELETE]
 }
 
 # ----- Gamepad constants (pyvkgame GamepadButton names) ----- #
@@ -137,4 +142,9 @@ DEFAULT_GAMEPAD_BINDINGS: dict[str, list[str]] = {
 SORA_GAMEPAD_BINDINGS: dict[str, list[str]] = {
     **{action: DEFAULT_GAMEPAD_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT", "PAUSE", "ACTION")},
     "PULSE": ["X"], "FUSION": ["Y"]
+}
+MENU_GAMEPAD_BINDINGS: dict[str, list[str]] = {
+    **{action: DEFAULT_GAMEPAD_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT")},
+    "ACTION": ["A"], "BACK": ["B", "START"], "PREVIOUS": ["LEFT_BUMPER"], "NEXT": ["RIGHT_BUMPER"],
+    "ADD": ["Y"], "REMOVE": ["X", "BACK"]
 }

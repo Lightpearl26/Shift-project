@@ -191,6 +191,8 @@ def until(session: LevelSession, test: Callable[[], bool], limit: float = 10.0) 
 class Hands:
     """What the player holds: hands.down |= {"JUMP"}, or "SPACE" for this key alone. Replaces the keyboard of the window."""
 
+    events: tuple = ()          # nothing of what the menus read
+
     def __init__(self, monkeypatch) -> None:
         self.down: set[str] = set()
         self.buttons: set[str] | None = None        # None: no gamepad
@@ -204,7 +206,8 @@ class Hands:
 
     def gamepad(self, index: int):
         held = self.buttons
-        return SimpleNamespace(connected=held is not None, left_stick=(0.0, 0.0), down=lambda b: b.name in held)
+        return SimpleNamespace(connected=held is not None, left_stick=(0.0, 0.0), down=lambda b: b.name in held,
+                               pressed=lambda b: False)
 
     def pad(self, *buttons: str) -> None:
         """Plug a gamepad in and hold these buttons only."""

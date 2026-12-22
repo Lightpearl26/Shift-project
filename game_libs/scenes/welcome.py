@@ -57,7 +57,7 @@ class WelcomeScene(BaseScene):
 
     def handle_events(self) -> None:
         if self.event_manager.get_keys().get("ACTION") == KeyState.PRESSED:
-            AudioManager.play_se("cursor_select")
+            AudioManager.play_menu("Decision")
             self.scene_manager.change_scene(
                 "MainMenu",
                 transition_in=IntegrateDown(1500, easing_func=ease_in_out_expo),

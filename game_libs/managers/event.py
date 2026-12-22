@@ -40,7 +40,8 @@ _KEY_LABELS: dict[int, str] = {
     keys.ENTER: "Entree", keys.TAB: "Tab", keys.BACKSPACE: "Retour arriere",
     keys.DELETE: "Suppr", keys.LEFT_SHIFT: "Maj gauche", keys.RIGHT_SHIFT: "Maj droite",
     keys.LEFT_CONTROL: "Ctrl gauche", keys.RIGHT_CONTROL: "Ctrl droite",
-    keys.LEFT_ALT: "Alt", keys.RIGHT_ALT: "Alt Gr",
+    keys.LEFT_ALT: "Alt", keys.RIGHT_ALT: "Alt Gr", keys.INSERT: "Inser",
+    keys.PAGE_UP: "Page haut", keys.PAGE_DOWN: "Page bas", keys.HOME: "Debut", keys.END: "Fin",
     **{getattr(keys, f"F{i}"): f"F{i}" for i in range(1, 13)},
 }
 _BUTTON_LABELS: dict[str, str] = {
@@ -79,6 +80,7 @@ class EventManager:
     _keys: dict[str, tuple[int, ...]] = {}
     _buttons: dict[str, tuple[GB, ...]] = {}
     _down: set[str] = set()
+    pad_in_use: bool = False       # the gamepad was used last, and not the keyboard
 
     # name: (time_left, duration, repeat, paused)
     _timers: dict[str, tuple[float, float, bool, bool]] = {}
@@ -136,10 +138,10 @@ class EventManager:
         return _BUTTON_LABELS.get(name, name)
 
     @classmethod
-    def label_of(cls, action: str) -> str:
-        """What the player presses for an action: a button when a gamepad is plugged in, else a key."""
+    def label_of(cls, action: str, pad: bool | None = None) -> str:
+        """What the player presses for an action: a button when pad is True or a gamepad is plugged in, else a key."""
         buttons, codes = cls._buttons.get(action), cls._keys.get(action)
-        if buttons and cls.window.gamepad(0).connected:
+        if buttons and (cls.window.gamepad(0).connected if pad is None else pad):
             return cls.button_label(buttons[0].name)
         return cls.key_label(codes[0]) if codes else "?"
 
@@ -254,6 +256,10 @@ class EventManager:
         states = {action: (KeyState.HELD if action in cls._down else KeyState.PRESSED)
                   if action in down else KeyState.RELEASED for action in cls._keys}
         cls._down, cls.key_states = down, states
+        if cls.last_key_pressed() is not None:
+            cls.pad_in_use = False
+        elif cls.last_button_pressed() is not None or KeyState.PRESSED in states.values():
+            cls.pad_in_use = cls.window.gamepad(0).connected
 
         cls._triggered.clear()
         for name, (left, duration, repeat, paused) in list(cls._timers.items()):

@@ -33,9 +33,10 @@ def key_width(label: str) -> int:
     return max(SIDE, round(font.measure(label)[0]) + 20)
 
 
-def draw_key(gfx: Gfx, label: str, left: int, top: int, line: tuple[int, int, int, int] = LINE) -> None:
-    """Draw the sign of a key, inside gfx.ui()."""
+def draw_key(gfx: Gfx, label: str, left: int, top: int, line: tuple[int, int, int, int] = LINE,
+             filled: bool = False) -> None:
+    """Draw the sign of a key, inside gfx.ui(); filled: the one that is chosen."""
     font, width = AssetsCache.load_font(join(config.FONT_FOLDER, "Pixel Game.otf"), FONT_SIZE), key_width(label)
-    gfx.draw_rect((left, top, width, SIDE), FILL)
+    gfx.draw_rect((left, top, width, SIDE), line if filled else FILL)
     gfx.draw_rect((left, top, width, SIDE), line, thickness=2)
-    gfx.draw_text(font, label, left + width // 2, top + SIDE / 2, line, center=True)
+    gfx.draw_text(font, label, left + width // 2, top + SIDE / 2, FILL if filled else line, center=True)

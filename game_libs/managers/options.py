@@ -40,7 +40,7 @@ SETTINGS_VERSION: int = 2
 
 # ----- OptionsManager class ----- #
 def _of(player: str, bindings: str) -> str:
-    """Name of an option about the keys, for a character."""
+    """Name of an option about the keys, for a character or the menus."""
     return bindings if player == "kael" else f"{player}_{bindings}"
 
 
@@ -55,7 +55,7 @@ class OptionsManager:
 
     _OPTIONS_FILE: Path = Path("cache/settings.json")
     _apart: bool = False
-    _player: str = "kael"           # whose keys are in use
+    _player: str = "menu"           # whose keys are in use
     _options: dict = {}
 
     @staticmethod
@@ -73,6 +73,8 @@ class OptionsManager:
             "gamepad_bindings": deepcopy(config.DEFAULT_GAMEPAD_BINDINGS),
             "sora_key_bindings": deepcopy(config.SORA_KEY_BINDINGS),
             "sora_gamepad_bindings": deepcopy(config.SORA_GAMEPAD_BINDINGS),
+            "menu_key_bindings": deepcopy(config.MENU_KEY_BINDINGS),
+            "menu_gamepad_bindings": deepcopy(config.MENU_GAMEPAD_BINDINGS),
         }
 
     @staticmethod
@@ -92,7 +94,8 @@ class OptionsManager:
         for key in ("key_bindings", "gamepad_bindings"):
             saved = data.get(key) or {}
             # Sora had the keys of Kael before having its own; a file may not know every action
-            for name, chosen in ((f"sora_{key}", data.get(f"sora_{key}") or saved), (key, saved)):
+            for name, chosen in ((f"sora_{key}", data.get(f"sora_{key}") or saved), (key, saved),
+                                 (f"menu_{key}", data.get(f"menu_{key}") or {})):
                 data[name] = {action: list(chosen.get(action, usual)) for action, usual in defaults[name].items()}
         return {**defaults, **data}
 
@@ -174,7 +177,7 @@ class OptionsManager:
 
     @classmethod
     def get_key_bindings(cls, player: str = "kael") -> dict[str, list[int]]:
-        """Get all key bindings of "kael" or "sora"."""
+        """Get all key bindings of "kael", of "sora" or of the "menu"."""
         return cls._options[_of(player, "key_bindings")]
 
     @classmethod
@@ -306,7 +309,7 @@ class OptionsManager:
 
     @classmethod
     def play_as(cls, player: str) -> None:
-        """Use the keys of "kael" or of "sora" from now on; the menus take those of Kael."""
+        """Use the keys of "kael", of "sora" or of the "menu" from now on."""
         if player != cls._player:
             cls._player = player
             cls._send_keys()

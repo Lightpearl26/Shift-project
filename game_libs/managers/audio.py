@@ -310,6 +310,12 @@ class AudioManager:
 
     @classmethod
     @_never_stops
+    def play_menu(cls, name: str) -> Voice | None:
+        """Play the sound of a menu: only who has the menu open hears it."""
+        return cls._play("se", name)
+
+    @classmethod
+    @_never_stops
     def stop(cls, category: str, name: str | None = None, fadeout_ms: int = 0) -> None:
         """Stop a category, or only the sounds of one name in it."""
         cls.session.channel(category).stop(fade_out=fadeout_ms / 1000, tag=name)

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Optional
 
 # import game_libs
 from ..assets_cache import AssetsCache
+from ..managers.audio import AudioManager
 from ..managers.event import KeyState
 from .. import config
 
@@ -96,8 +97,11 @@ class BaseScene:
 class MenuScene(BaseScene):
     """
     MenuScene object
-    A title and a list of entries; on_select(entry) runs on ACTION.
+    A title and a list of entries; on_select(entry) runs on ACTION. BACK chooses the entry named by
+    way_back, if there is one.
     """
+    way_back: Optional[str] = None
+
     def __init__(self, name: str, title: str, options: list[str], centered: bool) -> None:
         """
         Initialize the MenuScene.
@@ -141,10 +145,16 @@ class MenuScene(BaseScene):
         keys = self.event_manager.get_keys()
         if keys.get("UP") == KeyState.PRESSED:
             self.cursor = (self.cursor - 1) % len(self.options)
+            AudioManager.play_menu("Cursor")
         elif keys.get("DOWN") == KeyState.PRESSED:
             self.cursor = (self.cursor + 1) % len(self.options)
+            AudioManager.play_menu("Cursor")
         elif keys.get("ACTION") == KeyState.PRESSED:
+            AudioManager.play_menu("Decision")
             self.on_select(self.options[self.cursor])
+        elif keys.get("BACK") == KeyState.PRESSED and self.way_back is not None:
+            AudioManager.play_menu("Cancel")
+            self.on_select(self.way_back)
 
     def render(self, gfx: Gfx) -> None:
         width, height = gfx.size

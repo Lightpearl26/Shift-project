@@ -90,8 +90,8 @@ def test_every_transition_renders(loop, name) -> None:
 def test_options_capture_key(loop) -> None:
     SceneManager.change_scene("Options")
     scene = SceneManager.get_current_scene()
-    # Controls section, first action (UP), second slot, then capture
-    run(loop, frames=12, presses={1: keys.D, 3: keys.D, 5: keys.E, 7: keys.D, 9: keys.E})
+    # page of Kael, keyboard, first action (UP), second slot, then capture
+    run(loop, frames=8, presses={1: keys.TAB, 3: keys.D, 5: keys.E})
     assert scene.capturing
     run(loop, frames=3, presses={0: keys.K})
     assert OptionsManager.get_action_keys("UP")[1] == keys.K

@@ -105,7 +105,7 @@ def test_a_key_held_when_changing_is_not_a_press(hands) -> None:
     hands.tap(session, "SPACE")
     assert session.level.ring is not None
     session.leave()
-    assert "JUMP" in EventManager._keys
+    assert "NEXT" in EventManager._keys         # those of the menus
 
 
 def test_the_recharge_waits_during_a_scene(hands) -> None:
