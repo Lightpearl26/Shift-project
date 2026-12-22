@@ -52,6 +52,8 @@ class Level:
     ring: Optional[tuple[float, float, float]] = None           # the last impulse: where, and its age
     launched: dict[int, list] = field(default_factory=dict)     # eid -> speed, seconds left, just now
     crushed: set[int] = field(default_factory=set)              # during the last tick
+    items: list[tuple[str, str]] = field(default_factory=list)  # what the hero has: image, look
+    sent: Optional[tuple[str, Optional[tuple[float, float]]]] = None    # level the hero is sent to, and where
     action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
 
     def find(self, id: str) -> EntityData | None:

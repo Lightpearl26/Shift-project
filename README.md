@@ -59,6 +59,12 @@ Sora has an impulse (Space, or X on a gamepad): it launches Kael, sends the bloc
 cracked, then recharges for 8 seconds. An icon in the corner shows when it is ready, and its key. Kael, Sora
 and the menus each have their own keys, for the keyboard and for the gamepad, in the options.
 
+Kael works levers with Action, and weighs on plates, as blocks do; both open doors. Some levers come back
+after a while. A key opens one door of its colour. A closing door crushes who is under it, but a block holds
+it. In the editor, choose a door, press « Relier a des mecanismes… », then click its levers and plates.
+All of these are scripts that the block editor can open and change. Another action, « Teleporter », moves the
+player to a point of the level, or to another level.
+
 To try « Mecaniques »: `Duo.bat Mecaniques`, or « Jouer » in the editor.
 
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).

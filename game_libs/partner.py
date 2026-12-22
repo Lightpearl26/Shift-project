@@ -59,7 +59,7 @@ def beside_hero(level: Level, eid: int) -> Vector2:
     for dx in (-BESIDE, BESIDE):
         rect.center = (round(hero.x + dx), round(hero.y - ABOVE))
         if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect) \
-                and not perils.in_danger(level, rect):
+                and not perils.in_danger(level, rect) and not perils.shut(level, rect):
             return Vector2(rect.center)
     return Vector2(hero)
 

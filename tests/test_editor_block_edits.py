@@ -208,10 +208,10 @@ def test_fix_setting() -> None:
     with pytest.raises(Unwritable):
         edits.fix_setting(found, "b")
     assert [arg.name for arg in found.args] == ["b"]
-    found = read("args:\n    a: int = 2\n\n" + HEAD + "        teleport 1 $a\n")
+    found = read("args:\n    a: int = 2\n\n" + HEAD + "        danser 1 $a\n")
     assert edits.uses(found, "a") == 1
     edits.fix_setting(found, "a")
-    assert lines(found) == ["teleport 1 2"]
+    assert lines(found) == ["danser 1 2"]
 
 
 def test_variables() -> None:

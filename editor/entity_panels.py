@@ -25,6 +25,7 @@ from game_libs.rendering.entity_renderer import ENTITY_COLOR
 from game_libs.ui import contains, cut_left, cut_top, drag_source, drop_target, pad, scroll_area, theme
 
 # import editor
+from .device_settings import draw_links
 from .entity_rules import display_name
 from .entity_tools import POINT
 from .storage import StorageError
@@ -115,8 +116,9 @@ def draw_entity_marks(app: EditorApp, gfx: Gfx) -> None:
         x, y, w, h = model.hitbox(index)
         if index in tool.moving:
             x, y = tool.moving[index]
-            _draw_ghost(gfx, model.sprite(index), x, y, w, h)
+            _draw_ghost(gfx, model.sprite(index), x, y, w, h, look_row(app, index))
         gfx.draw_rect((x - w / 2, y - h / 2, w, h), theme.ACCENT, thickness=line)
+    draw_links(app, gfx)
     _draw_points(app, gfx)
     if tool.area is not None:
         (x0, x1), (y0, y1) = (sorted(axis) for axis in zip(*tool.area))
@@ -169,11 +171,21 @@ def draw_point_labels(app: EditorApp) -> None:
             app.ui.label(place, point.label, color=theme.WARNING, align="center")
 
 
-def _draw_ghost(gfx: Gfx, sprite: str | None, x: float, y: float, w: float, h: float) -> None:
+def look_row(app: EditorApp, index: int) -> int:
+    """Row of its image that a setting of an entity chooses."""
+    sheet = sheet_named(app.model.sprite(index))
+    if sheet is None or not sheet.looks or index == PLAYER:
+        return 0
+    script, args = app.model.behaviour(index)
+    chosen = [args.get(one.name) for one in app.model.script_settings(script) if one.type == "look"] if script else []
+    return sheet.looks.index(chosen[0]) if chosen and chosen[0] in sheet.looks else 0
+
+
+def _draw_ghost(gfx: Gfx, sprite: str | None, x: float, y: float, w: float, h: float, row: int = 0) -> None:
     """An entity where it would be, drawn from the top-left of its body as the game does."""
     sheet = sheet_named(sprite)
     if sheet is None:
         gfx.draw_rect((x - w / 2, y - h / 2, w, h), ENTITY_COLOR)
     else:
         gfx.draw_image(sheet.image, x - w / 2, y - h / 2, alpha=0.6,
-                       src=(0, 0, sheet.frame_width, sheet.frame_height))
+                       src=(0, row * sheet.frame_height, sheet.frame_width, sheet.frame_height))

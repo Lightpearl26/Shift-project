@@ -270,7 +270,7 @@ def parse_condition(line: str) -> dict[str, Any]:
             for i, val in enumerate(param_list):
                 if i < len(arg_names):
                     key = arg_names[i]
-                    if key in ("value", "distance", "expected_value"):
+                    if key in ("value", "distance", "expected_value", "any"):
                         kargs[key] = _try_cast_literal(val)
                     else:
                         kargs[key] = val

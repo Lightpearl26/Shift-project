@@ -158,6 +158,22 @@ def map_collision_system(engine: Engine, level: Level, dt: float) -> None:
         physics.map_collide(Body.view(engine, eid), level.tilemap, dt)
 
 
+def _stop_at_side(before: Rect, after: Rect, wall: Rect, next_pos: NextPosition, vel: Velocity) -> None:
+    """
+    What slides is thin: one who runs into its side, however fast, stays on the side it comes from.
+    Changes after, next_pos and vel.
+    """
+    if after.bottom <= wall.top or after.top >= wall.bottom:
+        return
+    if before.right <= wall.left < after.right:
+        after.x = wall.left - after.w
+    elif before.left >= wall.right > after.left:
+        after.x = wall.right
+    else:
+        return
+    next_pos.value, vel.x = Vector2(after.center), 0
+
+
 # ---- EntityCollisionSystem ----- #
 def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
@@ -168,7 +184,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
         logger.debug(f"[entity_collision_system] Debut, entites a tester: {entity_ids}")
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
-        ghost = props.has_all_flags(EntityProperty.PHASABLE)        # only what is cracked stops it
+        ghost = props.has_all_flags(EntityProperty.PHASABLE)        # only what stops everybody stops it
         heavy = engine.has_component(eid, C.CRUSHER)                # it pushes the living instead: see shove()
         hitbox: Hitbox = engine.get_component(eid, C.HITBOX)
         next_pos: NextPosition = engine.get_component(eid, C.NEXTPOSITION)
@@ -191,9 +207,11 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
             other_props: Properties = engine.get_component(other_eid, C.PROPERTIES)
             if other_props.has_all_flags(EntityProperty.PHASABLE) or heavy and pushes.is_alive(engine, other_eid):
                 continue
-            if ghost and not engine.has_component(other_eid, C.CRACKED):
+            if ghost and not (engine.has_component(other_eid, C.CRACKED) or engine.has_component(other_eid, C.SLIDE)):
                 continue
             other_hitbox: Hitbox = engine.get_component(other_eid, C.HITBOX)
+            if engine.has_component(other_eid, C.SLIDE):
+                _stop_at_side(hitbox.rect, test_rect, other_hitbox.rect, next_pos, vel)
             if test_rect.colliderect(other_hitbox.rect.inflate(2, 2)):
                 if config.LOG_DEBUG:
                     logger.debug(f"[entity_collision_system] Collision detectee entre entite {eid} et entite {other_eid}")

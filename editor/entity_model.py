@@ -131,8 +131,9 @@ class EntityActions:
 
     def remove_entities(self, indices: Iterable[int]) -> None:
         """Remove entities; the player is ignored."""
-        gone = set(indices)
-        self._set_entities("Supprimer", [e for i, e in enumerate(self.entities()) if i not in gone])
+        gone, all = set(indices), self.entities()
+        ids = {str(all[i].get("id")) for i in gone if 0 <= i < len(all) and all[i].get("id")}
+        self._set_entities("Supprimer", self._without_links([e for i, e in enumerate(all) if i not in gone], ids))
 
     def paste_entities(self, entries: list[dict], dx: float, dy: float,
                        label: str = "Coller") -> list[int]:

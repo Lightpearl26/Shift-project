@@ -31,6 +31,7 @@ from ..managers.audio import AudioManager
 from ..managers.event import EventManager, KeyState
 from ..managers.options import OptionsManager
 from ..rendering.abilities import draw_icons
+from ..rendering.device_view import draw_items
 from ..rendering.entity_renderer import EntityRenderer
 from ..rendering.level_renderer import LevelRenderer
 from ..rendering.name_tag import draw_name
@@ -223,6 +224,7 @@ class MirrorSession(LevelSession):
         with gfx.ui():
             if not self._staged:
                 draw_icons(gfx, self.level, self._alpha * self._fixed_dt, EventManager.label_of)
+                draw_items(gfx, self.level)
             if self.named:
                 draw_name(gfx, self.named)
             draw_overlay(gfx, gfx.size, black, bars, 0)

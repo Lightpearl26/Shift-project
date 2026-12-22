@@ -26,6 +26,7 @@ from game_libs.ui import theme
 
 # import editor
 from .blocks import title
+from .device_settings import link_rows, mechanism_row
 from .entity_model import PLAYER
 from .entity_panels import sheet_named
 from .entity_rules import CAPABILITIES, advanced, capabilities, effective
@@ -465,6 +466,8 @@ def _behaviour_rows(app: EditorApp, lines: Lines, target: Target) -> None:
             _point_row(app, lines, target, (setting, settings[y]), label, args)
         elif name not in seconds:
             _setting_row(app, lines, target, setting, args.get(name))
+    if isinstance(target, _Entity) and target.index != PLAYER:
+        mechanism_row(app, lines, target.index)
 
 
 def _point_row(app: EditorApp, lines: Lines, target: Target, pair: tuple[Setting, Setting], label: str,
@@ -498,6 +501,12 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
         line = lines.line(gap=0)
         ui.label(line, setting.text, color=theme.DIM)
         ui.tooltip(f"{id}:text", line, setting.text)
+        if setting.type == "devices":
+            if isinstance(target, _Entity):
+                link_rows(app, lines, target.index)
+            else:
+                lines.text("A relier dans le niveau, pour chaque entite.")
+            return
         if setting.type in NUMBERS:
             new = _number(app, id, lines.line(), setting, value)
         elif setting.type == "dialog":
@@ -506,6 +515,10 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
         elif setting.type == "cinematic":
             new = cinematic_picker(app, lines.line(), id, "" if value is None else str(value),
                                    lambda name: target.set_arguments({setting.name: name}))
+        elif setting.type == "look" and (sheet := sheet_named(target.sprite())) is not None and sheet.looks:
+            new = _pick(app, id, lines, list(sheet.looks), value)
+        elif setting.type == "level":
+            new = _pick(app, id, lines, app.levels, value)
         elif setting.type == "sound":
             new = sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
         else:
@@ -513,6 +526,12 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
                              placeholder="A remplir")
     if new is not None:
         target.set_arguments({setting.name: new})
+
+
+def _pick(app: EditorApp, id: str, lines: Lines, names: list[str], value: object) -> str | None:
+    """One of these names."""
+    picked = dropdown(app.ui, id, lines.line(), names, names.index(value) if value in names else -1)
+    return names[picked] if picked is not None and names[picked] != value else None
 
 
 def _number(app: EditorApp, id: str, rect: Rect, setting: Setting, value: object) -> float | None:

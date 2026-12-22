@@ -21,6 +21,7 @@ class ComponentTypes(str, Enum):
     CRACKED = "Cracked"
     CRUSHER = "Crusher"
     DANGER = "Danger"
+    SLIDE = "Slide"
     ENTITYCOLLISION = "EntityCollision"
     ENTITYACTION = "EntityAction"
     EXIT = "Exit"

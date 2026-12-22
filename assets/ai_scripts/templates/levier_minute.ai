@@ -1,0 +1,19 @@
+# Levier qui revient seul
+
+args:
+    delai: float = 5.0  # Revient apres (secondes)
+
+page:
+    condition: action_pressed(72)
+    commands:
+        if True:
+            set_active True
+            play_sound Lever_Pull
+
+page:
+    condition: is_active()
+    commands:
+        countdown $delai
+        if True:
+            play_sound Lever
+            set_active False

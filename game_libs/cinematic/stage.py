@@ -14,7 +14,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from itertools import islice, permutations, product
-from typing import TYPE_CHECKING, Iterator
+from typing import TYPE_CHECKING, Callable, Iterator
 
 # import game_libs
 from .. import logger
@@ -298,8 +298,11 @@ def forget_paths(level: Level) -> None:
             state.pop(key, None)
 
 
-def free_place(level: Level, eid: int) -> Vector2 | None:
-    """The place of an entity, or the nearest one outside the walls; None when there is none around."""
+def free_place(level: Level, eid: int, suits: Callable[[Rect], bool] | None = None) -> Vector2 | None:
+    """
+    The place of an entity, or the nearest one outside the walls; None when there is none around.
+    suits: what else a place needs.
+    """
     hitbox, tilemap = level.engine.get_component(eid, C.HITBOX), level.tilemap
     size = tilemap.tileset.tile_size
     width, height = tilemap.width * size, tilemap.height * size
@@ -307,7 +310,8 @@ def free_place(level: Level, eid: int) -> Vector2 | None:
 
     def free(x: float, y: float) -> bool:
         rect.center = (round(x), round(y))
-        return 0 <= x < width and 0 <= y < height and not tilemap.colliderect(rect)
+        return 0 <= x < width and 0 <= y < height and not tilemap.colliderect(rect) \
+            and (suits is None or suits(rect))
 
     if free(center.x, center.y):
         return center

@@ -211,11 +211,11 @@ def test_unreadable_script_is_text(opened) -> None:
 
 
 def test_unknown_command_is_a_plain_block(opened) -> None:
-    app = opened("teleport 4 5", "idle")
+    app = opened("danser 4 5", "idle")
     app.drive.click_on("block:0.0")
     app.drive.frame()
     drag(app, "block:0.0", *below(app, "block:0.1"))
-    assert lines(app) == ["idle", "teleport 4 5"]
+    assert lines(app) == ["idle", "danser 4 5"]
 
 
 def test_see_the_text(opened) -> None:

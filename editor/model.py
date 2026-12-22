@@ -26,6 +26,7 @@ from game_libs import config
 
 # import editor
 from .documents import Change, Document
+from .device_model import DeviceActions
 from .entity_model import NUMBERS, PLAYER, EntityActions, check_type
 from .entity_rules import effective
 from .history import History
@@ -41,7 +42,7 @@ TILE_SIZE: int = 48         # of a tileset that does not say
 
 
 # ----- EditorModel class ----- #
-class EditorModel(EntityActions, ScriptActions, SceneActions):
+class EditorModel(EntityActions, DeviceActions, ScriptActions, SceneActions):
     """
     EditorModel object
 

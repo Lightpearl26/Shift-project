@@ -76,7 +76,7 @@ def _lines(random: Random, column: int, depth: int = 0) -> list[str]:
             lines.append(pad + random.choice([
                 "idle", "wait 1.5", "wait $zone", "move_to player", "move_to -5 12.25", "move_to 1 2 16.0",
                 "jump_to 1", "jump_to 40", "set_variable a -2", "set_variable a true", "dialog Lorem",
-                "dialog Lorem True", "dialog", "teleport 4 5 abc", "play_sound JUMP  # end"]))
+                "dialog Lorem True", "dialog", "danser 4 5 abc", "play_sound JUMP  # end"]))
     return lines
 
 
@@ -129,9 +129,9 @@ def test_jump_target() -> None:
 
 
 def test_unknown_command_is_kept() -> None:
-    block, = read(script("teleport 4 5")).situations[0].blocks
-    assert block.cmd == "teleport" and block.params == {"args": [4, 5]}
-    assert write(read(script("teleport 4 5"))) == script("teleport 4 5")
+    block, = read(script("danser 4 5")).situations[0].blocks
+    assert block.cmd == "danser" and block.params == {"args": [4, 5]}
+    assert write(read(script("danser 4 5"))) == script("danser 4 5")
 
 
 def test_empty_branches() -> None:

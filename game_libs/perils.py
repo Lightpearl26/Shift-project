@@ -33,6 +33,13 @@ def in_danger(level: Level, rect: Rect) -> bool:
     return False
 
 
+def shut(level: Level, rect: Rect, *but: int) -> bool:
+    """Something that stops even Sora, and is not one of these, is in a rect."""
+    engine = level.engine
+    return any(engine.get_component(eid, C.HITBOX).rect.colliderect(rect)
+               for kind in (C.SLIDE, C.CRACKED) for eid in engine.active_with(kind, C.HITBOX) if eid not in but)
+
+
 def hurt(level: Level, eid: int) -> bool:
     """Something hurts an entity."""
     return in_danger(level, level.engine.get_component(eid, C.HITBOX).rect)

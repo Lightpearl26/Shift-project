@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 # import game components
 from ..header import ComponentTypes as C
+from .device_view import draw_door, draw_time
 
 if TYPE_CHECKING:
     from ..level.level import Level
@@ -72,6 +73,11 @@ class EntityRenderer:
             return
         xdir = engine.get_component(entity.eid, C.XDIRECTION)
         frame = sprite.get_frame(entity.eid, engine)
+        if engine.has_component(entity.eid, C.SLIDE):
+            draw_door(gfx, sprite, frame, hitbox.rect)
+            return
+        if entity.eid in engine.timers:
+            draw_time(gfx, *engine.timers[entity.eid][:2], hitbox.rect)
         if sprite.centered:
             x += (round(hitbox.size[0]) - frame[2]) // 2
             y += (round(hitbox.size[1]) - frame[3]) // 2

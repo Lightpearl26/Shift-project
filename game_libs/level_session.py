@@ -21,7 +21,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from . import config, logger, partner, perils, pulse
+from . import config, devices, logger, partner, perils, pulse, teleport
 from .assets_registry import AssetsRegistry
 from .cinematic.overlay import draw_overlay
 from .departure import Departure
@@ -39,6 +39,7 @@ from .managers.event import EventManager, KeyState
 from .managers.options import OptionsManager
 from .rendering.action_prompt import draw_prompt
 from .rendering.abilities import draw_icons
+from .rendering.device_view import draw_items
 from .rendering.level_renderer import LevelRenderer
 from .rendering.name_tag import draw_name
 from .rendering.tilemap_renderer import TilemapRenderer
@@ -280,7 +281,7 @@ class LevelSession:
                 self.cinematic is None or not self.cinematic.active):
             self._departure = Departure(self.level, self.bgm, self.bgs)
         alone = self.level.watched is not None              # the only player directs Sora
-        action.near = None if busy or alone or self._leaving else look(self.level)
+        action.near = None if busy or alone or self._leaving or self.dialog is not None else look(self.level)
         if action.near is not None and keys.get("ACTION") == KeyState.PRESSED:
             action.asked = action.near
             if keys.get("JUMP") == KeyState.PRESSED:        # the same button: it answers, and does not jump
@@ -298,6 +299,7 @@ class LevelSession:
         self.engine.update(self.level, dt)
         if not busy:
             partner.keep_on_map(self.level)
+            devices.tick(self.level, dt)
             self._see_perils(dt)
         action.asked = None
 
@@ -318,6 +320,10 @@ class LevelSession:
         way = perils.way_out(level, hero)
         if way == "":
             self.finished = True
+        elif level.sent is not None:
+            (name, place), level.sent = level.sent, None
+            if ("level", name) not in self.failed and not self.go_to(name, place=place):
+                self.fail("level", name)
         elif way is not None and ("level", way) not in self.failed and not self.go_to(way):
             self.fail("level", way)
 
@@ -395,12 +401,12 @@ class LevelSession:
             self._late = True
         return not waited
 
-    def go_to(self, level_name: str, black: float = 0.0) -> bool:
-        """Leave for another level, from its start. False when there is none of this name."""
+    def go_to(self, level_name: str, black: float = 0.0, place: tuple[float, float] | None = None) -> bool:
+        """Leave for another level, from its start or a place of it. False when there is none of this name."""
         if not AssetsRegistry.exists("level", level_name):
             logger.error(f"Level [{level_name}] not found: the game stays in [{self.level.name}]")
             return False
-        self._leave(partial(self._change_level, level_name), black)
+        self._leave(partial(self._change_level, level_name, place), black)
         return True
 
     def _fail(self) -> None:
@@ -434,8 +440,15 @@ class LevelSession:
             self._leave(self._go_back, black)
         return self._left is not None
 
-    def _change_level(self, name: str) -> None:
+    def _change_level(self, name: str, place: tuple[float, float] | None = None) -> None:
         level = self._read_level(name)
+        if level is not None and place is not None:
+            level.cinematic = ""                # it shows the hero at the start
+            try:
+                teleport.place(level, level.player.eid, place)
+            except ValueError as e:
+                logger.error(f"Level [{name}]: {e}: the hero is at its start")
+            systems.camera_system(level.engine, level, 1e9)
         if level is None:
             self.fail("level", name)
         if level is not None:
@@ -524,6 +537,7 @@ class LevelSession:
         with gfx.ui():
             if self.cinematic is None or not self.cinematic.active:
                 draw_icons(gfx, self.level, self._alpha * self._fixed_dt, EventManager.label_of)
+                draw_items(gfx, self.level)
             if self.named:
                 draw_name(gfx, self.named)
         if self.cinematic is not None:

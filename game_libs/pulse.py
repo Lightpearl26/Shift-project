@@ -5,7 +5,7 @@ game_libs.pulse
 ___________________________________________________________________________________________________
 Description:
     The impulse of Sora: all around it at once, it launches the hero, sends the blocks away and
-    breaks what is cracked. Walls stop it. Then it has to recharge.
+    breaks what is cracked. Walls and doors stop it. Then it has to recharge.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -71,7 +71,7 @@ def release(level: Level) -> bool:
 
 
 def reaches(level: Level, centre: Vector2, rect: Rect) -> bool:
-    """The impulse gets to a rect: near enough, and no wall on the way."""
+    """The impulse gets to a rect: near enough, and neither a wall nor a door on the way."""
     near = Vector2(min(max(centre.x, rect.left), rect.right - 1), min(max(centre.y, rect.top), rect.bottom - 1))
     if near.distance_to(centre) > config.PULSE_REACH:
         return False
@@ -80,5 +80,8 @@ def reaches(level: Level, centre: Vector2, rect: Rect) -> bool:
 
 def _clear(level: Level, start: Vector2, end: Vector2) -> bool:
     count = max(1, ceil(start.distance_to(end) / RAY))
-    return not any(level.tilemap.colliderect(Rect(int(point.x), int(point.y), 1, 1))
-                   for point in (start.lerp(end, i / count) for i in range(count + 1)))
+    doors = [level.engine.get_component(eid, C.HITBOX).rect for eid in level.engine.active_with(C.SLIDE, C.HITBOX)]
+    points = [Rect(int(point.x), int(point.y), 1, 1)
+              for point in (start.lerp(end, i / count) for i in range(count + 1))]
+    return not any(level.tilemap.colliderect(point) or any(door.colliderect(point) for door in doors)
+                   for point in points)

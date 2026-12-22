@@ -16,7 +16,7 @@ from math import isfinite
 from typing import TYPE_CHECKING
 
 # import game_libs
-from .. import partner, pulse
+from .. import devices, partner, pulse
 from ..assets_registry import AssetsRegistry
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from ..level_session import LevelSession
 
 FAR: float = 1e7            # px: nothing goes there
+ITEMS: int = 99             # the hero has, at most
 MADE: int = 64              # entities made during a game, at most
 MISTAKES = (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError, OSError)
 
@@ -42,7 +43,7 @@ def capture(session: LevelSession) -> dict:
         "kind": "state", "serial": session.serial, "level": level.name,
         "made": [entity.kind for entity in level.entities[level.loaded:]],
         "entities": [_entity(level, entity) for entity in (level.player, *level.entities)],
-        "tiles": _changes(level), "stunned": round(level.stunned, 3),
+        "items": [list(item) for item in level.items[:ITEMS]], "tiles": _changes(level), "stunned": round(level.stunned, 3),
         "recharge": round(level.recharge.get(pulse.NAME, 0.0), 3),
         "ring": None if level.ring is None else [round(value, 3) for value in level.ring],
         "camera": [round(value, 3) for value in (camera.pos.x, camera.pos.y, camera.zoom, camera.shake, *camera.wave)],
@@ -57,7 +58,8 @@ def _entity(level: Level, entity: EntityData) -> list:
     hitbox, xdir, state = (engine.get_component(entity.eid, one) for one in (C.HITBOX, C.XDIRECTION, C.STATE))
     return [round(hitbox.pos.x, 2) if hitbox else 0, round(hitbox.pos.y, 2) if hitbox else 0,
             1 if xdir is None or xdir.value >= 0 else -1, state.flags if state else 0,
-            entity.sprite.name if entity.sprite else "", int(entity.eid in engine.absent)]
+            entity.sprite.name if entity.sprite else "", int(entity.eid in engine.absent),
+            devices.picture(level, entity.eid)]
 
 
 def _changes(level: Level) -> list[list[int]]:
@@ -88,6 +90,11 @@ def apply(level: Level, picture: dict) -> None:
         for entity, shown in zip((level.player, *level.entities), entities):
             _show_entity(level, entity, shown)
         _show_tiles(level, picture["tiles"])
+        if len(picture["items"]) > ITEMS:
+            raise ProtocolError("too many things")
+        for name, look in picture["items"]:
+            AssetsRegistry.load_spritesheet(safe_name(name)).row_of(look)
+        level.items = [(name, look) for name, look in picture["items"]]
         level.stunned, level.recharge[pulse.NAME] = number(picture["stunned"]), number(picture["recharge"])
         level.ring = None
         if picture["ring"] is not None:
@@ -113,7 +120,7 @@ def number(value: object) -> float:
 
 
 def _show_entity(level: Level, entity: EntityData, shown: list) -> None:
-    x, y, side, flags, sprite, absent = shown
+    x, y, side, flags, sprite, absent, device = shown
     engine = level.engine
     hitbox, xdir, state = (engine.get_component(entity.eid, one) for one in (C.HITBOX, C.XDIRECTION, C.STATE))
     if hitbox is not None:
@@ -124,6 +131,7 @@ def _show_entity(level: Level, entity: EntityData, shown: list) -> None:
         state.flags = int(flags)
     if sprite != (entity.sprite.name if entity.sprite else ""):
         entity.sprite = AssetsRegistry.load_spritesheet(safe_name(sprite)) if sprite else None
+    devices.show(level, entity.eid, [number(value) for value in device])
     (engine.absent.add if absent else engine.absent.discard)(entity.eid)
 
 

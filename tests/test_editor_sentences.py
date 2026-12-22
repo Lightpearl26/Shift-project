@@ -36,7 +36,7 @@ def script(*lines: str, args: str = ""):
     ("dialog", "Dire … et attendre la fin"), ("dialog $qui", "Dire « Dialogue » et attendre la fin"),
     ("dialog Main", "Dire Main et attendre la fin"), ("set_variable vu True", "Retenir vu = oui"),
     ("set_variable n 2", "Retenir n = 2"), ("change_state ON_GROUND remove", "Retirer l'etat ON_GROUND"),
-    ("teleport 4 5", "teleport 4 5"), ("jump_to 0", "Reprendre a l'action 1")])
+    ("danser 4 5", "danser 4 5"), ("jump_to 0", "Reprendre a l'action 1")])
 def test_sentence(line, text) -> None:
     found = script(line, args=ARGS)
     assert block_text(found.situations[0].blocks[0], found.args) == text

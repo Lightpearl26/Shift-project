@@ -114,6 +114,8 @@ class _Image:
 
 
 class _Falling:
+    looks = {}
+
     def get_component(self, eid, name):
         return self
 

@@ -1,0 +1,13 @@
+# Plaque
+
+page:
+    condition: and(weighed(), not(is_active()))
+    commands:
+        play_sound Switch_Press
+        set_active True
+
+page:
+    condition: and(is_active(), not(weighed()))
+    commands:
+        play_sound Switch_Press
+        set_active False

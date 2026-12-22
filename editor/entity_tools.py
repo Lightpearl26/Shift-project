@@ -50,6 +50,7 @@ class EntityTool:
         - moving (dict[int, Point]): Where a release would put the centre of each one.
         - area (tuple[Point, Point] | None): Corners of the rectangle being drawn to select.
         - pointing (tuple[str, str] | None): Settings of the script that the next click places.
+        - linking (int | None): Door that the next clicks link to mechanisms, while it is selected.
         - free (bool): Move anywhere rather than on the grid.
         - toggle (bool): A click adds to the selection, or removes from it.
         - pixel (float): Size of a screen pixel, in level pixels.
@@ -61,6 +62,7 @@ class EntityTool:
         self.moving: dict[int, Point] = {}
         self.area: tuple[Point, Point] | None = None
         self.pointing: tuple[str, str] | None = None
+        self.linking: int | None = None
         self.free: bool = False
         self.toggle: bool = False
         self.pixel: float = 1.0
@@ -77,8 +79,9 @@ class EntityTool:
         """The model has changed: ranks may no longer mean the same entities."""
         count = len(self.model.entities())
         if change.kind == "open":
-            self.chosen = []
+            self.chosen, self.linking = [], None
         elif count != self._count:
+            self.linking = None
             self.chosen = [i for i in self.chosen if i == PLAYER]
         self._count = count
         if change.kind != "type":
@@ -96,6 +99,15 @@ class EntityTool:
                 for x, y, _, _ in (self.model.hitbox(i),)]
         distance, index = min(near, key=lambda item: item[0])
         return index if distance <= REACH * self.pixel else None
+
+    def mechanism_at(self, world: Point) -> int | None:
+        """The mechanism shown at a point, whatever hides it; or the closest one within reach."""
+        def far(index: int) -> float:
+            x, y, w, h = self.model.hitbox(index)
+            return hypot(max(0, abs(world[0] - x) - w / 2), max(0, abs(world[1] - y) - h / 2))
+
+        index = min(self.model.mechanisms(), key=far, default=None)
+        return index if index is not None and far(index) <= REACH * self.pixel else None
 
     def place(self, center: Point, size: tuple[float, float]) -> Point:
         """Where an entity of this size goes when it is dropped at a point."""
@@ -136,6 +148,12 @@ class EntityTool:
         if self.pointing is not None and len(self.chosen) == 1:
             self._hold(ScriptPoint(*self.pointing, "", world), world)
             return
+        if self.linking is not None and self.chosen == [self.linking]:
+            found = self.mechanism_at(world)
+            if found is not None:
+                self.model.toggle_link(self.linking, found)
+                return
+        self.linking = None
         self.pointing, self._held = None, self.point_at(world)
         if self._held is not None:
             self._gesture = "point"

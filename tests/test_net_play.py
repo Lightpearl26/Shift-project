@@ -18,7 +18,8 @@ import pyaudiogame as pa
 import pytest
 
 # import game_libs
-from game_libs import partner
+from game_libs import devices, partner
+from game_libs.assets_registry import AssetsRegistry
 from game_libs.dialog.runtime import DialogRuntime
 from game_libs.geometry import Vector2
 from game_libs.managers.audio import AudioManager
@@ -33,7 +34,7 @@ from game_libs.net.link import Listener, connect
 from game_libs.net.mirror import MirrorSession
 from game_libs.net.state import capture
 
-from .helpers_scene import (BARS, CAVE_HERO, DT, FLOOR_Y, Hands, actor, choice_scene, entity, forget_prison, pos, run,
+from .helpers_scene import (BARS, CAVE_HERO, DT, FLOOR_Y, Hands, actor, choice_scene, entity, forget_prison, listen, pos, run,
                             scene, write_cave, write_prison)
 from .test_net_link import soon
 
@@ -308,6 +309,50 @@ def test_the_impulse_is_seen_on_both_sides(world) -> None:
     guest = duo.guest
     assert guest.level.find("crate").eid in guest.engine.absent and guest.level.ring is None
     assert pos(guest, "gros")[0] == pytest.approx(804, abs=2) and duo.same()
+
+
+# ----- Mechanisms ----- #
+def test_the_same_doors_and_keys_on_both_sides(world) -> None:
+    def one(kind: str, x: float, y: float, id: str, **more) -> dict:
+        return {"name": kind, "id": id, "overrides": {"Hitbox": {"x": x, "y": y}, **more}}
+    duo = world(sora(1500), one("Levier_minute", 600, FLOOR_Y, "l"), one("Porte", 900, FLOOR_Y - 24, "d", AI={"args": {"mecanismes": "l"}}),
+                one("Cle", 600, FLOOR_Y, "k", AI={"args": {"couleur": "bleu"}}), one("Plaque", 600, FLOOR_Y + 18, "p"), hero=CAVE_HERO)
+    duo.together(0.1)
+    world.hands.down = {"ACTION"}
+    duo.together(0.25)
+    world.hands.down = set()
+    duo.settle()
+    guest = duo.guest
+    lever = guest.level.find("l").eid
+    assert devices.is_on(guest.level, "l") and 4 < guest.engine.timers[lever][0] < 5 and devices.is_on(guest.level, "p")
+    assert guest.level.items == [("cle", "bleu")] and duo.same()
+    box = guest.engine.get_component(guest.level.find("d").eid, "Hitbox")
+    assert 6 < box.rect.h < 96 and box.rect.top == FLOOR_Y - 72
+    for _ in range(56):
+        duo.together(0.1)
+        listen()
+    assert duo.same() and box.rect.h == 96 and not devices.is_on(guest.level, "l") and not guest.engine.timers
+
+
+@pytest.mark.parametrize("to, place", [("here", (2400, FLOOR_Y)), ("Grotte", (2000, FLOOR_Y))])
+def test_both_see_a_teleportation(world, to, place) -> None:
+    write_cave()
+    script = f"page:\n    condition: action_pressed(96)\n    commands:\n        teleport player {to} {place[0]} {place[1]}\n"
+    AssetsRegistry.set_memory("ai_script", "porteur", script)
+    duo = world(sora(700), entity(620, FLOOR_Y, "e1", "porteur"), hero=CAVE_HERO)
+    duo.together(0.3)
+    world.hands.down = {"ACTION"}
+    duo.together(0.1)
+    world.hands.down = set()
+    duo.until(lambda: pos(duo.guest, "player")[0] > 1500 and duo.host.travel is None)
+    duo.together(0.5)
+    duo.settle()
+    assert duo.same() and pos(duo.guest, "player") == pytest.approx(place, abs=2)
+    assert abs(partner_x(duo.guest) - place[0]) < 100
+
+
+def partner_x(session) -> float:
+    return session.engine.get_component(partner.find(session.level).eid, "Hitbox").pos.x
 
 
 # ----- Scenes ----- #

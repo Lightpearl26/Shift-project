@@ -1,0 +1,23 @@
+{
+    "label": "Plaque",
+    "sprite": "plaque",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 12
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/plaque",
+            "args": {}
+        }
+    }
+}

@@ -49,6 +49,8 @@ def value_text(param: Param, value: object, labels: dict[str, str]) -> str:
     for choice, text in param.choices:
         if choice == value:
             return text
+    if param.kind == "level" and value == "here":
+        return "ce niveau"
     if isinstance(value, bool):
         return "oui" if value else "non"
     if param.kind == "action" and isinstance(value, int):

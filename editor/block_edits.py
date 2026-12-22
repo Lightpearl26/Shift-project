@@ -33,7 +33,7 @@ from .scripts import Setting, cast, pairs
 Path = tuple[int | str, ...]
 Item = Block | Situation
 TYPES: dict[str, str] = {"number": "float", "whole": "int", "point": "int", "dialog": "dialog", "sound": "sound",
-                         "cinematic": "cinematic"}
+                         "cinematic": "cinematic", "devices": "devices", "look": "look", "level": "level"}
 MOVE_FAILED: str = "move_failed"        # set by the game itself
 
 

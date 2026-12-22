@@ -143,6 +143,8 @@ class ToolBox:
             self.selection = None
             if self.tool == "entity" and self.entities.pointing is not None:
                 self.entities.pointing = None
+            elif self.tool == "entity" and self.entities.linking is not None:
+                self.entities.linking = None
             elif self.tool == "entity":
                 self.entities.chosen = []
             return

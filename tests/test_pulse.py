@@ -24,7 +24,7 @@ from game_libs.managers.display import DisplayManager as D
 from game_libs.managers.event import EventManager, KeyState
 from game_libs.rendering.level_renderer import LevelRenderer
 
-from .helpers_scene import CAVE_HERO, DT, FLOOR_Y, entity, open_prison, pos, run, until
+from .helpers_scene import CAVE_HERO, DT, FLOOR_Y, entity, listen, open_prison, pos, run, until
 from .test_perils import begun_again, hands, shared, sora, spikes, thing        # noqa: F401 (hands: fixture)
 
 pytestmark = pytest.mark.gpu
@@ -358,7 +358,7 @@ def trial(hands, helped: bool) -> LevelSession:
     run(session, DT)
     level, begun, done = session.level, session.serial, set()
     light = partner.find(level).eid
-    block = next(one.eid for one in level.entities if one.kind == "Gros_bloc")
+    block, second = (one.eid for one in level.entities if one.kind == "Gros_bloc")
 
     def help_at(name: str, x: float, y: float) -> None:
         if helped and name not in done:
@@ -369,10 +369,12 @@ def trial(hands, helped: bool) -> LevelSession:
 
     help_at("wall", 45 * 48, FLOOR)
     help_at("block", 95 * 48 - 30, FLOOR - 24)
-    for _ in range(int(40 / DT)):
+    for _ in range(int(75 / DT)):
         x, y = pos(session, "player")
         top = session.engine.get_component(block, C.HITBOX).rect
-        edges = [12, 20, 98 if top.left > 98 * 48 or not helped else 100]
+        edges = [12, 20, 98 if top.left > 98 * 48 or not helped else 100, 195,
+                 session.engine.get_component(second, C.HITBOX).rect.left / 48]
+        near, acted = level.action.near, "ACTION" in hands.down
         rising = "JUMP" in hands.down and session.engine.get_component(level.player.eid, C.STATE).has_flag("JUMPING")
         hands.down = {"RIGHT", "JUMP"} if rising or any(0 < edge * 48 - x < 40 for edge in edges) else {"RIGHT"}
         if x > 63 * 48 and x < 64 * 48 and "ledge" not in done:
@@ -381,7 +383,13 @@ def trial(hands, helped: bool) -> LevelSession:
                 help_at("ledge", x - 20, y + 70)
         if x > 126 * 48:
             help_at("crate", 130 * 48, FLOOR)
+        if x > 172 * 48:
+            help_at("plate", 176 * 48 - 30, FLOOR - 24)
+        if near is not None and not acted:
+            if near not in session.engine.switched:
+                hands.down |= {"ACTION"}
         run(session, DT)
+        listen()
         if session.finished or session.serial != begun:
             break
     return session
@@ -390,6 +398,22 @@ def trial(hands, helped: bool) -> LevelSession:
 def test_the_trial_level_can_be_finished_by_two(hands) -> None:
     session = trial(hands, helped=True)
     assert session.finished and session.failed == []
+
+
+def test_a_door_of_the_trial_level_needs_both(hands) -> None:
+    session = LevelSession("Mecaniques", shared=True)
+    session.load()
+    session.enter()
+    run(session, DT)
+    level = session.level
+    door = next(one.eid for one in level.entities if one.overrides.get("AI", {}).get("args", {}).get("mecanismes") == "levier_b plaque")
+    session.engine.switched.add(level.find("levier_b").eid)
+    move(level, level.player.eid, (179 * 48 + 24, FLOOR))
+    run(session, 1)
+    assert session.engine.get_component(door, C.HITBOX).rect.h < 10
+    hands.down = {"RIGHT"}                      # Kael alone does not get there in time
+    run(session, 3)
+    assert 184 * 48 < pos(session, "player")[0] < 186 * 48
 
 
 def test_the_trial_level_cannot_be_finished_without_sora(hands) -> None:

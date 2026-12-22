@@ -245,10 +245,122 @@
             }
         },
         {
+            "name": "Levier",
+            "id": "levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6744,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 7224,
+                    "y": 912
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "levier",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_minute",
+            "id": "minute",
+            "overrides": {
+                "Hitbox": {
+                    "x": 7368,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8040,
+                    "y": 912
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "minute",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "id": "levier_b",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8232,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Plaque",
+            "id": "plaque",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8616,
+                    "y": 954
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8496,
+                    "y": 912
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8952,
+                    "y": 912
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "levier_b plaque",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 9384,
+                    "y": 840
+                }
+            }
+        },
+        {
+            "name": "Porte_a_cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 9816,
+                    "y": 912
+                }
+            }
+        },
+        {
             "name": "Sortie",
             "overrides": {
                 "Hitbox": {
-                    "x": 6936,
+                    "x": 10200,
                     "y": 912
                 }
             }

@@ -1,0 +1,10 @@
+# Levier
+
+page:
+    condition: action_pressed(72)
+    commands:
+        if is_active():
+            set_active False
+        else:
+            set_active True
+        play_sound Lever_Pull

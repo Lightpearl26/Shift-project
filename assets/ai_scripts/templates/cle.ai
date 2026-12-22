@@ -1,0 +1,17 @@
+# Cle a ramasser
+
+args:
+    couleur: look = rouge  # Couleur
+
+page:
+    condition: touches_player()
+    commands:
+        if True:
+            give_item cle $couleur
+            play_sound Pickup
+            vanish
+
+page:
+    condition: True
+    commands:
+        show_look $couleur

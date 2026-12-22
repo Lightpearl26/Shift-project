@@ -66,4 +66,4 @@ def test_most_precise_phrase() -> None:
     assert "{operator}" in text("distance_to_player", {"operator": "<=", "distance": 5})
     assert text("move_to", {"target": "player"}, COMMANDS) == "Aller vers le joueur"
     assert text("move_to", {"target": 1, "y": 2}, COMMANDS) == "Aller a {target}"
-    assert phrase_of("teleport", {}, COMMANDS) is None
+    assert phrase_of("danser", {}, COMMANDS) is None

@@ -30,6 +30,7 @@ from . import block_edits as edits
 from .block_edits import Path, at
 from .blocks import Arg, Block, Condition, Script, Situation, conditions, literal
 from .dialogs import Choose, NameDialog
+from .device_settings import name_of
 from .entity_settings import FAR, Lines, scrolled
 from .panels import cinematic_picker, dialog_picker, sound_picker
 from .scripts import NUMBERS, cast, pairs
@@ -122,7 +123,7 @@ def _param_rows(app: EditorApp, lines: Lines, key: str, phrase: Phrase, item: Bl
         id, value = f"{key}:{name}", item.params.get(name)
         follows = isinstance(value, str) and value.startswith("$")
         head = lines.line(gap=0)
-        if param.kind in ("number", "whole", "point", "dialog", "cinematic", "sound", "value"):
+        if param.kind in ("number", "whole", "point", "dialog", "cinematic", "sound", "value", "devices", "look", "level"):
             gear, head = cut_right(head, theme.ROW)
             if ui.button(f"{id}:setting", gear, "", icon="⚙", selected=follows,
                          tooltip="Remettre ici une valeur fixe" if follows else
@@ -154,7 +155,7 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
     if kind in ("number", "whole"):
         return numbers(ui, id, lines.line(), value, param.lo, param.hi, param.unit, kind == "whole")
     if kind == "point":
-        return _point(app, lines, id, value, item.params.get("y"), store)
+        return _point(app, lines, id, id.rsplit(":", 1)[1], value, item.params.get("y"), store)
     if kind == "dialog":
         return dialog_picker(app, lines.line(), id, "" if value is None else str(value),
                              lambda name: store({"name": name}))
@@ -165,6 +166,8 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
         return sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
     if kind == "variable":
         return _variable(app, lines, id, str(value or ""), store)
+    if kind == "device":
+        return _device(app, lines, id, str(value or ""))
     if kind in ("operator", "choice"):
         values = [choice for choice, _ in param.choices]
         texts = [text for _, text in param.choices]
@@ -175,7 +178,9 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
         return values[picked] if picked is not None and values[picked] != value else None
     if kind == "value":
         return _value(app, lines, id, value)
-    if kind == "text":
+    if kind == "level":
+        return _level(app, lines, id, value, item)
+    if kind in ("text", "look", "devices"):
         return text_field(ui, id, lines.line(), "" if value is None else str(value))
     return None
 
@@ -202,18 +207,18 @@ def numbers(ui, id: str, rect: Rect, value: object, lo: float, hi: float, unit: 
     return new if isinstance(value, float) and not whole or new != int(new) else int(new)
 
 
-def _point(app: EditorApp, lines: Lines, id: str, x: object, y: object,
+def _point(app: EditorApp, lines: Lines, id: str, key: str, x: object, y: object,
            store: Callable[[dict], None]) -> dict | None:
     button, rest = cut_right(lines.line(), theme.ROW)
     rest = cut_right(rest, 4)[1]
     left, right = cut_left(rest, rest.w // 2)
     new = {}
-    for name, value, place in (("target", x, cut_right(left, 4)[1]), ("y", y, right)):
+    for name, value, place in ((key, x, cut_right(left, 4)[1]), ("y", y, right)):
         typed = numbers(app.ui, f"{id}:{name}", place, value, -FAR, FAR)
         if typed is not None:
-            new = {"target": x if x is not None else 0, "y": y if y is not None else 0, name: typed}
+            new = {key: x if x is not None else 0, "y": y if y is not None else 0, name: typed}
     if app.ui.button(f"{id}:pick", button, "", icon="⌖", tooltip="Montrer l'endroit sur la carte"):
-        app.blocks.pick_point(lambda px, py: store({"target": px, "y": py}))
+        app.blocks.pick_point(lambda px, py: store({key: px, "y": py}))
     return new or None
 
 
@@ -232,6 +237,33 @@ def _variable(app: EditorApp, lines: Lines, id: str, value: str, store: Callable
         app.dialog = NameDialog("Nouveau nom", "", create, "Sous ce nom, l'entite retient une valeur.")
         return None
     return names[picked] if picked is not None and names[picked] != value else None
+
+
+def _level(app: EditorApp, lines: Lines, id: str, value: object, item: Block | Condition) -> str | None:
+    """A level of the project, or this one when there is a place to go to."""
+    names = ([] if item.params.get("x") == "start" else ["here"]) + list(app.levels)
+    if value is not None and value not in names:
+        names.append(str(value))
+    labels = ["Ce niveau" if name == "here" else name for name in names]
+    picked = dropdown(app.ui, id, lines.line(), labels, names.index(value) if value is not None else -1)
+    return names[picked] if picked is not None and names[picked] != value else None
+
+
+def _device(app: EditorApp, lines: Lines, id: str, value: str) -> str | None:
+    """A mechanism of the level opened, which gets an id when it has none."""
+    model = app.model
+    ranks = model.mechanisms()
+    ids, names = [model.id_of(rank) for rank in ranks], [name_of(app, rank) for rank in ranks]
+    if value and value not in ids:
+        ids.append(value)
+        names.append("Absent de ce niveau")
+    if not ids:
+        lines.text("Ce niveau n'a ni levier ni plaque.")
+        return None
+    picked = dropdown(app.ui, id, lines.line(), names, ids.index(value) if value else -1)
+    if picked is None or value and ids[picked] == value:
+        return None
+    return model.track_entity(ranks[picked]) if picked < len(ranks) else None
 
 
 def _value(app: EditorApp, lines: Lines, id: str, value: object) -> object | None:

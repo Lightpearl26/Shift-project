@@ -18,6 +18,7 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Iterator
 import re
 
@@ -28,6 +29,7 @@ from game_libs.ecs_core.ai.components import (AICommand, decode_ai_script_dict, 
 from game_libs.ecs_core.ai.registry import AI_CMD_REGISTRY, AI_COND_REGISTRY
 
 WALKING: frozenset[str] = frozenset(("move_to", "move_to_player", "move_left", "move_right"))
+SLIDING: frozenset[str] = frozenset(("slide",))
 JUMPING: frozenset[str] = frozenset(("jump", "initiate_jump"))
 NUMBERS: tuple[str, ...] = ("int", "float")
 
@@ -61,22 +63,30 @@ class Needs:
     unknown: frozenset[str]             # commands and conditions the game does not have
     destinations: tuple[tuple[float, float], ...]
     deaf: bool                          # a situation waits for Action from a distance nobody can be at
+    levels: frozenset[str]              # where it sends the player
+    gives: tuple[tuple[str, str], ...]  # objects, with their look, that the player receives
+    takes: tuple[tuple[str, str], ...]
 
 
 # ----- Settings ----- #
 def settings(script: str) -> list[Setting]:
     """Settings declared by a script, in its order."""
+    return list(_settings(script))
+
+
+@lru_cache(maxsize=256)
+def _settings(script: str) -> tuple[Setting, ...]:
     lines = script.splitlines()
     start = next((i for i, text in enumerate(lines) if text.startswith("args:")), None)
     if start is None:
-        return []
+        return ()
     block = []
     for text in lines[start + 1:]:
         if text.strip() and not text.startswith("    "):
             break
         block.append(text)
-    return [Setting(name, meta["type"], cast(meta["type"], meta["default"]), meta["doc"] or name)
-            for name, meta in parse_args_block(block).items()]
+    return tuple(Setting(name, meta["type"], cast(meta["type"], meta["default"]), meta["doc"] or name)
+                 for name, meta in parse_args_block(block).items())
 
 
 def cast(kind: str, text: str | None) -> int | float | bool | str | None:
@@ -111,7 +121,7 @@ def pairs(found: list[Setting]) -> list[tuple[str, str, str]]:
 def fixed_positions(script: str, args: dict) -> bool:
     """The script goes to a point that moving the entities of a level would not move."""
     number = r"-?\d+(?:\.\d+)?"
-    if re.search(rf"^\s*move_to\s+{number}\s+{number}\b", script, re.M):
+    if re.search(rf"^\s*(?:move_to|teleport\s+\w+)\s+{number}\s+{number}\b", script, re.M):
         return True
     ends = {name for x, y, _ in points(script) for name in (x, y)}
     return any(s.name in ends and s.name not in args and s.default is not None for s in settings(script))
@@ -131,13 +141,32 @@ def needs(script: str, args: dict) -> Needs:
         raise ScriptError(str(e)) from e
     used = {c.cmd for c in commands}
     return Needs(
-        frozenset([name for name, group in (("walk", WALKING), ("jump", JUMPING)) if used & group]),
+        frozenset([name for name, group in (("walk", WALKING), ("jump", JUMPING), ("slide", SLIDING)) if used & group]),
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "dialog" and "name" in c.kargs),
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "cinematic" and "name" in c.kargs),
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "play_sound" and "name" in c.kargs),
         frozenset(used - AI_CMD_REGISTRY.keys()) | frozenset(set(conditions) - AI_COND_REGISTRY.keys()),
-        tuple(point for c in commands if c.cmd == "move_to" for point in _destination(c.kargs)),
-        any(distance <= 0 for distance in distances))
+        tuple(point for c in commands if c.cmd == "move_to" or c.cmd == "teleport" and c.kargs.get("to", "here") == "here"
+              for point in _destination(c.kargs)),
+        any(distance <= 0 for distance in distances),
+        frozenset(str(c.kargs["to"]) for c in commands if c.cmd == "teleport" and c.kargs.get("to", "here") != "here"),
+        _objects(commands, "give_item"), _objects(commands, "take_item"))
+
+
+def _objects(commands: list[AICommand], name: str) -> tuple[tuple[str, str], ...]:
+    return tuple((str(c.kargs.get("item")), str(c.kargs.get("look", 0))) for c in commands if c.cmd == name)
+
+
+@lru_cache(maxsize=256)
+def switches(script: str) -> bool:
+    """An entity directed by this script becomes active: it is a mechanism."""
+    return re.search(r"^\s*set_active\b", script, re.M) is not None
+
+
+@lru_cache(maxsize=256)
+def linked(script: str) -> str | None:
+    """The setting that holds the mechanisms a script waits for."""
+    return next((s.name for s in settings(script) if s.type == "devices"), None)
 
 
 def _commands(commands: list[AICommand]) -> Iterator[AICommand]:
@@ -160,6 +189,6 @@ def _conditions(condition: dict) -> Iterator[str]:
 
 def _destination(kargs: dict[str, Any]) -> list[tuple[float, float]]:
     try:
-        return [(float(kargs["target"]), float(kargs["y"]))]
+        return [(float(kargs["target" if "target" in kargs else "x"]), float(kargs["y"]))]
     except (KeyError, TypeError, ValueError):
         return []                       # the player, or a setting without a value

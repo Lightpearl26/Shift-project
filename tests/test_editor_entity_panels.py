@@ -17,6 +17,10 @@ from pyvkgame import keys
 from editor.entity_settings import behaviours
 from editor.model import PLAYER
 
+# import game_libs
+from game_libs.ui import theme
+from game_libs.ui.widgets import MAX_ROWS
+
 pytestmark = pytest.mark.gpu
 CHASER, BLOCK, PATROL, TALKER = range(4)        # entities of the level "Tests"
 NEW = 4                                         # added by _add()
@@ -58,6 +62,13 @@ def _click(app, id: str) -> None:
 def _pick(app, id: str, row: int) -> None:
     """Choose a line of a list."""
     _click(app, id)
+    for _ in range(row):                # the list may be longer than what it shows
+        shown, field = app.drive.rects.get(f"{id}:list:{row}"), app.drive.rects[id]
+        if shown and (shown.y < field.y or shown.bottom <= field.bottom + MAX_ROWS * theme.ROW):
+            break
+        app.drive.move(*next(rect for name, rect in app.drive.rects.items() if name.startswith(f"{id}:list:")).center)
+        app.drive.scroll(-1)
+        app.drive.frame()
     app.drive.click_on(f"{id}:list:{row}")
     app.drive.frame(2)                  # the choice is made on the first one
 

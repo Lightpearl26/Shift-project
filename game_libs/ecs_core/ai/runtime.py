@@ -353,6 +353,92 @@ def ai_play_sound(eid: int, engine: Engine, level: Level, dt: float, name: str) 
     return 1
 
 
+@ai_command("set_active")
+def ai_set_active(eid: int, engine: Engine, level: Level, dt: float, value: bool = True) -> int:
+    """Become active or not: other entities know it (device_active), and the image shows it."""
+    (engine.switched.add if _cast_literal(value) is True else engine.switched.discard)(eid)
+    return 1
+
+
+@ai_command("countdown")
+def ai_countdown(eid: int, engine: Engine, level: Level, dt: float, duration: float = 5.0) -> int:
+    """Wait, showing the time left, with a sound that goes faster and faster."""
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    if "counting" not in cmd_state:
+        cmd_state["counting"] = True
+        engine.timers[eid] = [float(duration), float(duration), min(1.0, float(duration) / 5)]
+    if engine.timers.get(eid, (0,))[0] > 0:
+        return 0
+    engine.timers.pop(eid, None)
+    del cmd_state["counting"]
+    return 1
+
+
+@ai_command("show_look")
+def ai_show_look(eid: int, engine: Engine, level: Level, dt: float, look: Any) -> int:
+    """Show a row of its image, by its name in the file of the image or its number."""
+    entity = next(one for one in (level.player, *level.entities) if one.eid == eid)
+    if entity.sprite is not None:
+        engine.looks[eid] = entity.sprite.row_of(look)
+    return 1
+
+
+@ai_command("vanish")
+def ai_vanish(eid: int, engine: Engine, level: Level, dt: float) -> int:
+    """Leave the level, until it starts again."""
+    engine.absent.add(eid)
+    return 1
+
+
+@ai_command("give_item")
+def ai_give_item(eid: int, engine: Engine, level: Level, dt: float, item: str, look: Any = 0) -> int:
+    """Give the player something, drawn with a look of an image."""
+    from ...assets_registry import AssetsRegistry           # it imports the engine
+    AssetsRegistry.load_spritesheet(str(item)).row_of(look)
+    level.items.append((str(item), str(look)))
+    return 1
+
+
+@ai_command("take_item")
+def ai_take_item(eid: int, engine: Engine, level: Level, dt: float, item: str, look: Any = 0) -> int:
+    """Take something from the player, if they have it."""
+    if (str(item), str(look)) in level.items:
+        level.items.remove((str(item), str(look)))
+    return 1
+
+
+@ai_command("slide")
+def ai_slide(eid: int, engine: Engine, level: Level, dt: float, open: bool = True) -> int:
+    """Open or close what slides; the script goes on meanwhile."""
+    body = engine.get_component(eid, "Slide")
+    if body is None:
+        raise ValueError("this type of entity does not slide")
+    body.open = _cast_literal(open) is True
+    return 1
+
+
+@ai_command("teleport")
+def ai_teleport(eid: int, engine: Engine, level: Level, dt: float, who: str, to: str, x: Any = None,
+                y: Any = None) -> int:
+    """
+    `teleport player here 600 900`: put the player (or `me`) at a point of this level. With the name
+    of a level instead of `here`, the player goes there, at this point; `teleport player Name start`:
+    at its start.
+    """
+    from ... import teleport                                # it imports the managers
+    if who not in ("player", "me"):
+        raise ValueError(f"teleport: expected `player` or `me`, got {who!r}")
+    start, same = x == "start", str(to) in ("here", level.name)
+    point = None if start else (float(x), float(y))
+    if start or not same:
+        if who == "me":
+            raise ValueError("teleport: only the player goes to another level")
+        level.sent = level.name if str(to) == "here" else str(to), point
+        return 1
+    teleport.at_once(level, level.player.eid if who == "player" else eid, point)
+    return 1
+
+
 # ----- AI conditions ----- #
 @ai_condition("True")
 def ai_condition_true(eid: int, engine: Engine, level: Level, **kwargs: dict) -> bool:
@@ -463,6 +549,49 @@ def ai_condition_variable(
     if not op_func:
         raise ValueError(f"Unknown operator '{operator}' in variable condition.")
     return op_func(_cast_literal(var_value), _cast_literal(value))
+
+
+@ai_condition("device_active")
+def ai_condition_device_active(eid: int, engine: Engine, level: Level, device: str) -> bool:
+    """The entity of this name is active."""
+    from ... import devices
+    return devices.is_on(level, str(device))
+
+
+@ai_condition("devices_active")
+def ai_condition_devices_active(eid: int, engine: Engine, level: Level, any: bool = False,
+                                devices: str = "") -> bool:
+    """These entities, whose names are separated by spaces, are active: all of them, or any of them."""
+    from ...devices import is_on
+    states = [is_on(level, name) for name in str(devices or "").split()]
+    return bool(states) and (True in states if _cast_literal(any) is True else all(states))
+
+
+@ai_condition("is_active")
+def ai_condition_is_active(eid: int, engine: Engine, level: Level) -> bool:
+    """The entity is active."""
+    return eid in engine.switched
+
+
+@ai_condition("weighed")
+def ai_condition_weighed(eid: int, engine: Engine, level: Level) -> bool:
+    """The player or a block is on the entity."""
+    from ...devices import weighed
+    return weighed(level, eid)
+
+
+@ai_condition("touches_player")
+def ai_condition_touches_player(eid: int, engine: Engine, level: Level) -> bool:
+    """The player touches the entity."""
+    hero = level.player.eid
+    return hero not in engine.absent and engine.get_component(eid, "Hitbox").rect.colliderect(
+        engine.get_component(hero, "Hitbox").rect)
+
+
+@ai_condition("has_item")
+def ai_condition_has_item(eid: int, engine: Engine, level: Level, item: str, look: Any = 0) -> bool:
+    """The player has something that give_item gave."""
+    return (str(item), str(look)) in level.items
 
 
 @ai_condition("distance_to_player")

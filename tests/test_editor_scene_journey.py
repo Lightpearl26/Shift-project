@@ -24,6 +24,8 @@ from game_libs import config
 from game_libs.ecs_core.ai.vocabulary import COMMANDS, CONDITIONS
 from game_libs.header import ComponentTypes as C
 from game_libs.level_session import LevelSession
+from game_libs.ui import theme
+from game_libs.ui.widgets import MAX_ROWS
 from game_libs.managers.audio import AudioManager
 
 # import editor
@@ -59,7 +61,15 @@ def drag(app, start, end) -> None:
 def pick(app, id: str, label: str, labels: list[str]) -> None:
     """Choose a line of a list by what it says."""
     click(app, id)
-    click(app, f"{id}:list:{labels.index(label)}")
+    line, field = f"{id}:list:{labels.index(label)}", app.drive.rects[id]
+    for _ in labels:                    # the list may be longer than what it shows
+        shown = app.drive.rects.get(line)
+        if shown and (shown.y < field.y or shown.bottom <= field.bottom + MAX_ROWS * theme.ROW):
+            break
+        app.drive.move(*next(rect for name, rect in app.drive.rects.items() if name.startswith(f"{id}:list:")).center)
+        app.drive.scroll(-1)
+        app.drive.frame()
+    click(app, line)
 
 
 def name(app, text: str) -> None:

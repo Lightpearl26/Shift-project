@@ -56,6 +56,8 @@ class _State:
 
 
 class _Engine:
+    looks = {}
+
     def get_component(self, eid, name):
         return _State()
 

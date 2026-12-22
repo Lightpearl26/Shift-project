@@ -50,6 +50,7 @@ class SpriteSheet:
     animation_nb_frames: int
     frame_duration: float = 0.15
     centered: bool = False                                          # on the entity, else from its top-left corner
+    looks: tuple[str, ...] = ()                                     # names of its rows, for the scripts
     current_frame: dict[int, int] = field(default_factory=dict)     # eid -> column
     frame_timer: dict[int, float] = field(default_factory=dict)     # eid -> time in this frame
 
@@ -65,8 +66,17 @@ class SpriteSheet:
             frame_height=data["frame_height"],
             animation_nb_frames=data["animation_nb_frames"],
             frame_duration=data.get("frame_duration", 0.15),
-            centered=bool(data.get("centered", False))
+            centered=bool(data.get("centered", False)),
+            looks=tuple(str(look) for look in data.get("looks", ()))
         )
+
+    def row_of(self, look: object) -> int:
+        """Row of a look, given by its name or its number. ValueError when the image does not have it."""
+        if str(look) in self.looks:
+            return self.looks.index(str(look))
+        if str(look).isdecimal() and (int(look) + 1) * self.frame_height <= self.image.size[1]:
+            return int(look)
+        raise ValueError(f"the image {self.name} has no look {look}")
 
     def update(self, eid: int, dt: float) -> None:
         """
@@ -81,12 +91,16 @@ class SpriteSheet:
     def get_frame(self, eid: int, engine: Engine) -> tuple[int, int, int, int]:
         """
         Source rect (x, y, w, h) of the frame matching the entity state (IDLE row by default,
-        and when the image has no row for this state).
+        and when the image has no row for this state). One without states shows its second row while
+        it is active. show_look, in a script, chooses for all.
         """
         state: State = engine.get_component(eid, C.STATE)
         row = 0
         if state is not None:
             row = next((r for flags, r in STATE_ROWS if state.has_any_flags(*flags)), 0)
+        else:
+            row = int(eid in engine.switched)
+        row = engine.looks.get(eid, row)
         w, h = self.frame_width, self.frame_height
         if self.image is not None and (row + 1) * h > self.image.size[1]:
             row = 0

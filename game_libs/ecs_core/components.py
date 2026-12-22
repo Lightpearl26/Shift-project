@@ -501,6 +501,18 @@ class Crusher(Component):
     """
 
 
+@dataclass
+class Slide(Component):
+    """
+    Solid body that goes into its ceiling and comes down again, for doors: it stops everybody, a block
+    holds it, and it crushes. Something else, a script, says when it opens.
+    """
+    open: bool = False
+    full: int = 0                   # px it is high once closed, and where its top is: known from the first tick
+    top: int = 0
+    moving: bool = False
+
+
 # ----- Collision box Components ----- #
 @dataclass
 class CameraFollow(Component):

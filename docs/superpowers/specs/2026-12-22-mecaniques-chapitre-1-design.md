@@ -147,11 +147,23 @@ menu principal.
 
 | Approche | Avantages | Couts |
 |---|---|---|
-| Scripts d'entites existants | presque rien a ecrire dans le moteur | chaque porte demande un script ; relier deux entites passe par des variables, facile a casser |
-| **Entites toutes faites, reliees par leur nom** (retenue, **[choix]**) | on pose, on relie, ca marche ; l'editeur peut verifier | de nouveaux composants et de nouveaux ecrans dans l'editeur |
+| **Scripts d'entites et commandes generales** (retenue, **[Franck]**) | chaque mecanisme se lit et se change dans l'editeur ; les commandes servent a d'autres entites | quelques commandes et conditions de plus dans le langage |
+| Entites toutes faites, un composant par mecanisme | on pose, on relie, ca marche ; l'editeur peut verifier | de nouveaux composants et de nouveaux ecrans dans l'editeur |
 | Cinematiques qui changent des cases | existe deja pour les barreaux | arrete le jeu a chaque porte ; ne sait pas refermer |
 
-Les scripts restent utilisables a cote. Une condition « le mecanisme X est actif » leur est ajoutee.
+Un composant n'est cree que s'il est necessaire et plus pertinent qu'un script **[Franck]**. Il n'y en a qu'un ici,
+`Slide` : ce qui coulisse change de taille a chaque instant et peut ecraser. Leviers, plaques, portes et cles sont des
+modeles de scripts, regles par leurs reglages : on les pose et on les relie sans ecrire d'actions.
+
+### Teleporter
+
+Une commande generale met le joueur, ou l'entite elle-meme, a un endroit du niveau. Le joueur peut aussi aller dans un
+autre niveau, a un endroit choisi ou a son depart. **[Franck]**
+
+- Si la place est prise, c'est la plus proche qui est libre. Sora suit Kael, et l'image ne glisse pas d'un endroit a
+  l'autre. **[choix]**
+- Recommencer ramene a l'endroit d'arrivee, sans la cinematique d'ouverture. **[choix]**
+- L'editeur signale un niveau absent. **[choix]**
 
 ### Portes
 

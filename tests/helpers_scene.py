@@ -22,6 +22,7 @@ from game_libs import config
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.header import ComponentTypes as C
 from game_libs.level_session import LevelSession
+from game_libs.managers.audio import AudioManager
 from game_libs.managers.event import EventManager
 
 DT = 1.0 / config.TPS_MAX
@@ -167,6 +168,11 @@ def run(session: LevelSession, seconds: float) -> None:
     """Let the game go on, one tick at a time."""
     for _ in range(round(seconds / DT)):
         session.update(DT + 1e-9)
+
+
+def listen() -> None:
+    """The sounds of a long test are over: nothing plays them while it runs."""
+    AudioManager.session.render(4800)
 
 
 def pos(session: LevelSession, id: str) -> tuple[float, float]:

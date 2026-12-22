@@ -34,7 +34,7 @@ from .entity_rules import CAPABILITIES, capabilities, display_name, effective
 from .model import PLAYER, Document, EditorModel, tile_size
 from .scene_checks import SOUNDS, check_levels, check_scene
 from .script_model import CHANGES
-from .scripts import Needs, ScriptError, needs, points, settings
+from .scripts import Needs, ScriptError, linked, needs, points, settings, switches
 from .sentences import block_text, incomplete
 from .speech import Speech, answers_in, finder, gotos, paragraphs, read as read_speeches
 from .storage import StorageError
@@ -98,6 +98,9 @@ class _Checker:
         self.rings: set[frozenset[str]] = set()             # scenes going round, already said
         self._broken: dict[str, bool] = {}      # behaviours already checked -> the game cannot read them
         self.problems: list[Problem] = []
+        self._run: list[tuple[int, str, str, dict, _Found]] = []    # entities with a script: name shown, text, settings
+        self._given: list[tuple[str, str]] = []             # objects, by the entities of the level
+        self._taken: list[tuple[str, str, str, _Found]] = []
         self._files: dict[tuple[str, str], dict | str] = {}
         self._scripts: dict[tuple[str, str], Needs | None] = {}
         self._lists: dict[str, list[str]] = {}
@@ -111,6 +114,7 @@ class _Checker:
         self._sounds(tilemap.data)
         for index in (PLAYER, *range(len(self.model.entities()))):
             self._entity(index, tiles)
+        self._devices()
         if opened is not None and opened not in self._broken:
             self._opened(opened)
         first = self.model.level.data.get("cinematic")
@@ -240,6 +244,33 @@ class _Checker:
         if tiles is not None:
             self._place("Le joueur" if index == PLAYER else shown, box, found, tiles)
 
+    def _devices(self) -> None:
+        """What waits for mechanisms has some, a mechanism is of use, and an object taken can be found."""
+        model = self.model
+        useful = {model.id_of(index) for index, _, text, _, _ in self._run if switches(text)} - {""}
+        waited: set[str] = set()
+        for _, shown, text, args, found in self._run:
+            setting = linked(text)
+            if setting:
+                ids = str(args.get(setting) or "").split()
+                waited.update(ids)
+                if not ids:
+                    found.warn(f"{shown} n'est relie a aucun mecanisme : choisissez un levier ou une plaque.")
+                elif not useful.issuperset(ids):
+                    found.warn(f"{shown} est relie a un mecanisme qui n'existe plus.")
+        texts = [content["text"].replace(" ", "") for (kind, _), content in self._files.items()
+                 if kind == "ai_script" and isinstance(content, dict)]
+        for index, shown, text, _, found in self._run:
+            id = model.id_of(index)
+            if switches(text) and (not id or id not in waited and not any(f"device_active({id})" in one for one in texts)):
+                found.warn(f"{shown} n'est relie a rien.")
+        left = list(self._given)
+        for item, look, shown, found in self._taken:        # each one is used once
+            if (item, look) in left:
+                left.remove((item, look))
+            else:
+                found.warn(f"Il manque l'objet « {item} {look} » pour {shown}.")
+
     def _sprite(self, name: str, found: _Found) -> None:
         sheet = self._read("spritesheet", name, found)
         if sheet is not None and not self._exists(config.SPRITES_FOLDER, str(sheet.get("image"))):
@@ -260,7 +291,7 @@ class _Checker:
         args = ai.get("args") or {}
         places = {end: label for x, y, label in points(script["text"]) for end in (x, y)}
         for setting in settings(script["text"]):
-            if args.get(setting.name, setting.default) is None:
+            if args.get(setting.name, setting.default) is None and setting.type != "devices":
                 asked = places.get(setting.name, setting.text)
                 found.block(f"Donnez une valeur a « {asked} » pour {shown}.")
                 return
@@ -271,7 +302,11 @@ class _Checker:
         if needed is None:
             found.block(f"Le comportement « {said} » de {shown} est illisible.")
             return
-        for capability, verb in (("walk", "se deplace"), ("jump", "saute")):
+        if found.entity is not None and found.entity != PLAYER:
+            self._run.append((found.entity, shown, script["text"], args, found))
+            self._given.extend(needed.gives)
+            self._taken.extend((*one, shown, found) for one in needed.takes)
+        for capability, verb in (("walk", "se deplace"), ("jump", "saute"), ("slide", "coulisse")):
             if capability in needed.capabilities - able and not (capability == "walk" and "fly" in able):
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
         for unknown in sorted(needed.unknown):
@@ -284,6 +319,8 @@ class _Checker:
             self._scene(scene, found.entity)
         for sound in sorted(needed.sounds - set(self.names("se"))):
             found.warn(f"Le son « {sound} » est introuvable.")
+        for level in sorted(needed.levels - set(self.names("level")) - {self.model.level.name}):
+            found.warn(f"{shown} envoie le joueur au niveau « {level} », qui est introuvable.")
         for point in needed.destinations if tiles is not None else ():
             where = self._wrong_place(*point, 0, 0, tiles)
             if where:

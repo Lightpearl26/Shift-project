@@ -17,6 +17,9 @@ KINDS: frozenset[str] = frozenset((
     "point",        # x, and y in the parameter named "y"
     "sound", "dialog", "cinematic",
     "variable",     # name of something remembered by the entity
+    "device", "devices",    # name of an entity that becomes active, or several
+    "look",         # row of an image
+    "level",        # name of a level, "here" for this one
     "operator", "choice",
     "text",         # one word
     "value",        # a number, yes, no or a word
@@ -64,6 +67,8 @@ def phrase_of(name: str, params: dict, phrases: tuple[Phrase, ...]) -> Phrase | 
 _DISTANCE = Param("Distance", "number", 200, "px")
 _STEP = Param("Distance", "number", 48, "px", lo=1)
 _OPERATOR = Param("Comparaison", "operator", "==", choices=OPERATORS)
+_ITEM = Param("Image de l'objet", "text", "cle")
+_LOOK = Param("Apparence", "look", "rouge")
 _VARIABLE = Param("Nom", "variable", "memoire")
 _FLAG = Param("Etat", "choice", "ON_GROUND", choices=tuple((name, name) for name in (
     "ON_GROUND", "WALL_STICKING", "CROUCHING", "HANGING", "WALKING", "RUNNING", "JUMPING", "DASHING",
@@ -89,6 +94,21 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("play_sound", "Jouer le son {name}", "Paroles et sons", {"name": Param("Son", "sound")}),
     Phrase("set_variable", "Retenir {name} = {value}", "Memoire",
            {"name": _VARIABLE, "value": Param("Valeur", "value", True)}),
+    Phrase("set_active", "Devenir {value}", "Mecanismes", {
+        "value": Param("Etat", "choice", True, choices=((True, "actif"), (False, "inactif")))}),
+    Phrase("countdown", "Compter {duration} en montrant le temps qui reste", "Mecanismes",
+           {"duration": Param("Duree", "number", 5.0, "s", hi=3600)}),
+    Phrase("slide", "Coulisser pour {open}", "Mecanismes", {
+        "open": Param("Sens", "choice", True, choices=((True, "s'ouvrir"), (False, "se refermer")))}),
+    Phrase("give_item", "Donner au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK}),
+    Phrase("take_item", "Reprendre au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK}),
+    Phrase("show_look", "Prendre l'apparence {look}", "Objets", {"look": _LOOK}),
+    Phrase("vanish", "Disparaitre", "Objets"),
+    Phrase("teleport", "Teleporter {who} dans {to}, en {x}", "Deplacement", {
+        "who": Param("Qui", "choice", "player", choices=(("player", "le joueur"), ("me", "moi"))),
+        "to": Param("Niveau", "level", "here"), "x": Param("Endroit", "point")}),
+    Phrase("teleport", "Envoyer le joueur au depart de {to}", "Deplacement", {"to": Param("Niveau", "level", "here")},
+           {"who": "player", "x": "start"}),
     Phrase("change_state", "{value} l'etat {flag}", ADVANCED, {
         "value": Param("Action", "choice", "add", choices=(("add", "Ajouter"), ("remove", "Retirer"))),
         "flag": _FLAG}),
@@ -112,6 +132,14 @@ CONDITIONS: tuple[Phrase, ...] = (
     Phrase("line_of_sight", "je vois le joueur", "Joueur"),
     Phrase("action_pressed", "le joueur appuie sur Action pres de moi, a moins de {distance}", "Joueur",
            {"distance": Param("Distance", "number", 96, "px")}),
+    Phrase("device_active", "le mecanisme {device} est actif", "Decor", {"device": Param("Mecanisme", "device")}),
+    Phrase("devices_active", "{any} ces mecanismes actifs : {devices}", "Decor", {
+        "any": Param("Combien", "choice", False, choices=((False, "tous"), (True, "un seul de"))),
+        "devices": Param("Mecanismes", "devices")}),
+    Phrase("is_active", "je suis actif", "Decor"),
+    Phrase("weighed", "le joueur ou un bloc pese sur moi", "Decor"),
+    Phrase("touches_player", "le joueur me touche", "Joueur"),
+    Phrase("has_item", "le joueur a l'objet {item} {look}", "Joueur", {"item": _ITEM, "look": _LOOK}),
     Phrase("collision_at", "je touche {direction}", "Decor", {"direction": _SIDE}),
     Phrase("variable", "je n'ai pas pu arriver", "Deplacement",
            fixed={"name": "move_failed", "operator": "==", "value": True}),
