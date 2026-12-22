@@ -35,6 +35,16 @@ def pytest_collection_modifyitems(config, items) -> None:
             item.add_marker(skip)
 
 
+@pytest.fixture(autouse=True)
+def stay_home(monkeypatch):
+    """No test asks the real router anything, nor listens to other computers."""
+    from game_libs.net import doorway, link
+    monkeypatch.setattr(doorway, "SSDP", ("127.0.0.1", 9))
+    monkeypatch.setattr(doorway, "WAIT", 0.1)
+    monkeypatch.setattr(link, "ANYWHERE", ("127.0.0.1", "::1"))
+    monkeypatch.setattr(link, "EVERYONE", "127.0.0.1")
+
+
 @pytest.fixture(scope="session")
 def window():
     """Hidden 1920x1080 window; a neutral virtual pad hides any real pad in slot 0."""

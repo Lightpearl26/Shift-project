@@ -10,39 +10,32 @@ ________________________________________________________________________________
 """
 
 # import built-in modules
-import struct
+import zlib
 
 # import external modules
 import pytest
 
 # import game_libs
-from game_libs.net.protocol import MAX_SIZE, Decoder, ProtocolError, encode, fingerprint
+from game_libs.net.protocol import MAX_SIZE, ProtocolError, fingerprint, pack, unpack
 
 
-def _framed(body: bytes) -> bytes:
-    return struct.pack(">I", len(body)) + body
-
-
-def test_messages_survive_any_cut() -> None:
-    sent = [{"kind": "state", "x": 1.5}, {"kind": "keys", "text": "\u00e9 « »"}]
-    data, decoder, got = b"".join(map(encode, sent)), Decoder(), []
-    for i in range(len(data)):
-        got += decoder.feed(data[i:i + 1])
-    assert got == sent
-    assert Decoder().feed(data) == sent
+def test_a_message_comes_out_as_it_went_in() -> None:
+    message = {"kind": "state", "x": 1.5, "text": "\u00e9 « »"}
+    assert unpack(pack(message)) == message
 
 
 @pytest.mark.parametrize("data", [
-    struct.pack(">I", MAX_SIZE + 1), _framed(b"{oops"), _framed(b"[1]"), _framed(b'{"kind": 3}'), _framed(b"\xff\xfe"),
-    _framed(b"[" * 100_000), _framed(b'{"kind": "state", "x": NaN}')])
+    b"", b"oops", zlib.compress(b"{oops"), zlib.compress(b"[1]"), zlib.compress(b'{"kind": 3}'), zlib.compress(b"\xff\xfe"),
+    zlib.compress(b"[" * 100_000), zlib.compress(b'{"kind": "state", "x": NaN}'), pack({"kind": "state"})[:-3],
+    zlib.compress(b" " * (MAX_SIZE + 1))])
 def test_a_bad_message_is_refused(data) -> None:
     with pytest.raises(ProtocolError):
-        Decoder().feed(data)
+        unpack(data)
 
 
 def test_a_message_too_long_is_not_sent() -> None:
     with pytest.raises(ProtocolError):
-        encode({"kind": "state", "text": "a" * MAX_SIZE})
+        pack({"kind": "state", "text": "a" * MAX_SIZE})
 
 
 def test_fingerprint_sees_content_not_line_ends(tmp_path) -> None:

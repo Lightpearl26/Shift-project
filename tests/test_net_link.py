@@ -11,7 +11,6 @@ ________________________________________________________________________________
 
 # import built-in modules
 import socket
-import struct
 from time import monotonic, sleep
 
 # import external modules
@@ -19,8 +18,9 @@ import pytest
 
 # import game_libs
 from game_libs.net import link as net
-from game_libs.net.link import Link, Listener, connect
-from game_libs.net.protocol import encode
+from game_libs.net import session
+from game_libs.net.link import Link, Listener, connect, join
+from game_libs.net.share import CodeError, make
 
 
 def soon(test, limit: float = 2.0):
@@ -39,17 +39,17 @@ def listener():
     one.close()
 
 
-def pair(listener: Listener, delay: float = 0.0) -> tuple[Link, Link]:
+def pair(listener: Listener, delay: float = 0.0, loss: float = 0.0) -> tuple[Link, Link]:
     """(that of the host, that of the guest)"""
-    guest = connect("127.0.0.1", listener.port, delay)
-    host = soon(listener.accept)
-    soon(lambda: guest.alive)
+    guest = connect("127.0.0.1", listener.port, delay, loss)
+    host = soon(listener.accept, 4)
+    soon(lambda: guest.alive, 4)
     return host, guest
 
 
-def received(link: Link, count: int) -> list[dict]:
+def received(link: Link, count: int, limit: float = 2.0) -> list[dict]:
     got = []
-    soon(lambda: got.extend(link.poll()) or len(got) >= count)
+    soon(lambda: got.extend(link.poll()) or len(got) >= count, limit)
     return got
 
 
@@ -60,6 +60,17 @@ def test_both_ways_in_order(listener) -> None:
         host.send(message)
         guest.send(message)
     assert received(host, 200) == received(guest, 200) == sent
+
+
+def test_a_bad_network_loses_nothing_sure(listener) -> None:
+    host, guest = pair(listener, delay=0.05, loss=0.2)
+    for n in range(40):
+        guest.send({"kind": "x", "n": n})
+        host.send({"kind": "state", "n": n}, sure=False)
+        sleep(0.02)
+    assert [m["n"] for m in received(host, 40, 4)] == list(range(40))
+    states = [m["n"] for m in guest.poll()]
+    assert states == sorted(set(states)) and len(states) > 10
 
 
 def test_a_second_player_is_refused(listener) -> None:
@@ -77,114 +88,161 @@ def test_another_version_is_refused(listener) -> None:
     assert guest.reason == "Les deux jeux n'ont pas la meme version" and listener.accept() is None
 
 
-def test_nobody_there(listener) -> None:
-    port = listener.port
-    listener.close()
-    guest = connect("127.0.0.1", port)
+def test_nobody_there(monkeypatch) -> None:
+    monkeypatch.setattr(net, "ARRIVAL", 0.6)
+    guest = connect("127.0.0.1", 9)
     assert guest.connecting and not guest.alive
-    soon(lambda: guest.reason, 5)
-    assert guest.reason == "Aucune partie a cette adresse" and not guest.connecting
+    soon(lambda: guest.reason)
+    assert guest.reason == "Aucune partie ne repond" and not guest.connecting
 
 
 def test_an_address_that_is_none() -> None:
     guest = connect("pas une adresse", 1)
     soon(lambda: guest.reason, 5)
-    assert guest.reason == "Aucune partie a cette adresse"
+    assert guest.reason == "Aucune partie ne repond"
+
+
+def test_giving_up_while_calling() -> None:
+    guest = connect("127.0.0.1", 9)
+    guest.close()
+    guest.wait(1)
+    assert guest.reason and not guest.connecting
 
 
 def test_closing_says_why(listener) -> None:
     host, guest = pair(listener)
-    guest.send({"kind": "x"})                   # not read by the host
     host.close("La partie est terminee")
+    assert not host.alive
     soon(lambda: guest.reason)
-    assert guest.reason == "La partie est terminee" and not guest.alive and not host.alive
+    assert guest.reason == "La partie est terminee" and not guest.alive
     guest.send({"kind": "x"})                   # nobody is there: nothing happens
 
 
 def test_what_was_sent_before_closing_arrives(listener) -> None:
-    host, guest = pair(listener, delay=0.1)
-    for n in range(50):
+    host, guest = pair(listener, delay=0.05)
+    for n in range(20):
         guest.send({"kind": "x", "n": n})
     guest.close()
-    assert len(received(host, 50)) == 50
+    assert len(received(host, 20)) == 20
     soon(lambda: not host.alive)
-
-
-def test_a_cut_is_seen(listener) -> None:
-    host, guest = pair(listener)
-    guest._socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
-    guest._socket.close()                       # as when the game is killed
-    soon(lambda: not host.alive)
-    assert host.reason == "La connexion est perdue"
 
 
 def test_silence_is_a_cut(listener, monkeypatch) -> None:
     host, guest = pair(listener)
-    monkeypatch.setattr(net, "PING", 60.0)
+    monkeypatch.setattr(session, "PING", 60.0)
     monkeypatch.setattr(net, "SILENCE", 0.3)
-    soon(lambda: not host.alive and not guest.alive)
-    assert host.reason == "La connexion est perdue"
+    host.send({"kind": "x"})                    # both threads see the new times
+    guest.send({"kind": "x"})
+    soon(lambda: host.reason and guest.reason)
+    assert host.reason == guest.reason == "La connexion est perdue"
 
 
 def test_a_quiet_link_lives(listener, monkeypatch) -> None:
-    monkeypatch.setattr(net, "PING", 0.05)
+    monkeypatch.setattr(session, "PING", 0.05)
     host, guest = pair(listener)
     sleep(0.1)
     monkeypatch.setattr(net, "SILENCE", 0.4)
-    sleep(1)
+    sleep(0.8)
     assert host.alive and guest.alive and host.poll() == [] == guest.poll()
 
 
-@pytest.mark.parametrize("data", [b"GET / HTTP/1.1\r\n\r\n", encode({"kind": "keys"}), encode({"kind": "hello"}),
-                                  encode({"kind": "hello", "version": [], "files": {}})])
-def test_a_stranger_is_dropped(listener, data) -> None:
-    with socket.create_connection(("127.0.0.1", listener.port)) as stranger:
-        stranger.settimeout(2)
-        stranger.sendall(data)
-        try:
-            while stranger.recv(1000):
-                pass
-        except ConnectionError:
-            pass
-    assert listener.accept() is None
-    pair(listener)
-
-
-def test_a_bad_message_ends_the_link(listener) -> None:
+def test_strangers_change_nothing(listener) -> None:
     host, guest = pair(listener)
-    guest._socket.sendall(b"\xff" * 8)
-    soon(lambda: not host.alive and not guest.alive)
-    assert host.reason == "La connexion est perdue"
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as stranger:
+        for data in (b"", b"GET / HTTP/1.1", b"ShM1234" + b"\0" * 40, b"ShM" + host._session.id + b"\0" * 40,
+                     b"ShA{}", b"ShH[1]", b'ShA{"nonce":"a","question":"b"}', b"\xff" * 1500, b'ShB' + host._session.id):
+            stranger.sendto(data, ("127.0.0.1", listener.port))
+        stranger.settimeout(0.2)
+        with pytest.raises(OSError):            # not a word
+            stranger.recv(2000)
+    guest.send({"kind": "x"})
+    assert received(host, 1) and host.alive and guest.alive
+
+
+def test_never_more_is_answered_than_was_asked(listener) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as stranger:
+        stranger.settimeout(1)
+        hello = net._write(net.HELLO, nonce="a" * 32)
+        stranger.sendto(hello, ("127.0.0.1", listener.port))
+        assert len(stranger.recv(2000)) <= len(hello)
 
 
 def test_a_guest_can_come_back(listener) -> None:
     host, guest = pair(listener)
     guest.close()
-    soon(lambda: not host.alive)
+    soon(lambda: host.reason)
     again, back = pair(listener)
     assert again is not host and again.alive and back.alive
 
 
-def test_send_never_waits(listener) -> None:
-    raw = socket.create_connection(("127.0.0.1", listener.port))
-    raw.sendall(encode({"kind": "hello", "version": net.VERSION, "files": listener.files}))
-    host = soon(listener.accept)
+def test_sending_never_waits(listener) -> None:
+    host, _ = pair(listener)
     start = monotonic()
-    for n in range(2000):
-        host.send({"kind": "x", "text": "a" * 1000})
+    for n in range(200):
+        host.send({"kind": "state", "text": "a" * 1000}, sure=False)
     assert monotonic() - start < 0.5
-    raw.close()
 
 
 def test_what_nobody_reads_does_not_pile_up(listener) -> None:
     host, guest = pair(listener)
     for n in range(net.WAITING + 100):
         guest.send({"kind": "x", "n": n})
-    soon(lambda: host._inbox and host._inbox[-1]["n"] == net.WAITING + 99)
+    soon(lambda: host._inbox and host._inbox[-1]["n"] == net.WAITING + 99, 4)
     kept = host.poll()
     assert len(kept) == net.WAITING and kept[-1]["n"] == net.WAITING + 99
 
 
+# ----- With a code ----- #
+def test_the_code_opens_the_game(listener, monkeypatch) -> None:
+    listener.code = make("127.0.0.1")
+    monkeypatch.setattr(net, "read_code", lambda code: ("127.0.0.1", listener.port))
+    monkeypatch.setattr(net, "EVERYONE", "127.0.0.1")
+    guest = join(listener.code.lower())
+    assert soon(listener.accept).alive and soon(lambda: guest.alive)
+    guest.send({"kind": "x"})
+    assert received(listener._player, 1)
+
+
+def test_a_neighbour_is_found_without_the_router(listener, monkeypatch) -> None:
+    listener.code = make("82.64.12.9")
+    monkeypatch.setattr(net, "read_code", lambda code: ("192.0.2.1", listener.port))       # nobody there
+    monkeypatch.setattr(net, "EVERYONE", "127.0.0.1")
+    guest = join(listener.code)
+    assert soon(listener.accept) and soon(lambda: guest.alive)
+
+
+@pytest.mark.parametrize("asked", ["ABCDEF", None])
+def test_without_the_code_nobody_comes(listener, asked) -> None:
+    listener.code = asked
+    guest = connect("127.0.0.1", listener.port)
+    soon(lambda: guest.reason)
+    assert guest.reason == "Ce code n'est plus valable" and listener.accept() is None
+
+
+def test_guessing_takes_time(listener, monkeypatch) -> None:
+    monkeypatch.setattr(net, "ARRIVAL", 0.8)
+    listener.code = "ABCDEF"
+    guests = [connect("127.0.0.1", listener.port) for _ in range(12)]
+    soon(lambda: all(guest.reason for guest in guests), 4)
+    assert sum(guest.reason == "Ce code n'est plus valable" for guest in guests) <= net.GUESSES + 2
+
+
+def test_what_is_not_a_code_is_said_at_once() -> None:
+    with pytest.raises(CodeError):
+        join("ABC")
+
+
+def test_ipv6_comes_too(monkeypatch) -> None:
+    monkeypatch.setattr(net, "ANYWHERE", ("127.0.0.1", "::1"))
+    host = Listener(0)
+    try:
+        host.code = ""
+        guest = connect("::1", host.port)
+        assert soon(host.accept) and soon(lambda: guest.alive)
+    finally:
+        host.close()
+
+
 def test_a_busy_port_is_said(listener) -> None:
     with pytest.raises(OSError):
-        Listener(listener.port, local=False)
+        Listener(listener.port, local=True)

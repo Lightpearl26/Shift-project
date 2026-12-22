@@ -4,8 +4,12 @@
 game_libs.net.link
 ___________________________________________________________________________________________________
 Description:
-    The link between two games. Each lives in a thread of its own, so that neither the picture nor
-    the loading of a level ever waits for the network, nor stops it.
+    The link between two games, over UDP. Each side has a thread of its own, so that neither the
+    picture nor the loading of a level ever waits for the network, nor stops it.
+
+    Before anything else, the guest says hello, the host answers with a question that only who has
+    the code can answer, and which proves the guest is where it says. The host keeps nothing about
+    a stranger until then.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -13,30 +17,151 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from collections import deque
+from hashlib import sha256
+import hmac
+from hmac import compare_digest
+from random import random
 import select
+from secrets import token_bytes, token_hex
 import socket
-from threading import Lock, Thread
+from threading import Event, RLock, Thread
 from time import monotonic
 import traceback
 from typing import Callable
 
 # import game_libs
 from .. import logger
-from .protocol import PORT, VERSION, Decoder, ProtocolError, encode, fingerprint
+from .protocol import PORT, VERSION, ProtocolError, fingerprint, read, write
+from .session import HEADER, MAGIC, Session
+from .share import WIDE, clean, prove
+from .share import read as read_code
 
 SILENCE: float = 5.0        # seconds without news after which the other game is lost
-PING: float = 1.0           # seconds without anything to say after which it says so
-ARRIVAL: float = 4.0        # seconds given to reach the other computer
-FAREWELL: float = 0.5       # seconds given to the last messages to leave
-WAITING: int = 400          # messages kept until poll(): the last ones, each tells everything
-TOO_LATE: int = 4 << 20     # bytes waiting to be sent when the other game is too slow
-STRANGERS: int = 8          # who has not said who they are yet, at most
+ARRIVAL: float = 4.0        # seconds given to the host to answer
+RETRY: float = 0.25         # seconds between two calls of the guest
+WAITING: int = 400          # messages kept until poll(), the last ones
+GUESSES: float = 5.0        # codes that may be tried in a row; then one a second
+COOKIE: float = 10.0        # seconds a question is good for, at least
+HOSTS: int = 4              # that may answer a guest calling the whole house
+CALL: int = 200             # bytes of a hello: the host never answers with more than it was sent
+ANYWHERE: tuple[str, str] = ("", "::")      # where a game open to others listens
+EVERYONE: str = "255.255.255.255"
 
+HELLO, QUESTION, ANSWER, WELCOME, REFUSED = b"H", b"Q", b"A", b"W", b"R"        # kinds of datagram
 FULL: str = "La partie est deja complete"
 OTHER_VERSION: str = "Les deux jeux n'ont pas la meme version"
 LOST: str = "La connexion est perdue"
 OVER: str = "La partie est terminee"
-NOBODY: str = "Aucune partie a cette adresse"
+NOBODY: str = "Aucune partie ne repond"
+WRONG_CODE: str = "Ce code n'est plus valable"
+
+Place = tuple[socket.socket, tuple]         # the socket to use, and the address of the other game
+
+
+# ----- Wire class ----- #
+class Wire:
+    """Wire object: some sockets, and a network as bad as asked, to test."""
+
+    def __init__(self, sockets: list[socket.socket], delay: float = 0.0, loss: float = 0.0) -> None:
+        """
+        Args:
+            - sockets (list): Those to listen to.
+            - delay (float): Seconds each datagram is kept, both ways.
+            - loss (float): Share of the datagrams that never arrive, both ways.
+        """
+        self._sockets, self._delay, self._loss = sockets, delay, loss
+        self._late: deque[tuple[float, bool, bytes, Place]] = deque()       # (when, it leaves, data, place)
+        self._bell, self._ear = socket.socketpair()
+        for one in (*sockets, self._bell, self._ear):
+            one.setblocking(False)
+
+    def ring(self) -> None:
+        """Have receive() return at once, from any thread."""
+        try:
+            self._bell.send(b"!")
+        except OSError:                     # already ringing, or over
+            pass
+
+    def send(self, data: bytes, place: Place) -> None:
+        """Send a datagram; nobody knows whether it arrives."""
+        self._carry(True, data, place, [])
+
+    def _carry(self, leaves: bool, data: bytes, place: Place, arrived: list) -> None:
+        if self._loss and random() < self._loss:
+            return
+        if self._delay:
+            self._late.append((monotonic() + self._delay, leaves, data, place))
+        elif leaves:
+            self._leave(data, place)
+        else:
+            arrived.append((data, place))
+
+    @staticmethod
+    def _leave(data: bytes, place: Place) -> None:
+        try:
+            place[0].sendto(data, place[1])
+        except OSError:                     # no way there now: as if it was lost
+            pass
+
+    def receive(self, wait: float) -> list[tuple[bytes, Place]]:
+        """What comes within some seconds, or before ring()."""
+        if self._late:
+            wait = min(wait, self._late[0][0] - monotonic())
+        arrived: list[tuple[bytes, Place]] = []
+        for one in select.select([*self._sockets, self._ear], [], [], max(0.0, wait))[0]:
+            if one is self._ear:
+                one.recv(4096)
+                continue
+            for _ in range(100):
+                try:
+                    data, sender = one.recvfrom(2048)
+                except BlockingIOError:
+                    break
+                except OSError:             # Windows says here that an earlier one found nobody
+                    continue
+                self._carry(False, data, (one, sender), arrived)
+        while self._late and self._late[0][0] <= monotonic():
+            _, leaves, data, place = self._late.popleft()
+            if leaves:
+                self._leave(data, place)
+            else:
+                arrived.append((data, place))
+        return arrived
+
+    def close(self) -> None:
+        """Nothing passes any more."""
+        while self._late:
+            _, leaves, data, place = self._late.popleft()
+            if leaves:
+                self._leave(data, place)
+        for one in (*self._sockets, self._bell, self._ear):
+            one.close()
+
+
+# ----- Handshake ----- #
+def _write(kind: bytes, **values: object) -> bytes:
+    data = MAGIC + kind + write(values)
+    return data.ljust(CALL) if kind == HELLO else data
+
+
+def _read(data: bytes) -> tuple[bytes, dict[str, object]]:
+    """(kind, values) of a datagram of the handshake; an empty kind when it is not one."""
+    kind = data[2:3]
+    if data[:2] != MAGIC or kind not in (HELLO, QUESTION, ANSWER, WELCOME, REFUSED):
+        return b"", {}
+    try:
+        values = read(data[3:])
+    except ProtocolError:
+        return b"", {}
+    if not isinstance(values, dict) or any(not isinstance(value, str) or len(value) > 200 for value in values.values()):
+        return b"", {}
+    return kind, values
+
+
+def _session(code: str, about: str, host: bool) -> Session:
+    """What both games build from the question once they agree."""
+    key = hmac.new(b"key" + code.encode("utf-8"), about.encode("utf-8"), sha256).digest()
+    return Session(sha256(about.encode("utf-8")).digest()[:4], key, host)
 
 
 # ----- Link class ----- #
@@ -44,51 +169,36 @@ class Link:
     """
     Link object
 
-    send() and poll() never wait. Nothing arrives any more once it is not alive.
+    send(), poll() and close() never wait. Nothing arrives any more once it is not alive.
 
     Attributes:
         - alive (bool): Both games have agreed, and hear each other.
         - reason (str): Why it is over, or could not be; empty before.
     """
 
-    def __init__(self, sock: socket.socket | None, delay: float = 0.0, judge: Callable[[Link, dict], str] | None = None,
-                 address: tuple[str, int] | None = None) -> None:
-        """
-        Args:
-            - sock (socket | None): Already connected, on the side of the host.
-            - delay (float): Seconds each message is kept before it leaves, to test.
-            - judge (Callable): Side of the host: why who says hello is refused, or an empty text.
-            - address (tuple[str, int]): Side of the guest: where the host is.
-        """
+    def __init__(self) -> None:
         self.alive: bool = False
         self.reason: str = ""
-        self._socket: socket.socket | None = sock
-        self._delay: float = delay
-        self._judge, self._address = judge, address
+        self._session: Session | None = None
+        self._place: Place | None = None
         self._inbox: deque[dict] = deque(maxlen=WAITING)
-        self._outbox: deque[tuple[float, bytes]] = deque()      # (when it leaves, message)
-        self._waiting: int = 0                                  # bytes of the outbox
-        self._bye: str | None = None                            # close() was called
-        self._lock: Lock = Lock()
-        self._bell, self._ear = socket.socketpair()             # wakes the thread up
-        self._bell.setblocking(False)
-        self._thread: Thread = Thread(target=self._live, name="link", daemon=True)
-        self._thread.start()
+        self._heard: float = monotonic()
+        self._bye: str | None = None            # close() was called
+        self._lock: RLock = RLock()
+        self._over: Event = Event()
+        self._ring: Callable[[], None] = lambda: None
 
     @property
     def connecting(self) -> bool:
         """Nobody has answered yet."""
-        return not self.alive and not self.reason
+        return not self.alive and not self.reason and self._bye is None
 
     # ----- For the game ----- #
-    def send(self, message: dict) -> None:
-        """Send a message as soon as possible; nothing happens when the link is over."""
-        if self.reason or self._bye is not None:
-            return
-        data = encode(message)
+    def send(self, message: dict, sure: bool = True) -> None:
+        """Send a message now; one that is not sure may be lost. Nothing happens when the link is not alive."""
         with self._lock:
-            self._outbox.append((monotonic() + self._delay, data))
-            self._waiting += len(data)
+            if self.alive:
+                self._session.send(message, sure)
         self._ring()
 
     def poll(self) -> list[dict]:
@@ -99,137 +209,139 @@ class Link:
         return messages
 
     def close(self, reason: str = "") -> None:
-        """End the link once what was sent has left, and tell the other game why."""
+        """End the link, and tell the other game why."""
         if self._bye is None:
-            self._bye = reason or LOST
+            self._bye, self.alive = reason or LOST, False
             self._ring()
-        self._thread.join(2 * FAREWELL)
-        self.alive = False
 
-    def _ring(self) -> None:
-        try:
-            self._bell.send(b"!")
-        except OSError:                     # already ringing, or over
-            pass
+    def wait(self, seconds: float) -> None:
+        """Before leaving the game: give the last words time to leave."""
+        self._over.wait(seconds)
 
-    # ----- Thread ----- #
-    def _live(self) -> None:
-        reason = LOST
+    # ----- For the thread ----- #
+    def _start(self, session: Session, place: Place) -> None:
+        with self._lock:
+            self._session, self._place, self._heard = session, place, monotonic()
+            self.alive = self._bye is None
+
+    def _end(self, reason: str) -> None:
+        self.reason, self.alive = self.reason or reason, False
+        self._over.set()
+
+    def _hear(self, data: bytes, place: Place) -> None:
+        """Take a datagram; one that does not come from the other game does not count."""
         try:
-            if self._socket is None:
-                self._socket = self._reach()
-                if self._socket is None:
-                    reason = NOBODY
-                    return
-            self._socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            self._socket.setblocking(False)
-            reason = self._talk()
+            with self._lock:
+                messages = self._session.receive(data)
         except ProtocolError as e:
             logger.warning(f"[Link] {e}")
-        except (OSError, ValueError):       # cut; ValueError: the socket was closed
+            self.close()
+            return
+        if messages is None:
+            return
+        self._heard, self._place = monotonic(), place       # its router may have moved it
+        self._inbox.extend(messages)
+        if self._session.over is not None:
+            self._end(self._session.over or LOST)
+
+    def _speak(self, wire: Wire) -> float:
+        """Send what has to be; how long nothing else will."""
+        now = monotonic()
+        if self._bye is None and now - self._heard >= SILENCE:
+            self._end(LOST)
+        if self.reason:
+            return 0.0
+        with self._lock:
+            out = self._session.datagrams(now) if self._bye is None else self._session.farewell(self._bye)
+            wait = min(self._session.due(now), self._heard + SILENCE - now)
+        for data in out:
+            wire.send(data, self._place)
+        if self._bye is not None:
+            self._end(self._bye)
+        return wait
+
+
+# ----- Guest ----- #
+class _Guest(Link):
+    """The link on the side of who joins."""
+
+    def __init__(self, target: tuple[str, int], code: str, delay: float, loss: float) -> None:
+        super().__init__()
+        self._target, self._code, self._bad = target, code, (delay, loss)
+        Thread(target=self._live, name="guest", daemon=True).start()
+
+    def _live(self) -> None:
+        wire, reason = None, NOBODY
+        try:
+            family, _, _, _, address = socket.getaddrinfo(*self._target, type=socket.SOCK_DGRAM)[0]
+            sock = socket.socket(family, socket.SOCK_DGRAM)
+            wire = Wire([sock], *self._bad)
+            self._ring = wire.ring
+            targets = [address]
+            if len(self._code) == WIDE and family == socket.AF_INET:
+                # the host may be in this house, whose router seldom lets its own computers in by the outside
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                targets.append((EVERYONE, address[1]))
+            reason = self._call(wire, sock, targets)
+            while not reason and not self.reason:
+                for data, place in wire.receive(self._speak(wire)):
+                    if not self.reason:
+                        self._hear(data, place)
+        except (OSError, ValueError):           # no such address; or no network
             pass
         except Exception:
             logger.error(f"[Link] stopped:\n{traceback.format_exc()}")
         finally:
-            self.reason, self.alive = self.reason or reason, False
-            for one in (self._socket, self._bell, self._ear):
-                if one is not None:
-                    one.close()
+            self._end(self._bye or reason or LOST)
+            if wire is not None:
+                wire.close()
 
-    def _reach(self) -> socket.socket | None:
-        try:
-            sock = socket.create_connection(self._address, ARRIVAL)
-        except (OSError, ValueError, OverflowError):
-            return None
-        sock.setblocking(True)
-        sock.sendall(encode({"kind": "hello", "version": VERSION, "files": fingerprint()}))
-        return sock
+    def _call(self, wire: Wire, sock: socket.socket, targets: list[tuple]) -> str:
+        """Agree with the host; why it was not possible, or an empty text."""
+        nonce, files, refused = token_hex(8), fingerprint(), ""
+        questions: dict[tuple, str] = {}        # who has answered -> its question
+        end, again = monotonic() + ARRIVAL, 0.0
+        while (now := monotonic()) < end and self._bye is None:
+            if now >= again:
+                again = now + RETRY
+                for target in targets:
+                    wire.send(_write(HELLO, nonce=nonce), (sock, target))
+                for host, question in questions.items():
+                    self._answer(wire, (sock, host), nonce, question, files)
+            for data, place in wire.receive(min(end, again) - now):
+                kind, values = _read(data)
+                host = place[1]
+                if values.get("nonce") != nonce:
+                    continue
+                if kind == QUESTION and host not in questions and len(questions) < HOSTS:
+                    questions[host] = values.get("question", "")
+                    self._answer(wire, place, nonce, questions[host], files)
+                elif kind == REFUSED:
+                    refused = values.get("reason") or LOST
+                    if host[0] == targets[0][0]:
+                        return refused          # another game of the house may refuse too: it is not this one
+                elif kind == WELCOME and host in questions:
+                    about = nonce + questions[host]
+                    if compare_digest(values.get("proof", "").encode("utf-8", "replace"),
+                                      prove(self._code, "welcome" + about).encode("ascii")):
+                        self._start(_session(self._code, about, False), place)
+                        return ""
+        return self._bye or refused or NOBODY
 
-    def _talk(self) -> str:
-        """Send and receive until the end, and give its reason."""
-        decoder, out = Decoder(), bytearray()
-        heard = said = monotonic()
-        while True:
-            now = monotonic()
-            if self._bye is not None:
-                return self._leave(out)
-            if now - heard >= SILENCE:
-                return LOST
-            if self.alive and now - said >= PING:
-                out += encode({"kind": "ping"})
-                said = now
-            with self._lock:
-                while self._outbox and self._outbox[0][0] <= now:
-                    data = self._outbox.popleft()[1]
-                    self._waiting -= len(data)
-                    out += data
-                    said = now
-                due = self._outbox[0][0] - now if self._outbox else PING
-                late = self._waiting + len(out) > TOO_LATE
-            if late:
-                return LOST
-            wait = max(0.0, min(due, PING / 2, SILENCE / 2))
-            readable, writable, _ = select.select([self._socket, self._ear], [self._socket] if out else [], [], wait)
-            if self._ear in readable:
-                self._ear.recv(4096)
-            if writable:
-                del out[:self._socket.send(out)]
-            if self._socket in readable:
-                data = self._socket.recv(1 << 16)
-                if not data:
-                    return LOST
-                heard = monotonic()
-                for message in decoder.feed(data):
-                    reason = self._receive(message, out)
-                    if reason:
-                        return reason
-
-    def _receive(self, message: dict, out: bytearray) -> str:
-        """Take a message; why the link is over, or an empty text."""
-        kind = message["kind"]
-        if kind == "bye":
-            reason = message.get("reason")
-            return reason[:200] if isinstance(reason, str) and reason else LOST
-        if self.alive:
-            if kind != "ping":
-                self._inbox.append(message)
-        elif self._judge is not None and kind == "hello":
-            refusal = self._judge(self, message)
-            if refusal:
-                self._bye = refusal
-                return self._leave(out)
-            out += encode({"kind": "welcome"})
-        elif self._judge is None and kind == "welcome":
-            self.alive = True
-        else:
-            raise ProtocolError(f"{kind} instead of hello")
-        return ""
-
-    def _leave(self, out: bytearray) -> str:
-        """Send all that is left, then wait for the other game to have read it."""
-        end = monotonic() + FAREWELL
-        with self._lock:
-            for _, data in self._outbox:
-                out += data
-            self._outbox.clear()
-        out += encode({"kind": "bye", "reason": self._bye})
-        try:
-            while monotonic() < end:
-                readable, writable, _ = select.select([self._socket], [self._socket] if out else [], [], 0.05)
-                if writable:
-                    del out[:self._socket.send(out)]
-                    if not out:
-                        self._socket.shutdown(socket.SHUT_WR)
-                if readable and not self._socket.recv(1 << 16):
-                    break
-        except OSError:
-            pass
-        return self._bye
+    def _answer(self, wire: Wire, place: Place, nonce: str, question: str, files: str) -> None:
+        wire.send(_write(ANSWER, nonce=nonce, question=question, version=str(VERSION), files=files,
+                         proof=prove(self._code, nonce + question)), place)
 
 
-def connect(address: str, port: int = PORT, delay: float = 0.0) -> Link:
-    """Join the game of another computer; the link comes at once, and is alive once welcomed."""
-    return Link(None, delay, address=(address, port))
+def connect(address: str, port: int = PORT, delay: float = 0.0, loss: float = 0.0, code: str = "") -> Link:
+    """Join the game at an address; the link comes at once, and is alive once welcomed."""
+    return _Guest((address, port), code, delay, loss)
+
+
+def join(code: str, delay: float = 0.0, loss: float = 0.0) -> Link:
+    """Join the game a code leads to. CodeError when it is not one."""
+    code = clean(code)
+    return connect(*read_code(code), delay, loss, code)
 
 
 # ----- Listener class ----- #
@@ -240,67 +352,130 @@ class Listener:
     Attributes:
         - port (int): Where it listens.
         - files (str): Fingerprint of the files of this game.
+        - code (str | None): What the other player must have; empty: anybody comes, None: nobody.
     """
 
     def __init__(self, port: int = PORT, local: bool = False) -> None:
-        """local: from this computer only. OSError when the port is taken."""
+        """local: from this computer only, without a code. OSError when the port is taken."""
         self.files: str = fingerprint()
-        self._socket: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.code: str | None = "" if local else None
+        sockets = [self._bind(socket.AF_INET, "127.0.0.1" if local else ANYWHERE[0], port)]
+        self.port: int = sockets[0].getsockname()[1]
+        if not local and socket.has_ipv6:
+            try:
+                sockets.append(self._bind(socket.AF_INET6, ANYWHERE[1], self.port))
+            except OSError as e:
+                logger.info(f"[Listener] without IPv6: {e}")
+        self._wire: Wire = Wire(sockets)
+        self._secret: bytes = token_bytes(16)       # makes the questions
+        self._used: set[bytes] = set()              # sessions that have begun
+        self._player: Link | None = None            # the last one welcomed
+        self._new: Link | None = None               # not given by accept() yet
+        self._guesses: float = GUESSES
+        self._counted: float = monotonic()
+        self._open: bool = True
+        Thread(target=self._live, name="listener", daemon=True).start()
+
+    @staticmethod
+    def _bind(family: int, address: str, port: int) -> socket.socket:
+        sock = socket.socket(family, socket.SOCK_DGRAM)
         try:
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):      # Windows would let two games listen together
-                self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            self._socket.bind(("127.0.0.1" if local else "", port))
-            self._socket.listen()
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            if family == socket.AF_INET6:
+                sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            sock.bind((address, port))
         except OSError:
-            self._socket.close()
+            sock.close()
             raise
-        self.port: int = self._socket.getsockname()[1]
-        self._lock: Lock = Lock()
-        self._links: list[Link] = []            # those that have not ended
-        self._player: Link | None = None        # the last one welcomed
-        self._new: Link | None = None           # not given by accept() yet
-        self._open: bool = True
-        self._thread: Thread = Thread(target=self._listen, name="listener", daemon=True)
-        self._thread.start()
+        return sock
 
     def accept(self) -> Link | None:
         """The other player, once, when there is a new one."""
-        with self._lock:
-            new, self._new = self._new, None
+        new, self._new = self._new, None
         return new if new is not None and new.alive else None
 
     def close(self) -> None:
-        """Nobody can come any more; the link already there stays."""
+        """Nobody can come any more, and the link already there ends."""
         self._open = False
-        self._socket.close()
-        self._thread.join(FAREWELL)
-        with self._lock:
-            strangers = [link for link in self._links if link is not self._player]
-        for link in strangers:
-            link.close(OVER)
+        if self._player is not None:
+            self._player.close(OVER)
+        self._wire.ring()
 
-    def _listen(self) -> None:
-        while self._open:
-            try:
-                if not select.select([self._socket], [], [], 0.2)[0]:
-                    continue
-                sock = self._socket.accept()[0]
-            except (OSError, ValueError):       # closed, or who came has already left
-                continue
-            with self._lock:
-                self._links = [link for link in self._links if not link.reason]
-                if len(self._links) > STRANGERS:
-                    sock.close()
-                    continue
-                self._links.append(Link(sock, judge=self._judge))
+    # ----- Thread ----- #
+    def _live(self) -> None:
+        try:
+            while self._open or self._talking:
+                wait = self._player._speak(self._wire) if self._talking else 1.0
+                for data, place in self._wire.receive(wait):
+                    try:
+                        self._take(data, place)
+                    except Exception:           # whatever a stranger sends: the game goes on
+                        logger.error(f"[Listener] datagram ignored:\n{traceback.format_exc()}")
+        except Exception:
+            logger.error(f"[Listener] stopped:\n{traceback.format_exc()}")
+        finally:
+            if self._player is not None:
+                self._player._end(LOST)
+            self._wire.close()
 
-    def _judge(self, link: Link, hello: dict) -> str:
-        """Why who comes is refused, or an empty text; runs in the thread of the link."""
-        if hello.get("version") != VERSION or hello.get("files") != self.files:
-            return OTHER_VERSION
-        with self._lock:
-            if self._player is not None and self._player.alive:
-                return FULL
-            link.alive = True
-            self._player = self._new = link
-        return ""
+    @property
+    def _talking(self) -> bool:
+        return self._player is not None and not self._player.reason
+
+    def _take(self, data: bytes, place: Place) -> None:
+        if self._talking and data[3:7] == self._player._session.id and len(data) >= HEADER.size:
+            self._player._hear(data, place)
+            return
+        kind, values = _read(data)
+        nonce = values.get("nonce", "")
+        if not self._open or not nonce or len(nonce) > 32:
+            return
+        if kind == HELLO and len(data) >= CALL:
+            self._wire.send(_write(QUESTION, nonce=nonce, question=self._question(place[1], nonce, 0)), place)
+        elif kind == ANSWER and any(compare_digest(values.get("question", "").encode("utf-8", "replace"),
+                                                   self._question(place[1], nonce, age).encode("ascii"))
+                                    for age in (0, 1)):         # it is really there
+            self._judge(values, place)
+
+    def _question(self, address: tuple, nonce: str, age: int) -> str:
+        """The question for who is at an address; nothing has to be remembered."""
+        about = f"{address[0]} {address[1]} {nonce} {int(monotonic() / COOKIE) - age}"
+        return hmac.new(self._secret, about.encode("utf-8", "replace"), sha256).hexdigest()[:32]
+
+    def _judge(self, values: dict[str, str], place: Place) -> None:
+        """Welcome who comes, or tell why not."""
+        nonce, code = values["nonce"], self.code
+        about = nonce + values["question"]
+        session = _session(code or "", about, True)
+        if session.id in self._used:            # its welcome was lost, or its answer was late
+            if self._talking and session.id == self._player._session.id:
+                self._welcome(about, nonce, place)
+            return
+        reason = ""
+        if values.get("version") != str(VERSION) or values.get("files") != self.files:
+            reason = OTHER_VERSION
+        else:
+            now = monotonic()
+            self._guesses = min(GUESSES, self._guesses + now - self._counted)
+            self._counted = now
+            if self._guesses < 1:               # guessing the code takes too long
+                return
+            self._guesses -= 1
+            if code is None or not compare_digest(values.get("proof", "").encode("utf-8", "replace"),
+                                                  prove(code, about).encode("ascii")):
+                reason = WRONG_CODE
+            elif self._talking:
+                reason = FULL
+        if reason:
+            self._wire.send(_write(REFUSED, nonce=nonce, reason=reason), place)
+            return
+        self._used.add(session.id)
+        player = Link()
+        player._ring = self._wire.ring
+        player._start(session, place)
+        self._player = self._new = player
+        self._welcome(about, nonce, place)
+
+    def _welcome(self, about: str, nonce: str, place: Place) -> None:
+        self._wire.send(_write(WELCOME, nonce=nonce, proof=prove(self.code or "", "welcome" + about)), place)
