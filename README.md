@@ -20,25 +20,20 @@ to help him during his journey
 
 ## Installation Guide
 
-Install python version 3.13.2 or later, a Vulkan 1.3 GPU driver, and get the two local
-libraries the game runs on: PyVkGame (graphics, input) and PyAudioGame (sound). The NVIDIA
-Streamline SDK is optional: with it, DLSS and Reflex are available on RTX cards.
-
-Then on terminal use:
+Install Python 3.13 (64 bits) and a Vulkan 1.3 GPU driver, on Windows. After cloning, double-click
+`Installer.bat`, or use a terminal:
 
 ```powershell
-python -m venv .venv
-
-.\.venv\Scripts\activate
-
-pip install -r requirements.txt
-
-$env:PYVKGAME_STREAMLINE_SDK = "A:\AppData\Streamline\2.14.16"   # optional, for DLSS / Reflex
-
-pip install A:\PyProjects\PyVkGame A:\PyProjects\PyAudioGame
-
-python game.py
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pytest        # the tests
+.venv\Scripts\python game.py          # the game
 ```
+
+No compiler is needed: the two libraries of the game, PyVkGame (graphics, input) and PyAudioGame
+(sound), are already built in `libs/`. After changing one of them, build it again with
+`pip wheel <its folder> --no-deps -w libs`, remove the old file, and change its version in
+`pyproject.toml`. DLSS and Reflex need an RTX card and the NVIDIA Streamline SDK.
 
 « Lancer la partie » gives a code, waits for the other player and starts the game as Kael, with its
 introduction: the level « Introduction », which can be opened and changed in the editor like any
