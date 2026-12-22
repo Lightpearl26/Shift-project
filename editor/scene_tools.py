@@ -114,7 +114,7 @@ class SceneTool:
 
     def _frame(self) -> tuple[float, float, float, float]:
         camera = self.scene.level.camera
-        return (*camera.pos, *camera.size)
+        return (*camera.pos, *camera.view_size())
 
     # ----- Mouse ----- #
     def use_mouse(self) -> None:
@@ -184,7 +184,7 @@ class SceneTool:
         kind = "entity" if self._gesture == "entity" else edits.tracks(scene.data)[track]["kind"]
         if kind == "camera":
             level = scene.level
-            pos = clamp_camera(Vector2(x, y), level.camera.size, level.tilemap)
+            pos = clamp_camera(Vector2(x, y), level.camera.view_size(), level.tilemap)
             ease = None if edits.key_at(edits.passage_of(scene.saved, scene.shown), track, t) else "smooth"
             return lambda data: scene.placed(edits.put(data, track, t, {"pos": [round(pos.x), round(pos.y)]}, ease))
         rank = self._rank if self._gesture == "entity" else scene.rank_of(edits.target_of(
@@ -258,6 +258,8 @@ class SceneTool:
         track = next(track for track in passage.tracks if (track.kind, track.target) == (kind, target))
         for t0, t1 in edits.slides(data):
             ends = tuple(key for key in track.keys if key.t in (t0, t1))
+            if not all(key.values.keys() & {"pos", "follow"} for key in ends):
+                continue                        # only the zoom or the shake changes
             alone, way = replace(passage, tracks=(replace(track, keys=ends),)), []
             samples = SAMPLES if ends[-1].ease == "jump" else 1         # the others go straight
             for i in range(samples + 1):

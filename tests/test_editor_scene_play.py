@@ -138,8 +138,9 @@ def test_changed_dialog_is_said_as_it_is(stage) -> None:       # noqa: F811
 
 
 # ----- Through the camera ----- #
-def test_seen_through_the_camera(stage, renderer) -> None:     # noqa: F811
-    data = scene({"kind": "camera", "keys": [{"t": 0, "pos": [960, 660]}, {"t": 2, "pos": [1100, 700]}]},
+@pytest.mark.parametrize("lens", [{}, {"zoom": 1.5}, {"zoom": 2, "shake": 1, "pos": [960, 950]}])
+def test_seen_through_the_camera(stage, renderer, lens) -> None:     # noqa: F811
+    data = scene({"kind": "camera", "keys": [{"t": 0, "pos": [960, 660], **lens}, {"t": 2, "pos": [1100, 978]}]},
                  actor("e1", {"t": 0, "pos": None}, {"t": 2, "pos": [900, FLOOR_Y]}),
                  {"kind": "screen", "keys": [{"t": 0, "black": 0.5, "bars": 0}, {"t": 1, "black": 0, "bars": 1}]})
     app = stage(scenes={"evasion": data})
@@ -428,3 +429,11 @@ def test_start_point_through_the_camera(stage) -> None:        # noqa: F811
     assert x == pytest.approx(camera.x + camera.w / 4, abs=3) and y == pytest.approx(camera.y + camera.h / 2, abs=3)
     for beside in ((place.x - 2, place.center[1]), (place.center[0], place.bottom + 2)):
         assert app.viewport.game_point(beside, app.scene.level) is None
+
+
+def test_pointing_in_a_zoomed_view(stage) -> None:             # noqa: F811
+    app = stage(scenes={"evasion": scene({"kind": "camera", "keys": [{"t": 0, "pos": [1000, 650], "zoom": 2}]})})
+    _click(app, "scene:camera")
+    place = app.viewport.game_place()
+    x, y = app.viewport.game_point((place.x, place.y + place.h / 2), app.scene.level)
+    assert (x, y) == pytest.approx((1000 - 480, 650), abs=2)

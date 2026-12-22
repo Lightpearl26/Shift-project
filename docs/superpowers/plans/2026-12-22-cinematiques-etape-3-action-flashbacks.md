@@ -693,8 +693,8 @@ Dans `test_cinematic_play.py`, le test qui attend qu'une scène d'un autre nivea
 
 **Interfaces**
 - Consumes : `Camera.shown()`, `Camera.view_size()`, `MAX_ZOOM`, `Frame.zoom`, `Frame.shake`.
-- Produces : champs `track:zoom` (« Zoom », 100 à 300 %, pas de 10) et `track:shake` (« Tremblement », 0 à 100 %, pas de 10) dans le panneau de la
-  piste Caméra, avec le bouton « Ne rien demander à cet instant ». Texte : « Zoom : 100 % montre l'image normale. Tremblement : comme un choc ou
+- Produces : champs `track:zoom` (« Zoom », 100 à 300 %, pas de 10) et `track:shake` (« Secousse », 0 à 100 %, pas de 10) dans le panneau de la
+  piste Caméra, avec le bouton « Ne rien demander à cet instant ». Texte : « Zoom : 100 % montre l'image normale. Secousse : comme un choc ou
   un séisme ; 0 pour l'arrêter. »
 
 - [ ] **Step 1 : tests qui échouent**

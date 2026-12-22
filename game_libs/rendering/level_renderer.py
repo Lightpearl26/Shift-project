@@ -63,7 +63,7 @@ class LevelRenderer:
         now = level.camera
         if cls._last_camera is not None:
             now = _between(cls._last_camera, now, alpha)
-        center, scale = cls.shown = shown(now)
+        center, scale = cls.shown = on_screen(now)
         camera, scenery = cameras(center, scale, now.size, level)
         gfx.set_world_camera(center.x - now.size[0] / 2, center.y - now.size[1] / 2, scale)
         with gfx.world():
@@ -83,7 +83,7 @@ def _between(a: Camera, b: Camera, u: float) -> Camera:
                   (mix(a.wave[0], b.wave[0]), mix(a.wave[1], b.wave[1])))
 
 
-def shown(camera: Camera) -> tuple[Vector2, float]:
+def on_screen(camera: Camera) -> tuple[Vector2, float]:
     """Camera.shown(), on whole pixels of the screen."""
     center, scale = camera.shown()
     return Vector2(round(center.x * scale) / scale, round(center.y * scale) / scale), scale

@@ -293,3 +293,42 @@ def test_several_keys_are_removed_together(play) -> None:
     app.drive.frame()
     _click(app, "track:keys:remove")
     assert tracks(app)[0]["keys"] == []
+
+
+# ----- Zoom and shake ----- #
+def test_setting_the_zoom(play) -> None:
+    app = play()
+    _pick(app, "timeline:add", 0)
+    at(app, 1)
+    before = tracks(app)
+    _fill(app, "track:zoom", "200")
+    assert tracks(app)[0]["keys"][-1] == {"t": 1, "zoom": 2} and app.scene.level.camera.zoom == 2
+    app.drive.ctrl("z")
+    assert tracks(app) == before and app.scene.level.camera.zoom == 1
+    _fill(app, "track:shake", "50")
+    assert tracks(app)[0]["keys"][-1] == {"t": 1, "shake": 0.5} and app.scene.level.camera.shake == 0.5
+    app.drive.click_on("track:shake:none")
+    app.drive.frame()
+    assert all("shake" not in key for key in tracks(app)[0]["keys"])
+
+
+def test_the_frame_is_what_is_seen(play) -> None:
+    """At 200 %, the frame is half as large, and held by its new border."""
+    app = play(scene({"kind": "camera", "keys": [{"t": 0, "pos": [1440, 624], "zoom": 2}]}))
+    assert app.scene.tool._frame() == (1440, 624, 960, 540)
+    drag(app, (1440, 624 + 270), (1540, 624 + 270))
+    assert tracks(app)[0]["keys"] == [{"t": 0, "pos": [1540, 624], "zoom": 2}]
+
+
+def test_dragging_a_zoomed_camera_to_the_corner(play) -> None:
+    app = play(scene({"kind": "camera", "keys": [{"t": 0, "pos": [1440, 624], "zoom": 2}]}))
+    drag(app, (1440, 624 + 270), (-500, -500))
+    assert tracks(app)[0]["keys"][0]["pos"] == [480, 270]
+
+
+def test_a_zoom_that_glides_is_shown_without_a_way(play) -> None:
+    app = play(scene({"kind": "camera", "keys": [{"t": 0, "pos": [1440, 624]}, {"t": 1, "zoom": 1}, {"t": 3, "zoom": 2}]}))
+    app.scene.choose(0)
+    at(app, 3)
+    assert app.scene.level.camera.zoom == 2 and app.scene.tool._find_ways() == []
+    app.drive.click_on("track:ease")                    # how the zoom arrives can be chosen

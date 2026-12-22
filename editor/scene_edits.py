@@ -280,9 +280,9 @@ def slides(track: dict, every: bool = False) -> list[tuple[float, float]]:
     (from, to) of the instants between which a value of a track goes little by little to another.
     every: even when it does not change, or changes at once.
     """
-    names = {"entity": ("pos",), "camera": PLACES}.get(track["kind"])
+    groups = {"entity": [("pos",)], "camera": [PLACES, ("zoom",), ("shake",)], "screen": [("black",), ("bars",)]}
     found = set()
-    for group in ([names] if names else [("black",), ("bars",)] if track["kind"] == "screen" else []):
+    for group in groups.get(track["kind"], ()):
         keys = [key for key in track["keys"] if any(name in key for name in group)]
         found |= {(a["t"], b["t"]) for a, b in zip(keys, keys[1:]) if every or b.get("ease") != "step"
                   and any(a.get(name) != b.get(name) for name in group)}

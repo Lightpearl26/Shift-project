@@ -30,6 +30,7 @@ from game_libs import config
 from game_libs.geometry import Rect, Vector2
 from game_libs.level.components import Camera, clamp_camera
 from game_libs.rendering.entity_renderer import EntityRenderer
+from game_libs.rendering.level_renderer import cameras, on_screen
 from game_libs.rendering.tilemap_renderer import TilemapRenderer
 from game_libs.ui import contains, theme
 
@@ -156,10 +157,10 @@ class Viewport:
         size = config.CAMERA_SIZE
         if self._game is None:
             self._game = gfx.renderer.create_render_target(*size)
-        pos = level.camera.pos
-        camera = Camera(Vector2(round(pos.x), round(pos.y)), size)
-        with gfx.view(self._game, *camera.rect.topleft):
-            TilemapRenderer.render(level.tilemap, gfx, camera)
+        center, scale = on_screen(level.camera)
+        camera, scenery = cameras(center, scale, size, level)
+        with gfx.view(self._game, center.x - size[0] / 2 / scale, center.y - size[1] / 2 / scale, scale):
+            TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=scenery)
             EntityRenderer.render(level, gfx, 1.0)
             with gfx.ui():
                 above(gfx, size)
@@ -184,8 +185,11 @@ class Viewport:
 
     def game_point(self, screen: tuple[float, float], level: Level) -> tuple[float, float] | None:
         """Point of the level under a point of what render_game() draws, or None beside it."""
-        pixel, camera = self.game_pixel(screen), level.camera.rect
-        return None if pixel is None else (camera.x + pixel[0], camera.y + pixel[1])
+        pixel, (center, scale) = self.game_pixel(screen), on_screen(level.camera)
+        if pixel is None:
+            return None
+        width, height = config.CAMERA_SIZE
+        return center.x + (pixel[0] - width / 2) / scale, center.y + (pixel[1] - height / 2) / scale
 
     def _camera(self) -> Camera:
         """Camera covering the view, on whole even pixels so that its rect is exact."""

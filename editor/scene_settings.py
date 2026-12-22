@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from game_libs.cinematic.script import ANIMATIONS
+from game_libs.cinematic.script import ANIMATIONS, MAX_ZOOM
 from game_libs.geometry import Rect
 from game_libs.header import ComponentTypes as C
 from game_libs.ui import cut_right, dropdown, number_field, text_field, theme
@@ -161,6 +161,13 @@ class TrackPanel:
             self._put({"pos": [round(n) for n in scene.level.camera.pos]})
         elif chosen:
             self.action = lambda: scene.follow(self.track, self.t, ranks[chosen - 1])
+        for name, label, shown, lo, hi in (("zoom", "Zoom", scene.frame.zoom, 100, round(MAX_ZOOM * 100)),
+                                           ("shake", "Secousse", scene.frame.shake, 0, 100)):
+            new = number_field(self.ui, f"track:{name}", self._field(label, name), round(shown * 100), lo=lo, hi=hi,
+                               step=10, unit="%", integer=True)
+            if new is not None:
+                self._put({name: new // 100 if new % 100 == 0 else new / 100})
+        self.lines.text("Zoom : 100 % montre l'image normale. Secousse : comme un choc ou un séisme ; 0 pour l'arrêter.")
         self._ease("linear", "smooth", "step")
 
     def _later(self, name: str, other: str) -> bool:
