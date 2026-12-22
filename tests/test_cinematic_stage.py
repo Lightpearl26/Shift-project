@@ -18,7 +18,7 @@ import pytest
 
 # import game_libs
 from game_libs.assets_registry import AssetsRegistry
-from game_libs.cinematic.script import CinematicError, parse
+from game_libs.cinematic.script import CinematicError, parse, wave
 from game_libs.cinematic.stage import STEP, Stage, maps_of, scenes_of
 from game_libs.header import ComponentTypes as C
 from game_libs.managers.audio import AudioManager
@@ -331,3 +331,16 @@ def test_maps_of_each_answer() -> None:
     parts[0]["next"] = {"cinematic": "suite"}
     opened = [{(x, y) for x, y, _ in BARS if tilemap.grid[y][x] == -1} for tilemap in maps_of(session.level)]
     assert opened == [{(x, y) for x, y, _ in half} for half in halves]
+
+
+# ----- Zoom and shake ----- #
+def test_the_edges_are_nearer_when_zoomed() -> None:
+    session = open_prison(IDLE)
+    stage = Stage(session.level, parse("s", scene(
+        {"kind": "camera", "keys": [{"t": 0, "pos": [0, 0], "zoom": 2, "shake": 0.5}]})))
+    stage.start(stage.cinematic.passages[0])
+    stage.show(1)
+    camera = session.level.camera
+    assert (tuple(camera.pos), camera.zoom, camera.shake, camera.wave) == ((480, 270), 2, 0.5, wave(1))
+    stage.rewind()
+    assert (camera.zoom, camera.shake) == (1, 0)

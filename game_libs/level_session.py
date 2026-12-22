@@ -30,7 +30,6 @@ from .managers.cinematic import CinematicManager
 from .managers.dialog import DialogManager
 from .managers.display import DisplayManager
 from .managers.event import EventManager, KeyState
-from .rendering.entity_renderer import EntityRenderer
 from .rendering.level_renderer import LevelRenderer
 from .rendering.tilemap_renderer import TilemapRenderer
 
@@ -97,8 +96,7 @@ class LevelSession:
             CinematicManager.request(self.level.cinematic)
         self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
         TilemapRenderer.clear_cache()
-        LevelRenderer._last_camera_pos = None
-        EntityRenderer._last_pos.clear()
+        LevelRenderer.forget()
         LevelRenderer.update(self.level)
 
     def enter(self) -> None:

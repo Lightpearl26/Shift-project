@@ -18,7 +18,7 @@ from pyvkgame import keys
 # import game_libs
 from game_libs import config
 from game_libs.assets_registry import AssetsRegistry
-from game_libs.cinematic.script import parse
+from game_libs.cinematic.script import parse, wave
 from game_libs.cinematic.stage import Stage
 from game_libs.ecs_core.engine import Engine
 from game_libs.managers.audio import AudioManager
@@ -153,7 +153,7 @@ def test_seen_through_the_camera(stage, renderer) -> None:     # noqa: F811
         game.start(game.cinematic.passages[0])
         frame = game.show(t)
         seen = pixels(app, lambda gfx: gfx.draw_image(app.viewport._game, 0, 0))
-        LevelRenderer._last_camera_pos = None
+        LevelRenderer._last_camera = None
 
         def draw(gfx) -> None:
             LevelRenderer.render(gfx, level, 1.0)

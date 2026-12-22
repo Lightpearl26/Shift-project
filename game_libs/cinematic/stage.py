@@ -25,7 +25,7 @@ from ..header import ComponentTypes as C
 from ..level.components import clamp_camera
 from ..rendering.tilemap_renderer import TilemapRenderer
 from .script import (CAMERA, Actor, Bases, Cell, Cinematic, CinematicError, Frame, Passage, Point, Shot, Way,
-                     frame_at, links)
+                     frame_at, links, wave)
 
 if TYPE_CHECKING:
     from ..level.entity import EntityData
@@ -151,7 +151,8 @@ class Stage:
             self._place(self._cast[id], asked)
         if self.moves_camera:
             camera = self.level.camera
-            camera.pos = clamp_camera(Vector2(self.aim(frame.camera)), camera.size, self.level.tilemap)
+            camera.zoom, camera.shake, camera.wave = frame.zoom, frame.shake, wave(t)
+            camera.pos = clamp_camera(Vector2(self.aim(frame.camera)), camera.view_size(), self.level.tilemap)
         self._set_tiles(frame.tiles)
         return frame
 
@@ -219,6 +220,7 @@ class Stage:
         self._set_tiles({})
         if self.moves_camera:
             self.level.camera.pos = Vector2(self._first_view)
+            self.level.camera.zoom, self.level.camera.shake = 1.0, 0.0
         self._cast, self._tiles, self.passage, self.level.camera_held = {}, {}, None, False
         self._before = self._shown = self._first_view = None
         self.moves_camera = False

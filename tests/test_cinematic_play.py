@@ -27,6 +27,7 @@ from .helpers_scene import (BARS, COMPANION, DT, FLOOR_Y, HERO, Hands, actor, an
 
 pytestmark = pytest.mark.gpu
 IDLE = entity(*COMPANION, "e1", None)
+ZOOMED = {"kind": "camera", "keys": [{"t": 0, "pos": [1500, 700], "zoom": 2, "shake": 1}]}
 
 
 @pytest.fixture(scope="module")
@@ -611,3 +612,33 @@ def test_the_camera_stays_from_scene_to_scene(hands) -> None:
     session = open_prison(IDLE, start="evasion", scenes={"evasion": first, "suite": scene(length=2)})
     run(session, 2)
     assert session.cinematic.name == "suite" and round(session.level.camera.pos.x) == 1500
+
+
+# ----- Zoom and shake ----- #
+def test_the_zoom_goes_back_with_the_camera() -> None:
+    session = open_prison(IDLE, start="s", scenes={"s": scene(ZOOMED, length=1)})
+    while session.cinematic is None or session.cinematic.active:
+        run(session, DT)
+    zooms = []
+    while session.cinematic is not None:
+        zooms.append(session.level.camera.zoom)
+        run(session, DT)
+    assert len(zooms) in (10, 11) and zooms == sorted(zooms, reverse=True) and zooms[0] > 1.5
+    assert (session.level.camera.zoom, session.level.camera.shake) == (1, 0)
+
+
+@pytest.mark.parametrize("more", [[{"kind": "screen", "keys": [{"t": 1, "black": 1}]}], []])
+def test_no_zoom_is_left(more, hands) -> None:
+    """Whether the scene ends in the dark or is skipped."""
+    session = open_prison(IDLE, start="s", scenes={"s": scene(ZOOMED, *more, length=3)})
+    run(session, 0.2)
+    hold(session, hands, 1.6)
+    run(session, 0.7)
+    assert session.cinematic is None and (session.level.camera.zoom, session.level.camera.shake) == (1, 0)
+
+
+def test_the_next_scene_starts_from_the_zoom() -> None:
+    first = scene(passages=[passage("A", ZOOMED, length=1, next={"cinematic": "b"})])
+    session = open_prison(IDLE, start="a", scenes={"a": first, "b": scene(length=1)})
+    run(session, 1.5)
+    assert session.cinematic.name == "b" and session.level.camera.zoom == 2

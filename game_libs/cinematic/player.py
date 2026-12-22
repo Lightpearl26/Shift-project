@@ -76,7 +76,8 @@ class CinematicPlayer:
         self.dialog: DialogRuntime | None = None
         self._session: LevelSession = session
         self._by: int | None = by
-        left = None if last is None else Frame({}, None, {}, last.black, last.bars)
+        camera = session.level.camera
+        left = None if last is None else Frame({}, None, {}, last.black, last.bars, camera.zoom, camera.shake)
         if left is not None:
             self.black, self.bars, self.skip = left.black, left.bars, last.skip
         self._scene: Cinematic = scene
@@ -91,6 +92,7 @@ class CinematicPlayer:
         self._back: float = 0.0                 # time since the end
         self._from: Vector2 | None = None       # where the camera was at the end, when it moved
         self._veil: tuple[float, float] = (0.0, 0.0)        # black and bars at the end
+        self._lens: tuple[float, float] = (1.0, 0.0)        # zoom and shake at the end
 
     # ----- Time ----- #
     def tick(self, keys: dict[str, KeyState], dt: float) -> None:
@@ -106,6 +108,7 @@ class CinematicPlayer:
             if self.active:
                 self._end(0.0, 0.0)
             else:
+                self._look(1.0, 0.0)
                 self._session.level.camera_held, self.done = False, True
 
     def _play(self, keys: dict[str, KeyState], dt: float) -> None:
@@ -269,8 +272,9 @@ class CinematicPlayer:
             level.camera_held = False
         CinematicManager.mark_done(self.name)
         if moved:
-            self._from = Vector2(level.camera.pos)
+            self._from, self._lens = Vector2(level.camera.pos), (level.camera.zoom, level.camera.shake)
             if black >= 1:                      # nobody sees it move
+                self._look(1.0, 0.0)
                 level.camera.pos = self._goal()
                 self._from = None
                 LevelRenderer.update(level)
@@ -282,9 +286,15 @@ class CinematicPlayer:
         self.black, self.bars = (value * (1 - u) for value in self._veil)
         level = self._session.level
         if self._from is not None:
-            level.camera.pos = self._from.lerp(self._goal(), u * u * (3 - 2 * u))
+            way = u * u * (3 - 2 * u)
+            level.camera.pos = self._from.lerp(self._goal(), way)
+            zoom, shake = self._lens
+            self._look(zoom + (1 - zoom) * way, shake * (1 - way))
         if u >= 1:
             level.camera_held, self.done = False, True
+
+    def _look(self, zoom: float, shake: float) -> None:
+        self._session.level.camera.zoom, self._session.level.camera.shake = zoom, shake
 
     def _goal(self) -> Vector2:
         """Where the game would put the camera, from where the scene left it."""
