@@ -127,6 +127,7 @@ class LevelSession:
         self._left, self._played, self._waited = None, set(), set()
         if level.cinematic:
             CinematicManager.request(level.cinematic)
+        self.named = ""
         if self.shared:
             partner.take(level)
             self._leash = partner.Leash()
@@ -184,12 +185,8 @@ class LevelSession:
             return False
         if partner.directed(level) is not None:
             self._back_to_hero()
-            self._name("Kael")
             return True
-        count = len(level.entities)
         taken = partner.take(level)
-        if len(level.entities) > count:         # finding its ways may have taken seconds
-            self._late = True
         if taken:
             level.watched = partner.directed(level)
             self._name("Sora")
@@ -198,6 +195,7 @@ class LevelSession:
     def _back_to_hero(self) -> None:
         partner.give_back(self.level)
         self.level.watched = None
+        self._name("Kael")
 
     def _name(self, name: str) -> None:
         self.named, self._named_for = name, NAME_TIME

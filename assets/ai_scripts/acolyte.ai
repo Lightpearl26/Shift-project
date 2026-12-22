@@ -1,10 +1,5 @@
-# Suit le heros, et l'attend quand il est tout pres
-page:
-    condition: distance_to_player(>120)
-    commands:
-        move_to player
-
+# Flotte pres de l'epaule du heros, et le suit en volant
 page:
     condition: True
     commands:
-        idle
+        move_to player

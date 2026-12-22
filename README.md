@@ -45,7 +45,7 @@ opened and changed in the editor like any other.
 
 In the game, F3 shows or hides the number of frames per second.
 
-In the game, F2 switches between Kael and Sora, to test both alone.
+In the game, F2 switches between Kael and Sora, to test both alone. Sora flies with the four directions.
 
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 

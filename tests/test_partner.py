@@ -30,10 +30,16 @@ from game_libs.managers.dialog import DialogManager
 from game_libs.managers.display import DisplayManager
 from game_libs.managers.event import KeyState
 from game_libs.navigation import service
+from game_libs.rendering.entity_renderer import EntityRenderer
 from game_libs.scenes.game_test import GameTestScene
 
-from .helpers_scene import (CAVE_HERO, FLOOR_Y, HERO, LEVER, Hands, entity, forget_prison, open_prison, pos, run,
-                            write_cave, write_prison)
+from editor.entity_rules import capabilities
+from editor.model import EditorModel
+from editor.storage import Storage
+from editor.validation import check
+
+from .helpers_scene import (CAVE_HERO, FLOOR_Y, HERO, LEVER, Hands, entity, forget_prison, memory, open_prison, pos, run,
+                            until, write_cave, write_prison)
 
 pytestmark = pytest.mark.gpu
 
@@ -93,16 +99,10 @@ def test_sora_is_created_beside_the_hero(hands) -> None:
     assert partner.summon(session.level) is made        # never two of them
 
 
-def test_sora_is_not_created_above_a_hole(hands) -> None:
-    session = open_prison(entity(1200, FLOOR_Y, "e1"), hero=CAVE_HERO)
-    run(session, 0.5)
-    x, y = pos(session, "player")
-    for column in range(2, 58):                         # only what is under the hero is left
-        if not x - 24 < (column + 1) * 48 or not column * 48 < x + 24:
-            for row in (24, 25):
-                session.level.tilemap.grid[row][column] = -1
-    assert partner.take(session.level)
-    assert session.engine.get_component(partner.find(session.level).eid, C.HITBOX).pos == Vector2(x, y)
+def test_sora_lacking_what_moves_it_cannot_be_taken(hands) -> None:
+    session = open_prison(sora())
+    session.engine.remove_component(session.level.find("sora").eid, C.VELOCITY)
+    assert not partner.take(session.level)
 
 
 def test_hidden_sora_cannot_be_taken(hands) -> None:
@@ -158,6 +158,20 @@ def test_the_name_goes_away(hands) -> None:
     run(session, 1.9)
     assert session.named == "Sora"
     run(session, 0.2)
+    assert session.named == ""
+
+
+def test_the_name_does_not_outlive_who_it_names(hands) -> None:
+    session = open_prison(sora())
+    write_cave(sora())
+    session.swap()
+    session.engine.absent.add(session.level.find("sora").eid)
+    run(session, 0.1)
+    assert session.named == "Kael"
+    session.engine.absent.clear()
+    session.swap()
+    session.go_to("Grotte")
+    until(session, lambda: session.level.name == "Grotte")
     assert session.named == ""
 
 
@@ -278,6 +292,108 @@ def test_sora_is_taken_again_in_the_next_level(hands) -> None:
     session.go_to("Grotte")
     run(session, 2)
     assert session.level.name == "Grotte" and partner.directed(session.level) is not None
+
+
+def test_a_return_is_not_drawn_as_a_slide(hands) -> None:
+    session = open_shared(sora(144), hero=CAVE_HERO)
+    session.level.systems = [name for name in session.level.systems if name != "camera_system"]
+    session.level.camera.pos = Vector2(1500, 700)
+    eid = session.level.find("sora").eid
+    until(session, lambda: pos(session, "sora")[0] > 500)
+    assert eid not in EntityRenderer._last_pos          # drawn at once where it is
+
+
+# ----- Flying ----- #
+def test_sora_stays_in_the_air(hands) -> None:
+    session = open_prison(entity(1200, FLOOR_Y - 300, "sora", kind="Acolyte"))
+    session.swap()
+    run(session, 1)
+    assert pos(session, "sora") == (1200, FLOOR_Y - 300)
+
+
+@pytest.mark.parametrize("key, axis, sign", [("LEFT", 0, -1), ("RIGHT", 0, 1), ("UP", 1, -1), ("DOWN", 1, 1)])
+def test_sora_flies_every_way_then_stops(hands, key, axis, sign) -> None:
+    session = open_prison(entity(1200, FLOOR_Y - 450, "sora", kind="Acolyte"))
+    session.swap()
+    before = pos(session, "sora")
+    hands.down = {key}
+    run(session, 0.8)
+    after = pos(session, "sora")
+    assert (after[axis] - before[axis]) * sign > 150 and after[1 - axis] == before[1 - axis]
+    hands.down = set()
+    run(session, 0.7)
+    still = pos(session, "sora")
+    assert abs(still[axis] - after[axis]) < 80
+    run(session, 0.5)
+    assert pos(session, "sora") == still
+
+
+def test_diagonals_are_not_faster(hands) -> None:
+    session = open_prison(entity(1200, FLOOR_Y - 100, "sora", kind="Acolyte"))
+    session.swap()
+    hands.down = {"RIGHT", "UP"}
+    run(session, 1)
+    eid = session.level.find("sora").eid
+    speed = session.engine.get_component(eid, C.VELOCITY).value.length()
+    assert speed <= session.engine.get_component(eid, C.FLY).speed + 1
+
+
+def test_walls_stop_sora(hands) -> None:
+    session = open_prison(sora(500))
+    session.swap()
+    hands.down = {"LEFT", "DOWN"}
+    run(session, 2)
+    box = session.engine.get_component(session.level.find("sora").eid, C.HITBOX).rect
+    assert box.left == 9 * 48 and box.bottom == 24 * 48
+
+
+def test_space_does_not_move_sora(hands) -> None:
+    session = open_prison(sora())
+    session.swap()
+    before = pos(session, "sora")
+    hands.down = {"SPACE"}
+    run(session, 0.5)
+    assert pos(session, "sora") == before
+
+
+def test_sora_hovers_at_the_shoulder_of_the_hero(hands) -> None:
+    session = open_prison(sora(), hero=CAVE_HERO)
+    run(session, 4)
+    (x, y), (hero_x, hero_y) = pos(session, "sora"), pos(session, "player")
+    assert 20 < abs(x - hero_x) < 70 and 15 < hero_y - y < 60
+    run(session, 1)
+    assert abs(pos(session, "sora")[0] - x) < 8         # it does not shake
+
+
+def test_sora_keeps_up_with_the_hero(hands) -> None:
+    session = open_prison(sora(500), hero=CAVE_HERO)
+    hands.down = {"RIGHT"}
+    run(session, 4)
+    assert pos(session, "player")[0] > 1500
+    assert abs(pos(session, "player")[0] - pos(session, "sora")[0]) < 160
+
+
+def test_sora_blocked_by_a_wall_comes_back(hands) -> None:
+    session = open_prison(sora(1200))                   # the bars are between them
+    run(session, 3)
+    assert pos(session, "sora")[0] > 8 * 48             # not through them
+    run(session, 3)
+    assert abs(pos(session, "sora")[0] - pos(session, "player")[0]) < 100
+
+
+def test_a_script_that_jumps_goes_on_in_flight(hands) -> None:
+    session = open_prison(entity(1200, FLOOR_Y - 200, "sora", "hop", kind="Acolyte"),
+                          scripts={"hop": "page:\n    condition: True\n    commands:\n        jump\n"
+                                          "        set_variable done True\n        wait 60\n"})
+    run(session, 0.5)
+    assert memory(session, "sora").get("done") and session.level.ai_errors == {}
+
+
+def test_a_flying_type_does_not_have_to_walk(dm) -> None:
+    model = EditorModel(Storage())
+    model.open_level("Introduction")
+    assert "walk" not in capabilities(model.blueprint("Acolyte")) and "fly" in capabilities(model.blueprint("Acolyte"))
+    assert not [one.message for one in check(model) if "se deplace" in one.message]
 
 
 # ----- Drawing ----- #

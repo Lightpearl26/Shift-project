@@ -5,23 +5,19 @@
         "Hitbox",
         "Velocity",
         "XDirection",
-        "Walk",
+        "Fly",
         "AI",
-        "Mass",
         "State",
-        "Jump",
         "Properties",
         "NextPosition",
         "MapCollision",
-        "EntityCollision",
-        "WallSticking"
+        "EntityCollision"
     ],
     "overrides": {
-        "Hitbox": {"width": 48, "height": 48},
+        "Hitbox": {"width": 24, "height": 24},
         "Velocity": {"x": 0, "y": 0},
         "XDirection": {"value": 1},
-        "Walk": {"walk_speed": 420, "run_speed": 900},
-        "Mass": {"value": 60},
+        "Fly": {"speed": 420, "rejoin": true},
         "AI": {"name": "AIPageLogic", "script": "acolyte", "args": {}},
         "Properties": {"flags": 1}
     }

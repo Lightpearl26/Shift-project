@@ -71,6 +71,9 @@ class EntityRenderer:
             return
         xdir = engine.get_component(entity.eid, C.XDIRECTION)
         frame = sprite.get_frame(entity.eid, engine)
+        if sprite.centered:
+            x += (round(hitbox.size[0]) - frame[2]) // 2
+            y += (round(hitbox.size[1]) - frame[3]) // 2
         gfx.track_motion(entity.eid, x, y, *frame[2:])
         gfx.draw_image(sprite.image, x, y, src=frame,
                        flip_x=xdir is not None and xdir.value < 0)

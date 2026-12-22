@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING
 # import game_libs
 from . import logger
 from .assets_registry import AssetsRegistry
-from .ecs_core.ai.components import Idle
 from .geometry import Vector2
 from .header import ComponentTypes as C
 
@@ -35,7 +34,8 @@ if TYPE_CHECKING:
 KIND: str = "Acolyte"       # blueprint of Sora
 SOURCE: str = "partner"     # of the keys of Sora, once a player directs it
 BESIDE: int = 56            # px between the centres of Sora and of the hero: no tile fits between them
-GROUND: int = 8             # px below a place where there has to be a floor
+ABOVE: int = 24             # px it is made above the hero
+NEEDED: tuple[C, ...] = (C.HITBOX, C.NEXTPOSITION, C.VELOCITY, C.STATE, C.PROPERTIES)
 AWAY: float = 2.0           # seconds out of the picture before Sora comes back next to the hero
 
 
@@ -53,16 +53,23 @@ def directed(level: Level) -> int | None:
 
 
 def beside_hero(level: Level, eid: int) -> Vector2:
-    """A free place with a floor for an entity next to the hero, or that of the hero."""
+    """A free place for an entity next to the hero, or that of the hero."""
     hero = level.engine.get_component(level.player.eid, C.HITBOX).pos
     rect = level.engine.get_component(eid, C.HITBOX).rect.copy()
     width = level.tilemap.width * level.tilemap.tileset.tile_size
     for dx in (-BESIDE, BESIDE):
-        rect.center = (round(hero.x + dx), round(hero.y))
-        if (rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect)
-                and level.tilemap.free_steps(rect, "y", 1, GROUND) < GROUND):
+        rect.center = (round(hero.x + dx), round(hero.y - ABOVE))
+        if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect):
             return Vector2(rect.center)
     return Vector2(hero)
+
+
+def rejoin(level: Level, eid: int) -> None:
+    """Put an entity beside the hero at once: it is not drawn on the way."""
+    from .cinematic.stage import move           # the physics import this module, through the managers
+    from .rendering.entity_renderer import EntityRenderer
+    move(level, eid, beside_hero(level, eid))
+    EntityRenderer._last_pos.pop(eid, None)
 
 
 def summon(level: Level) -> EntityData | None:
@@ -70,15 +77,10 @@ def summon(level: Level) -> EntityData | None:
     sora, engine = find(level), level.engine
     if sora is not None:
         return sora
-    from .cinematic.stage import move           # the physics import this module, through the managers
-    from .ecs_core.physics import Body
     known = set(engine.get_entities_with())
     try:
         sora = AssetsRegistry.new_entity(engine, {"name": KIND})
-        move(level, sora.eid, beside_hero(level, sora.eid))
-        ai = engine.get_component(sora.eid, C.AI)
-        if level.nav is not None and ai is not None and not isinstance(ai.logic, Idle):
-            level.nav.graph_for(Body.from_engine(engine, sora.eid))     # may take seconds, the first time
+        rejoin(level, sora.eid)
     except Exception as e:                      # whatever a damaged file causes: the game goes on without it
         logger.error(f"[{KIND}] not made: {type(e).__name__}: {e}")
         for eid in set(engine.get_entities_with()) - known:
@@ -92,7 +94,8 @@ def summon(level: Level) -> EntityData | None:
 def take(level: Level) -> bool:
     """A player directs Sora from now on. False when it is not there, or hidden."""
     sora = summon(level)
-    if sora is None or sora.eid in level.engine.absent:
+    if (sora is None or sora.eid in level.engine.absent
+            or not all(level.engine.has_component(sora.eid, one) for one in NEEDED)):
         return False
     if directed(level) is None:
         _hand_over(level, sora.eid, SOURCE)
@@ -108,7 +111,7 @@ def give_back(level: Level) -> None:
 
 def _hand_over(level: Level, eid: int, source: str) -> None:
     """Change who directs an entity; nothing the last one had started goes on."""
-    from .cinematic.stage import restart        # as in summon()
+    from .cinematic.stage import restart        # as in rejoin()
     engine = level.engine
     if engine.has_component(eid, C.AI):
         restart(level, eid)
@@ -152,8 +155,7 @@ class Leash:
             level.engine.get_component(eid, C.NEXTPOSITION).value = Vector2(rect.center)
         self._away = self._away + dt if _overflow(rect, view, "x") or _overflow(rect, view, "y") else 0.0
         if self._away >= AWAY:
-            from .cinematic.stage import move       # as in summon()
-            move(level, eid, beside_hero(level, eid))
+            rejoin(level, eid)
             self._away = 0.0
 
 

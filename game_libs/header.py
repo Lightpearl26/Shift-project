@@ -20,6 +20,7 @@ class ComponentTypes(str, Enum):
     CONTROLLED = "Controlled"
     ENTITYCOLLISION = "EntityCollision"
     ENTITYACTION = "EntityAction"
+    FLY = "Fly"
     HITBOX = "Hitbox"
     JUMP = "Jump"
     MAPCOLLISION = "MapCollision"

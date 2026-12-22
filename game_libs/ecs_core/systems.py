@@ -97,7 +97,10 @@ def player_control_system(engine: Engine, level: Level, dt: float) -> None:
     System turning controlled entities' input into movement
     """
     for eid in engine.active_with(C.CONTROLLED):
-        physics.control(Body.view(engine, eid), sound=True)
+        if not engine.has_component(eid, C.FLY):
+            physics.control(Body.view(engine, eid), sound=True)
+    for eid in engine.active_with(C.FLY, C.VELOCITY, C.STATE):
+        physics.fly(Body.view(engine, eid), dt)
 
 
 # ----- DragSystem ----- #

@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from .engine import Engine
     from .components import (
         Hitbox, Velocity, NextPosition, State, Properties, XDirection, Walk, Jump, Mass,
-        MapCollision, WallSticking
+        MapCollision, WallSticking, Fly
     )
     from ..level.tilemap import TilemapData
 
@@ -56,6 +56,7 @@ class Body:
     col: Optional[MapCollision] = None
     wstick: Optional[WallSticking] = None
     keys: dict[str, KeyState] = field(default_factory=dict)
+    fly: Optional[Fly] = None
 
     @classmethod
     def view(cls, engine: Engine, eid: int) -> Body:
@@ -68,7 +69,7 @@ class Body:
             get(eid, C.HITBOX), get(eid, C.VELOCITY), get(eid, C.NEXTPOSITION),
             get(eid, C.STATE), get(eid, C.PROPERTIES), get(eid, C.XDIRECTION),
             get(eid, C.WALK), get(eid, C.JUMP), get(eid, C.MASS), get(eid, C.MAPCOLLISION),
-            get(eid, C.WALLSTICKING), controlled.key_state if controlled else {}
+            get(eid, C.WALLSTICKING), controlled.key_state if controlled else {}, get(eid, C.FLY)
         )
 
     @classmethod
@@ -136,12 +137,30 @@ def control(body: Body, sound: bool = False) -> None:
             state.remove_flag("RUNNING")
 
 
+def fly(body: Body, dt: float) -> None:
+    """
+    Fly the way the script or the held keys ask, taking and losing speed smoothly
+    """
+    asked, body.fly.aim = body.fly.aim, None
+    if asked is None:
+        way = {key: 1 if body.keys.get(key) else 0 for key in ("LEFT", "RIGHT", "UP", "DOWN")}
+        asked = Vector2(way["RIGHT"] - way["LEFT"], way["DOWN"] - way["UP"])
+        if asked.length() > 1:
+            asked = asked * (1 / asked.length())
+    velocity = body.vel.value
+    velocity = velocity + (asked * body.fly.speed - velocity) * min(1.0, body.fly.response * dt)
+    body.vel.value = velocity if velocity.length() > 1 else Vector2(0, 0)
+    if body.xdir is not None and abs(asked.x) > 0.1:
+        body.xdir.value = 1.0 if asked.x > 0 else -1.0
+    (body.state.add_flag if asked.length() > 0.2 else body.state.remove_flag)("RUNNING")
+
+
 def drag(body: Body, dt: float) -> None:
     """
     Apply drag to the velocity
     """
     state, vel = body.state, body.vel
-    if state.has_flag("NO_DRAG") or body.props.has_all_flags(EntityProperty.FLOATING):
+    if body.fly is not None or state.has_flag("NO_DRAG") or body.props.has_all_flags(EntityProperty.FLOATING):
         return
 
     if state.has_flag("ON_GROUND"):
@@ -164,7 +183,8 @@ def gravity(body: Body, dt: float) -> None:
     """
     Apply gravity to the velocity
     """
-    if body.props.has_all_flags(EntityProperty.FLOATING) or body.state.has_flag("IGNORE_GRAVITY"):
+    if (body.fly is not None or body.props.has_all_flags(EntityProperty.FLOATING)
+            or body.state.has_flag("IGNORE_GRAVITY")):
         return
     body.vel.y += config.GRAVITY * dt
 
@@ -194,6 +214,8 @@ def move(body: Body, dt: float) -> None:
     """
     Apply walking or running initiated before
     """
+    if body.fly is not None:
+        return
     state, walk = body.state, body.walk
     coef = 1.0 if state.has_flag("ON_GROUND") else 0.3
     if state.has_flag("CAN_MOVE"):
@@ -289,7 +311,7 @@ def map_collide(body: Body, tilemap: TilemapData, dt: float) -> None:
         state.remove_flag("ON_GROUND")
 
     if col.top:
-        vel.y = 60.0
+        vel.y = 60.0 if body.fly is None else 0.0
 
 
 def sync(body: Body) -> None:

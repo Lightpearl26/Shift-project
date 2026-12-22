@@ -49,6 +49,7 @@ class SpriteSheet:
     frame_height: int
     animation_nb_frames: int
     frame_duration: float = 0.15
+    centered: bool = False                                          # on the entity, else from its top-left corner
     current_frame: dict[int, int] = field(default_factory=dict)     # eid -> column
     frame_timer: dict[int, float] = field(default_factory=dict)     # eid -> time in this frame
 
@@ -63,7 +64,8 @@ class SpriteSheet:
             frame_width=data["frame_width"],
             frame_height=data["frame_height"],
             animation_nb_frames=data["animation_nb_frames"],
-            frame_duration=data.get("frame_duration", 0.15)
+            frame_duration=data.get("frame_duration", 0.15),
+            centered=bool(data.get("centered", False))
         )
 
     def update(self, eid: int, dt: float) -> None:

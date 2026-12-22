@@ -268,7 +268,7 @@ class _Checker:
             found.block(f"Le comportement « {said} » de {shown} est illisible.")
             return
         for capability, verb in (("walk", "se deplace"), ("jump", "saute")):
-            if capability in needed.capabilities - able:
+            if capability in needed.capabilities - able and not (capability == "walk" and "fly" in able):
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")

@@ -68,6 +68,14 @@ class AIRuntime:
 
 
 # ----- AI commands ----- #
+# ----- Flying ----- #
+SHOULDER: tuple[int, int] = (44, -36)   # px from the player, behind and above
+SLOWING: float = 60.0                   # px from the goal under which it slows down
+CATCH_UP: float = 1.6                   # times its speed, at most, to follow the player
+FAR: float = 120.0                      # px over which it may be left behind
+LEFT_BEHIND: float = 2.0                # seconds far from the goal without getting closer
+
+
 @ai_command("idle")
 def ai_idle(eid: int, engine: Engine, level: Level, dt: float, **kwargs: dict) -> int:
     """AI idle command."""
@@ -135,13 +143,15 @@ def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, target: Any,
                y: Any = None, tolerance: float = 8.0) -> int:
     """
     Run (and jump) to a target with the game's physics: `move_to player` chases the player until
-    contact, `move_to x y` goes to a point. Ends when reached; when the target is unreachable it
+    contact, `move_to x y` goes to a point. One that flies goes straight, and to the shoulder of the player. Ends when reached; when the target is unreachable it
     ends too and sets the script variable move_failed to True.
     """
     from ...navigation.follower import PathFollower, Target
     from ..ai_input import release_ai_keys
     from ..physics import Body
 
+    if engine.has_component(eid, "Fly"):
+        return _fly_to(eid, engine, level, dt, target, y, float(tolerance))
     ai_comp = engine.get_component(eid, "AI")
     follower = ai_comp._cmd_state.get("follower")
     if follower is None:
@@ -168,6 +178,47 @@ def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, target: Any,
     release_ai_keys(engine, eid)
     ai_comp._cmd_state.pop("follower", None)
     ai_comp._cmd_state.pop("follower_target", None)
+    return 1
+
+
+def _fly_to(eid: int, engine: Engine, level: Level, dt: float, target: Any, y: Any, tolerance: float) -> int:
+    """move_to for one that flies: straight, slowing down on arrival."""
+    fly, ai_comp = engine.get_component(eid, "Fly"), engine.get_component(eid, "AI")
+    chasing = y is None and str(target) == "player"
+    if chasing:
+        hero = level.player.eid
+        xdir = engine.get_component(hero, "XDirection")
+        side = -1 if xdir is None or xdir.value >= 0 else 1
+        goal = engine.get_component(hero, "Hitbox").pos + Vector2(side * SHOULDER[0], SHOULDER[1])
+    else:
+        try:
+            goal = Vector2(float(target), float(y))
+        except (TypeError, ValueError):
+            logger.error(f"move_to: expected `player` or `x y`, got {target!r} {y!r}")
+            ai_comp._ai_state["move_failed"] = True
+            return 1
+    way = goal - engine.get_component(eid, "Hitbox").pos
+    distance = way.length()
+    ai_comp._ai_state["move_failed"] = False
+    if distance <= tolerance:
+        ai_comp._cmd_state.pop("behind", None)
+        return 1
+    fly.aim = way * (min(distance / SLOWING, CATCH_UP if chasing else 1.0) / distance)
+    if distance <= FAR:
+        ai_comp._cmd_state.pop("behind", None)
+        return 0
+    best, since = ai_comp._cmd_state.get("behind", (distance, 0.0))
+    since = 0.0 if distance < best - 1 else since + dt
+    ai_comp._cmd_state["behind"] = min(best, distance), since
+    if since < LEFT_BEHIND:
+        return 0
+    ai_comp._cmd_state.pop("behind")
+    if chasing:
+        if fly.rejoin:
+            from ...partner import rejoin       # the partner imports this package
+            rejoin(level, eid)
+        return 0
+    ai_comp._ai_state["move_failed"] = True     # a wall is in the way
     return 1
 
 
@@ -220,6 +271,8 @@ def ai_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     """Initialize a jump and wait until landing."""
     jump = engine.get_component(eid, "Jump")
     state = engine.get_component(eid, "State")
+    if engine.has_component(eid, "Fly"):    # it does not jump
+        return 1
     ai_state = engine.get_component(eid, "AI")._cmd_state
     jumping = ai_state.get("jump", False)
     if not jumping:

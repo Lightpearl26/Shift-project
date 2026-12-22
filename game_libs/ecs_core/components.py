@@ -445,6 +445,17 @@ class Walk(Component):
     run_speed: float = config.RUN_SPEED
 
 
+@dataclass
+class Fly(Component):
+    """
+    Entity that flies: no gravity, and the four directions instead of walking and jumping
+    """
+    speed: float = 420.0            # px/s
+    response: float = 8.0           # how fast it takes the speed asked: part of the way in 1 / response s
+    rejoin: bool = False            # following the player, it comes back beside them when left behind
+    aim: Optional[Vector2] = None   # asked by a script for the next tick, 1 being the full speed
+
+
 # ----- Collision box Components ----- #
 @dataclass
 class CameraFollow(Component):

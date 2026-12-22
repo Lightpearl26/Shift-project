@@ -30,6 +30,7 @@ Point = tuple[float, float]
 _CAPABILITIES: dict[str, tuple[str, str, dict]] = {
     "walk": ("Peut marcher", "Walk", {}),
     "jump": ("Peut sauter", "Jump", {}),
+    "fly": ("Peut voler", "Fly", {}),
     "stick": ("S'accroche aux murs", "WallSticking", {}),
     "behaviour": ("A un comportement", "AI", {}),
     "push": ("Peut etre pousse", "EntityAction", {"action_name": "push_block"}),
