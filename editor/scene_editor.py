@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Callable
 from game_libs import logger
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.cinematic.overlay import draw_overlay
-from game_libs.cinematic.script import (Cinematic, CinematicError, Frame, Passage, Way, parse, sounds_between,
+from game_libs.cinematic.script import (Cinematic, CinematicError, Frame, Passage, Way, links, parse, sounds_between,
                                           stops, ways)
 from game_libs.cinematic.stage import Stage
 from game_libs.dialog.runtime import DialogRuntime
@@ -64,6 +64,7 @@ class SceneEditor:
           document.
         - shown (str): Name of the passage shown.
         - data (dict | None): The passage shown, in whole.
+        - lost (set[str]): Passages nothing leads to.
         - ways (list[Way]): How this passage is reached; way: rank of the one shown.
         - problem (str | None): Why it cannot be shown.
         - broken (dict[int, str]): Tracks left out of the map, and why.
@@ -82,6 +83,7 @@ class SceneEditor:
         self.name: str | None = None
         self.whole: dict | None = None
         self.shown: str = ""
+        self.lost: set[str] = set()
         self.ways: list[Way] = []
         self.way: int = 0
         self.problem: str | None = None
@@ -133,7 +135,7 @@ class SceneEditor:
         """Show no scene."""
         self.stop()
         self.name = self.whole = self.saved = self.problem = self.track = None
-        self.shown, self.ways, self.way, self._known = "", [], 0, []
+        self.shown, self.lost, self.ways, self.way, self._known = "", set(), [], 0, []
         self.level = self.frame = self._stage = None
         self.cursor, self.chosen, self.broken, self.uses, self._stale = 0.0, set(), {}, [], True
         self.timeline.show_all()
@@ -277,7 +279,8 @@ class SceneEditor:
         names = [edits.name_of(passage) for passage in self._known]
         changed = [edits.name_of(passage) for passage in self._known if passage not in old]
         if self.shown not in names or old and changed and self.shown not in changed and not self._editing:
-            self.show_passage((changed if old and changed else names)[0])
+            renamed = [name for name in changed if name not in map(edits.name_of, old)]
+            self.show_passage((renamed or changed or names)[0] if old else names[0])
 
     # ----- Passages ----- #
     @property
@@ -292,6 +295,46 @@ class SceneEditor:
         self.cursor, self.chosen, self.track, self._changed = 0.0, set(), None, True
         self.timeline.show_all()
         self.tool.clear()
+
+    def rename_passage(self, name: str) -> None:
+        """Change the name of the passage shown."""
+        if not name or name in map(edits.name_of, self.whole["passages"]):
+            self.app.notify(f"Un autre passage s'appelle déjà « {name} »." if name else "Un passage doit avoir un "
+                            "nom.", error=True)
+            return
+        old, cursor = self.shown, self.cursor
+        if self.edit_scene("Renommer un passage", lambda whole: edits.rename_passage(whole, old, name)):
+            self.show_passage(name)
+            self.move_cursor(cursor)
+
+    def new_passage(self, track: int, t: float, answer: str) -> None:
+        """An answer leads to a new passage, named after it and shown."""
+        made: list[str] = []
+
+        def make(whole: dict) -> None:
+            made.append(edits.add_passage(whole, answer))
+            edits.link_answer(edits.passage_of(whole, self.shown), track, t, answer, made[0])
+
+        if self.edit_scene("Ajouter un passage", make):
+            self.show_passage(made[0])
+
+    def leading_here(self) -> list[str]:
+        """What leads to the passage shown, ready to be shown."""
+        found = []
+        for passage in self.whole["passages"]:
+            name = edits.name_of(passage)
+            found += [f"la réponse « {answer} » de « {name} »" for track in edits.tracks(passage)
+                      for key in track["keys"] for answer, target in key.get("answers", {}).items()
+                      if target == self.shown]
+            if passage.get("next") == {"passage": self.shown}:
+                found.append(f"la fin de « {name} »")
+        return found
+
+    def remove_passage(self) -> None:
+        """Remove the passage shown, and what leads to it."""
+        name = self.shown
+        self.edit_scene("Supprimer un passage", lambda whole: edits.remove_passage(whole, name))
+        self.show_passage(edits.name_of(self.whole["passages"][0]))
 
     def choose_way(self, rank: int) -> None:
         """Show the passage as it is when it is reached another way."""
@@ -438,6 +481,10 @@ class SceneEditor:
             self._stage.rewind()
         scene, self.broken = parse(self.name, self.whole), {}
         self._look_for_ways(scene)
+        reached = [scene.passages[0].name]
+        for name in reached:                    # it grows on the way
+            reached += {target for _, target in links(scene.passage(name))}.difference(reached)
+        self.lost = {passage.name for passage in scene.passages}.difference(reached)
         way = self.ways[self.way] if self.ways else ()
         needed = {self.shown, *(name for name, _ in way)}
         passages = tuple(self._playable(scene, passage) for passage in scene.passages if passage.name in needed)

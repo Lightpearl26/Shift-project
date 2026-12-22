@@ -60,6 +60,7 @@ from .play import PlayMode
 from .recovery import Recovery
 from .scene_editor import SceneEditor
 from .scene_panels import scene_banner, scene_list, scene_message, scene_panel
+from .scene_passages import passage_tabs, tabs_height
 from .script_model import CHANGES
 from .storage import IMAGES, IMPORTS, TEMPLATES, ExternalChange, Storage, StorageError, check_word
 from .timeline import TIMELINE, timeline
@@ -298,8 +299,9 @@ class EditorApp:
         top, left, right, bottom, view = self._layout()
         keys = None
         if self.tab == "scenes" and self.blocks.name is None and self.scene.ready:
-            keys = cut_bottom(Rect(left.x, left.y, right.right - left.x, left.h), TIMELINE)[0]
-            left, right, view = (cut_bottom(rect, TIMELINE)[1] for rect in (left, right, view))
+            height = TIMELINE + tabs_height(self)
+            keys = cut_bottom(Rect(left.x, left.y, right.right - left.x, left.h), height)[0]
+            left, right, view = (cut_bottom(rect, height)[1] for rect in (left, right, view))
         self._top_bar(top)
         for rect in (left, right, bottom):
             self.ui.panel(rect)
@@ -323,7 +325,7 @@ class EditorApp:
             if self.tab == "scenes":
                 view = problems_bar(self, bottom, view)
                 if keys is not None and self.scene.ready:   # the panels may have closed it
-                    timeline(self, keys)
+                    timeline(self, passage_tabs(self, keys))
                 self.scene.update(dt)
                 if self.scene.level is not None:
                     view = scene_banner(self, view)
@@ -1028,6 +1030,17 @@ class EditorApp:
         self._show(Confirm("Supprimer la cinématique ?",
                            f"« {name} » sera supprimée du projet. Annuler (Ctrl+Z) ne la ramènera pas.",
                            (("Supprimer", lambda: self._attempt(delete)), ("Annuler", None))))
+
+    def ask_remove_passage(self) -> None:
+        """Remove the passage shown, after asking when something leads to it."""
+        scene, name = self.scene, self.scene.shown
+        leading = scene.leading_here()
+        if not leading:
+            scene.remove_passage()
+            return
+        self._show(Confirm("Supprimer le passage ?",
+                           f"« {name} » est la suite de : {', '.join(leading)}. La scène ne s'y rendra plus.",
+                           (("Supprimer", scene.remove_passage), ("Annuler", None))))
 
     def ask_new_dialog(self, then: Callable[[str], object] | None = None) -> None:
         """Ask for the name of a new dialog, opened unless then(name) uses it."""

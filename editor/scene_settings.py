@@ -29,6 +29,7 @@ from . import scene_edits as edits
 from .entity_model import PLAYER
 from .entity_settings import FAR, Lines
 from .panels import TILE, dialog_picker, name_picker, sound_picker
+from .scene_passages import answers_lines
 from .timeline import seconds
 from .viewport import thumbnail
 
@@ -89,6 +90,11 @@ class TrackPanel:
             self.action = lambda: self.scene.edit("Changer un point clé", lambda data: edits.drop(
                 data, self.track, self.t, names))
         return place
+
+    def link(self, answer: str, target: str | None) -> None:
+        """Choose the passage an answer leads to; None: the scene goes on."""
+        self.action = lambda: self.scene.edit("Changer la suite d'une réponse", lambda data: edits.link_answer(
+            data, self.track, self.t, answer, target))
 
     def _choice(self, label: str, name: str, options: dict[object, str], current: object) -> None:
         values = list(options)
@@ -186,6 +192,8 @@ class TrackPanel:
         if chosen:
             self._put({"dialog": chosen})
         self.lines.text("La scène attend la fin du dialogue pour continuer.")
+        if current:
+            answers_lines(self)
 
     def _sound(self) -> None:
         for category, label in SOUND_NAMES.items():

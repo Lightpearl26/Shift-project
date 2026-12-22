@@ -220,14 +220,18 @@ class Timeline:
                 block = self._block(track, key)
                 gfx.draw_rect(tuple(block), theme.SELECTED)
                 gfx.draw_rect(tuple(block), color, thickness=1)
-                self.app.ui.label(Rect(block.x + 6, block.y, block.w - 8, block.h), key["dialog"], color=color)
+                self.app.ui.label(Rect(block.x + 6, block.y, block.w - 8, block.h), self._says(key), color=color)
             else:
                 gfx.draw_circle((self.x_at(key["t"]), y + ROW_H / 2), RADIUS, color)
 
     def _block(self, track: int, key: dict) -> Rect:
         """Place of a dialog, as wide as its name."""
-        width = ceil(theme.text_font().measure(key["dialog"])[0]) + 14
+        width = ceil(theme.text_font().measure(self._says(key))[0]) + 14
         return Rect(round(self.x_at(key["t"])), self.row_y(track) + 1, width, ROW_H - 2)
+
+    def _says(self, key: dict) -> str:
+        """Name of a dialog, with a mark when the player has to answer."""
+        return f"{key['dialog']} ?" if self.app.speech.answers_to(key["dialog"]) else key["dialog"]
 
     # ----- Mouse ----- #
     def key_under(self, mouse: tuple[float, float]) -> Point | None:

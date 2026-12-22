@@ -77,6 +77,7 @@ class SpeechEditor:
         self.playing: bool = False
         self._rest: float = 0.0                 # before going on with a dialog that has a choice
         self._files: dict[str, list[Speech] | None] = {}    # None: unreadable
+        self._answers: dict[str, list[str]] = {}            # dialog -> see answers_to()
         self._find: Callable[[str], Speech | None] = lambda name: None
         self._runtime: DialogRuntime | None = None
         self._target: Texture | None = None
@@ -85,6 +86,7 @@ class SpeechEditor:
     def refresh(self) -> None:
         """Read again every file of dialogs."""
         self._files = {name: self._read(name) for name in self.app.model.storage.names("dialog")}
+        self._answers.clear()
         self.rows = [row for file, speeches in self._files.items()
                      for row in [(file, file), *((file, s.name) for s in speeches or () if s.name != file)]]
         self._load()
@@ -152,6 +154,12 @@ class SpeechEditor:
             self.close()
         elif change.kind == "dialog":
             self.refresh()
+
+    def answers_to(self, name: str) -> list[str]:
+        """Every answer that a dialog said by a scene, and those that follow it, can ask for."""
+        if name not in self._answers:
+            self._answers[name] = answers_of(name, finder(name, self._files.get))
+        return self._answers[name]
 
     # ----- Changing ----- #
     def edit(self, label: str, action: Callable[[Speech], object]) -> bool:

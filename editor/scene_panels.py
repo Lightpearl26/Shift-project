@@ -24,6 +24,7 @@ from game_libs.ui import checkbox, cut_top, list_box, pad, theme
 
 # import editor
 from .entity_settings import Lines, scrolled
+from .scene_passages import passage_lines
 from .scene_settings import TrackPanel, tiles_lines
 
 if TYPE_CHECKING:
@@ -127,12 +128,14 @@ def _scene_lines(app: EditorApp, lines: Lines) -> None:
         if replay is not None:
             scene.edit_scene("Changer une cinématique", lambda data: data.update(replay=replay))
         lines.text("Cochée : elle se joue chaque fois qu'on la lance. Sinon, une seule fois par partie.")
+        if scene.level is not None:
+            passage_lines(app, lines)
     if scene.uses:
         lines.text("Lancée par :")
         for use in scene.uses:
             lines.text(f"  {use}", theme.TEXT)
     else:
         lines.text("Rien ne la lance encore.")
-    if ui.button("scene:delete", lines.line(), "Supprimer…", enabled=not scene.uses,
+    if ui.button("scene:delete", lines.line(), "Supprimer la cinématique…", enabled=not scene.uses,
                  tooltip=f"Lancée par : {', '.join(scene.uses)}." if scene.uses else ""):
         app.ask_delete_scene()

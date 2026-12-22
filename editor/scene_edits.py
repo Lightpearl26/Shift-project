@@ -187,6 +187,8 @@ def _merge(keys: list[dict], new: dict) -> None:
     for name, other in (PLACES, PLACES[::-1]):
         if name in new:
             key.pop(other, None)
+    if new.get("dialog", key.get("dialog")) != key.get("dialog"):
+        key.pop("answers", None)                # they were those of the other dialog
     key.update(new)
     if key.get("ease") == "linear":
         del key["ease"]
@@ -246,6 +248,8 @@ def drop(data: dict, track: int, t: float, names: Iterable[str]) -> None:
         return
     for name in names:
         key.pop(name, None)
+    if "dialog" not in key:
+        key.pop("answers", None)
     if not key.keys() - {"t", "ease"}:
         tracks(data)[track]["keys"].remove(key)
 

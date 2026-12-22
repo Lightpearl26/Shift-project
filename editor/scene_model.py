@@ -106,6 +106,10 @@ class SceneActions:
         """What plays a scene, ready to be shown."""
         found = [f"le niveau « {level} »" for level, data in self._all("level", saved)
                  if str(data.get("cinematic") or "").casefold() == name.casefold()]
+        found += [f"la cinématique « {scene} »" for scene, data in self._all("cinematic", saved)
+                  if scene.casefold() != name.casefold() and _readable(scene, data)
+                  and any(str((passage.get("next") or {}).get("cinematic")).casefold() == name.casefold()
+                          for passage in data["passages"])]
         return list(dict.fromkeys([*found, *self._said_by("cinematic", name, saved)]))
 
     # ----- Entities ----- #
