@@ -274,5 +274,14 @@ def test_the_other_menus_answer_too(options, window, heard) -> None:
     assert heard == ["Cursor", "Cancel"]
 
 
+def test_an_entry_that_leads_nowhere_is_refused(options, window, heard) -> None:
+    SceneManager.change_scene("MainMenu")
+    menu = SceneManager.get_current_scene()
+    assert [option for option in menu.options if not menu.enabled(option)] == ["Charger une partie", "Credits"]
+    menu.cursor = menu.options.index("Credits")
+    press(window, keys.ENTER)
+    assert heard == ["Buzzer"] and SceneManager.get_current_scene() is menu
+
+
 def test_value_labels_tell_false_from_zero() -> None:
     assert (value_label(False), value_label(0), value_label(60)) == ("Non", "illimite", "60")

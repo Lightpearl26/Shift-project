@@ -17,20 +17,21 @@ from typing import TYPE_CHECKING
 from ..net.link import Link, connect, join
 from ..net.share import LETTERS, SIX, CodeError, clean, pretty
 from ..transitions import FadeIn, FadeOut
-from .base import SELECTED, WHITE, BaseScene, MenuScene
+from ..rendering.menu_view import AMBER, FAINT, TEAL, WHITE, draw_backdrop, draw_hints, draw_panel
+from .base import BaseScene, MenuScene
 
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
 
 COPY, ALONE, BACK = "Copier le code", "Commencer sans attendre", "Retour"
-FAINT = (200, 180, 215)
-ALERT = (255, 190, 90)
+ALERT = AMBER
 WRONG: str = "Ce code est mal recopie"
 
 
 class HostScene(MenuScene):
     """« Lancer la partie »: gives the code, and starts the game once the other player is there."""
     way_back = BACK
+    top = 664
 
     def __init__(self) -> None:
         super().__init__("Host", "LANCER LA PARTIE", [COPY, ALONE, BACK], centered=True)
@@ -50,6 +51,9 @@ class HostScene(MenuScene):
         super().on_enter()
         self._copied = False
         self.message = self._game.open()
+
+    def enabled(self, option: str) -> bool:
+        return option == BACK or not self.message
 
     def on_select(self, option: str) -> None:
         if option == BACK:
@@ -89,16 +93,17 @@ class HostScene(MenuScene):
 
     def render(self, gfx: Gfx) -> None:
         super().render(gfx)
-        x, y = gfx.size[0] // 2, gfx.size[1] // 4
+        x, y = gfx.size[0] // 2, 180
+        draw_panel(gfx, (x - 640, y + 40, 1280, 420))
         if self.message:
             gfx.draw_text(self._small, self.message, x, y + 110, ALERT, center=True)
             return
         code = self._game.code
         if code:
-            gfx.draw_text(self._big, pretty(code), x, y + 90, SELECTED, center=True)
+            gfx.draw_text(self._big, pretty(code), x, y + 90, TEAL, center=True)
         for i, line in enumerate(self.notes()):
             gfx.draw_text(self._small, line, x, y + 150 + 28 * i, FAINT, center=True)
-        gfx.draw_text(self._small, "En attente de Sora...", x, gfx.size[1] * 3 // 4, WHITE, center=True)
+        gfx.draw_text(self._small, "En attente de Sora...", x, 560, WHITE, center=True)
 
 
 class JoinScene(BaseScene):
@@ -110,12 +115,13 @@ class JoinScene(BaseScene):
         self.message: str = ""          # what went wrong
         self._link: Link | None = None
         self._ready: bool = False       # what was held in the last scene has been let go
-        self._title_font = self._font = None
+        self._title_font = self._font = self._hints_font = None
 
     def init(self) -> None:
         from ..assets_cache import AssetsCache
         from .base import FONT_PATH
         self._title_font, self._font = AssetsCache.load_font(FONT_PATH, 64), AssetsCache.load_font(FONT_PATH, 32)
+        self._hints_font = AssetsCache.load_font(FONT_PATH, 24)
 
     def on_enter(self) -> None:
         """The last code is still there, to come back after a cut."""
@@ -177,14 +183,13 @@ class JoinScene(BaseScene):
             self.message, self._link = self._link.reason, None
 
     def render(self, gfx: Gfx) -> None:
-        from .base import BACKGROUND
-        width, height = gfx.size
-        x, y = width // 2, height // 4
-        gfx.fill(BACKGROUND)
+        x, y = gfx.size[0] // 2, 240
+        draw_backdrop(gfx)
+        draw_panel(gfx, (x - 640, y + 60, 1280, 290))
         gfx.draw_text(self._title_font, "REJOINDRE LA PARTIE", x, y, center=True)
         gfx.draw_text(self._font, "Tapez le code de l'autre joueur, ou collez-le avec Ctrl + V", x, y + 120, FAINT, center=True)
-        gfx.draw_rect((x - 520, y + 165, 1040, 90), (0, 0, 0, 110))
-        gfx.draw_text(self._title_font, pretty(self.code) or "_", x, y + 210, SELECTED, center=True)
+        draw_panel(gfx, (x - 520, y + 165, 1040, 90))
+        gfx.draw_text(self._title_font, pretty(self.code) or "_", x, y + 210, TEAL, center=True)
         state = "Connexion..." if self._link is not None else self.message
         gfx.draw_text(self._font, state, x, y + 300, WHITE if self._link is not None else ALERT, center=True)
-        gfx.draw_text(self._font, "Entree : se connecter      Echap : retour", x, height * 3 // 4, WHITE, center=True)
+        draw_hints(gfx, self._hints_font, [(["Entree"], "Se connecter"), (["Echap"], "Retour")])

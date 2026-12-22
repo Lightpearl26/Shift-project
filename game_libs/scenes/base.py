@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Optional
 from ..assets_cache import AssetsCache
 from ..managers.audio import AudioManager
 from ..managers.event import KeyState
+from ..rendering.menu_view import WHITE, draw_backdrop, draw_entry, draw_hints
 from .. import config
 
 # import logger
@@ -35,9 +36,6 @@ if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
 
 FONT_PATH: str = join(config.FONT_FOLDER, "Pixel Game.otf")
-BACKGROUND = (50, 0, 70)
-WHITE = (255, 255, 255)
-SELECTED = (155, 255, 55)
 
 
 # ----- BaseScene class ----- #
@@ -101,6 +99,8 @@ class MenuScene(BaseScene):
     way_back, if there is one.
     """
     way_back: Optional[str] = None
+    top: int = 330              # of the first entry
+    size: tuple[int, int] = (560, 72)
 
     def __init__(self, name: str, title: str, options: list[str], centered: bool) -> None:
         """
@@ -110,18 +110,19 @@ class MenuScene(BaseScene):
             - name (str): The name of the scene.
             - title (str): Title shown at the top.
             - options (list[str]): Entries of the menu.
-            - centered (bool): Entries centred on the screen, else left-aligned at 2/3 width.
+            - centered (bool): Title and entries centred on the screen, else on the left.
         """
         super().__init__(name)
         self.title = title
         self.options = options
         self.centered = centered
         self.cursor = 0
-        self._title_font = self._options_font = None
+        self._title_font = self._options_font = self._hints_font = None
 
     def init(self) -> None:
         self._title_font = AssetsCache.load_font(FONT_PATH, 64)
         self._options_font = AssetsCache.load_font(FONT_PATH, 32)
+        self._hints_font = AssetsCache.load_font(FONT_PATH, 24)
 
     def on_enter(self) -> None:
         self.cursor = 0
@@ -141,6 +142,10 @@ class MenuScene(BaseScene):
         """
         raise NotImplementedError("on_select() method must be overridden in subclasses.")
 
+    def enabled(self, option: str) -> bool:
+        """The entry leads somewhere."""
+        return True
+
     def handle_events(self) -> None:
         keys = self.event_manager.get_keys()
         if keys.get("UP") == KeyState.PRESSED:
@@ -150,6 +155,9 @@ class MenuScene(BaseScene):
             self.cursor = (self.cursor + 1) % len(self.options)
             AudioManager.play_menu("Cursor")
         elif keys.get("ACTION") == KeyState.PRESSED:
+            if not self.enabled(self.options[self.cursor]):
+                AudioManager.play_menu("Buzzer")
+                return
             AudioManager.play_menu("Decision")
             self.on_select(self.options[self.cursor])
         elif keys.get("BACK") == KeyState.PRESSED and self.way_back is not None:
@@ -157,11 +165,14 @@ class MenuScene(BaseScene):
             self.on_select(self.way_back)
 
     def render(self, gfx: Gfx) -> None:
-        width, height = gfx.size
-        gfx.fill(BACKGROUND)
-        gfx.draw_text(self._title_font, self.title, width // 2, height // 4, center=True)
-        x = width // 2 if self.centered else width * 2 // 3
+        middle, (width, height) = gfx.size[0] // 2, self.size
+        draw_backdrop(gfx)
+        gfx.draw_text(self._title_font, self.title, *((middle, 150) if self.centered else (90, 170)), WHITE,
+                      center=self.centered)
+        left = middle - width // 2 if self.centered else 90
         for i, option in enumerate(self.options):
-            color = SELECTED if i == self.cursor else WHITE
-            gfx.draw_text(self._options_font, option, x, height // 2 + i * 40, color,
-                          center=self.centered)
+            draw_entry(gfx, self._options_font, (left, self.top + i * (height + 14), width, height), option,
+                       i == self.cursor, enabled=self.enabled(option), center=self.centered)
+        actions = {"ACTION": "Valider", **({"BACK": "Retour"} if self.way_back is not None else {})}
+        draw_hints(gfx, self._hints_font, [([self.event_manager.label_of(action, self.event_manager.pad_in_use)], text)
+                                           for action, text in actions.items()])

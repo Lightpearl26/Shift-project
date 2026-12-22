@@ -30,6 +30,8 @@ from ..managers.event import EventManager, KeyState
 from ..managers.options import OptionsManager
 from ..rendering import pad_view
 from ..rendering.key_cap import SIDE, draw_key, key_width
+from ..rendering.menu_view import (AMBER, BAND, DISABLED, EDGE, FAINT, STONE, TEAL, VIOLET, WHITE, draw_backdrop, draw_entry,
+                                   draw_hints)
 from ..transitions import FadeIn, FadeOut
 from .base import FONT_PATH, BaseScene
 
@@ -39,8 +41,6 @@ from .. import logger
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
 
-WHITE, FAINT, DISABLED = (235, 235, 245), (150, 156, 180), (90, 95, 120)
-STONE, EDGE, BAND, INK = (18, 20, 30, 240), (58, 62, 84, 255), (44, 48, 68, 255), (18, 20, 30)
 PANEL: tuple[int, int, int, int] = (460, 190, 1370, 760)
 LEFT: int = 510                 # of the rows
 MIDDLE: int = 940               # of what they hold
@@ -104,7 +104,7 @@ def controls(actions: dict[str, str], player: str) -> list[Tab]:
 
 
 PAGES: dict[str, Page] = {
-    "General": Page((186, 168, 255), [
+    "General": Page(VIOLET, [
         Tab("Son", [Row("General", "master_volume"), Row("Musique", "bgm_volume"),
                     Row("Ambiance", "bgs_volume"), Row("Jingles", "me_volume"),
                     Row("Effets", "se_volume")]),
@@ -118,8 +118,8 @@ PAGES: dict[str, Page] = {
                       Row("Reflex", "reflex", (False, True),
                           available=lambda: DisplayManager.reflex_available())]),
         *(tab._replace(label=f"{tab.label} des menus") for tab in controls(MENU_ACTIONS, "menu"))]),
-    "Kael": Page((255, 178, 84), controls(KAEL_ACTIONS, "kael"), "heros.png"),
-    "Sora": Page((98, 232, 200), controls(SORA_ACTIONS, "sora"), "acolyte.png"),
+    "Kael": Page(AMBER, controls(KAEL_ACTIONS, "kael"), "heros.png"),
+    "Sora": Page(TEAL, controls(SORA_ACTIONS, "sora"), "acolyte.png"),
 }
 
 
@@ -367,7 +367,7 @@ class OptionScene(BaseScene):
     # ----- Rendering ----- #
     def render(self, gfx: Gfx) -> None:
         color, tab = self._page.color, self.current_tab
-        gfx.draw_image(AssetsCache.load_image(join(config.SPRITES_FOLDER, "fond_options.png")), 0, 0, size=gfx.size)
+        draw_backdrop(gfx)
         gfx.draw_text(self._big, "OPTIONS", 90, 70, WHITE)
         for i, (name, page) in enumerate(PAGES.items()):
             self._draw_page(gfx, PANEL[1] + i * 104, name, page, i == self.page)
@@ -400,9 +400,7 @@ class OptionScene(BaseScene):
     def _draw_page(self, gfx: Gfx, top: int, name: str, page: Page, on: bool) -> None:
         """The name of a page, on the left."""
         rect = (90, top, 330, 84)
-        gfx.draw_rect(rect, (*page.color, 255) if on else STONE)
-        gfx.draw_rect(rect, EDGE, thickness=2)
-        gfx.draw_text(self._font, name, 120, top + 26, INK if on else WHITE)
+        draw_entry(gfx, self._font, rect, name, on, page.color)
         if page.picture:
             image = AssetsCache.load_image(join(config.SPRITES_FOLDER, page.picture))
             gfx.draw_image(image, 340, top + 18, src=(0, 0, 48, 48))
@@ -453,10 +451,5 @@ class OptionScene(BaseScene):
         hints = [(("ACTION",), "Changer"), (("PREVIOUS", "NEXT"), "Page"), (("BACK",), "Retour")]
         if self.current_tab.player:
             hints[1:1] = [(("ADD",), "Ajouter"), (("REMOVE",), "Enlever")]
-        left, top = 90, 985
-        for actions, text in hints:
-            for action in actions:
-                label = EventManager.label_of(action, EventManager.pad_in_use)
-                draw_key(gfx, label, left, top, (*FAINT, 255))
-                left += key_width(label) + 8
-            left += 6 + round(gfx.draw_text(self._small, text, left + 4, top + 9, FAINT)[0]) + 34
+        draw_hints(gfx, self._small, [([EventManager.label_of(action, EventManager.pad_in_use) for action in actions], text)
+                                      for actions, text in hints])

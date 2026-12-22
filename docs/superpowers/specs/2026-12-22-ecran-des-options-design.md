@@ -25,4 +25,9 @@ assombrie, prise a la main.
 
 ## Pas fait
 
-Les gachettes ne sont pas des boutons pour le jeu. Le menu principal et la pause gardent leur ancienne apparence.
+Les gachettes ne sont pas des boutons pour le jeu.
+
+## Les autres menus
+
+Accueil, menu principal, pause, « Lancer » et « Rejoindre la partie » ont le meme habillage
+(`game_libs/rendering/menu_view.py`). Une entree dont l'ecran n'existe pas encore est grisee.

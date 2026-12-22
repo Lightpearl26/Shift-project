@@ -24,7 +24,8 @@ from ..managers.audio import AudioManager
 from ..managers.event import KeyState
 from ..transitions import DisintegrateUp, IntegrateDown
 from ..transitions.easing import ease_in_out_expo
-from .base import BaseScene, BACKGROUND, FONT_PATH
+from ..rendering.menu_view import AMBER, WHITE, draw_backdrop, draw_pair
+from .base import BaseScene, FONT_PATH
 
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
@@ -40,7 +41,6 @@ class WelcomeScene(BaseScene):
     def __init__(self) -> None:
         super().__init__("Welcome")
         self.title = "SHIFT PROJECT"
-        self.prompt = "Press JUMP to start"
         self._title_font = self._prompt_font = None
         self._elapsed_time: float = 0.0
 
@@ -70,7 +70,9 @@ class WelcomeScene(BaseScene):
 
     def render(self, gfx: Gfx) -> None:
         width, height = gfx.size
-        gfx.fill(BACKGROUND)
-        gfx.draw_text(self._title_font, self.title, width // 2, height // 3, center=True)
+        draw_backdrop(gfx)
+        draw_pair(gfx, width // 2 - 230, 288)
+        gfx.draw_text(self._title_font, self.title, width // 2, height // 5, WHITE, center=True)
         if self._elapsed_time % self.BLINK_INTERVAL < 0.7 * self.BLINK_INTERVAL:
-            gfx.draw_text(self._prompt_font, self.prompt, width // 2, height * 2 // 3, center=True)
+            label = self.event_manager.label_of("ACTION", self.event_manager.pad_in_use)
+            gfx.draw_text(self._prompt_font, f"{label} pour commencer", width // 2, 880, AMBER, center=True)

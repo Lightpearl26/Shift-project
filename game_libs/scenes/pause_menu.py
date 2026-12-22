@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 # import game_libs
 from .. import transitions as T
 from ..net.share import pretty
+from ..rendering.menu_view import TEAL
 from .base import MenuScene
 
 if TYPE_CHECKING:
@@ -63,7 +64,11 @@ class PauseMenuScene(MenuScene):
         code = getattr(self.scene_manager.get_scene(self.paused), "code", "")
         if code:                                # who was cut may come back with it
             gfx.draw_text(self._options_font, f"Code de la partie : {pretty(code)}", gfx.size[0] // 2,
-                          gfx.size[1] * 7 // 8, center=True)
+                          880, TEAL, center=True)
+
+    def enabled(self, option: str) -> bool:
+        scene = TARGETS[option][0] if option in TARGETS else None
+        return scene is None or self.scene_manager.get_scene(scene) is not None
 
     def on_select(self, option: str) -> None:
         if option == AGAIN:                     # everything found in the level is lost: asked twice

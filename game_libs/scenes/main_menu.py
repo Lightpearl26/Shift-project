@@ -20,6 +20,7 @@ from __future__ import annotations
 
 # import game_libs
 from ..managers.display import DisplayManager
+from ..rendering.menu_view import draw_pair
 from ..transitions import FadeIn, FadeOut
 from .base import MenuScene
 
@@ -48,6 +49,13 @@ class MainMenuScene(MenuScene):
         super().on_enter()
         for name in ("Game", "Joined"):
             self.scene_manager.get_scene(name).quit()
+
+    def enabled(self, option: str) -> bool:
+        return TARGETS[option] is None or self.scene_manager.get_scene(TARGETS[option]) is not None
+
+    def render(self, gfx) -> None:
+        super().render(gfx)
+        draw_pair(gfx, 1040, 432)
 
     def on_select(self, option: str) -> None:
         if TARGETS[option] is None:
