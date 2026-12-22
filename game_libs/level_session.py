@@ -75,6 +75,7 @@ class LevelSession:
         - failed (list[tuple[str, str]]): What could not be shown since load(): ("cinematic" or
           "level", its name).
         - partner_keys (dict[str, KeyState]): What the player of Sora holds, when there are two.
+        - serial (int): Grows each time another level takes the screen.
         - named (str): Name to show: who has just been taken with swap().
     """
 
@@ -96,6 +97,7 @@ class LevelSession:
         self.travel: Travel | None = None       # the black between two levels
         self._left: LeftLevel | None = None     # the level of the game, during a scene somewhere else
         self._late: bool = False                # the next time given counts the loading of a level
+        self.serial: int = 0
         self.named: str = ""
         self._named_for: float = 0.0
         self.level_name: str = level_name
@@ -136,6 +138,7 @@ class LevelSession:
     def _show(self, level: Level) -> None:
         """Another level takes the place of the one on the screen."""
         self.engine, self.level, self.cinematic = level.engine, level, None
+        self.serial += 1
         self._accumulator = self._alpha = 0.0
         TilemapRenderer.clear_cache()
         LevelRenderer.forget()
@@ -176,6 +179,14 @@ class LevelSession:
             AudioManager.stop_bgm(fadeout_ms=MUSIC_FADE_MS)
         elif category == "bgs" and self.bgs:
             AudioManager.stop("bgs", self.bgs, fadeout_ms=MUSIC_FADE_MS)
+
+    @property
+    def dialog(self) -> DialogRuntime | None:
+        """The one on the screen, of the scene or of the game."""
+        for one in (self.cinematic and self.cinematic.dialog, self._dialog):
+            if one is not None and one.active:
+                return one
+        return None
 
     # ----- Who is directed ----- #
     def swap(self) -> bool:

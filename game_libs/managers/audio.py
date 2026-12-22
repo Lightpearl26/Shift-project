@@ -23,6 +23,8 @@ from os import listdir
 from os.path import join, splitext
 
 # import external modules
+from typing import Callable
+
 from pyaudiogame import AudioSession, PyAudioGameError, Sound, Voice
 
 # import config
@@ -46,6 +48,7 @@ class AudioManager:
     resumes it when it ends. Fades are given in milliseconds, as before.
     """
     session: AudioSession | None = None
+    on_effect: Callable[[str, str, float, tuple | None], None] | None = None     # hears each se and me played
     _sources: dict[str, dict[str, str | Sound]] = {c: {} for c in CATEGORIES}
 
     # ----- Setup ----- #
@@ -173,6 +176,8 @@ class AudioManager:
     @classmethod
     def play_me(cls, name: str, pause_bgm: bool = True) -> Voice | None:
         """Play a music effect; with pause_bgm, the BGM pauses until it ends."""
+        if cls.on_effect is not None:
+            cls.on_effect("me", name, 1.0, None)
         bgm = cls.session.channel("bgm")
         if pause_bgm and bgm.busy:
             bgm.pause()
@@ -190,6 +195,8 @@ class AudioManager:
             - volume_modifier (float): Volume multiplier (0.0-1.0).
             - position (tuple[float, float] | None): World position for positional audio.
         """
+        if cls.on_effect is not None:
+            cls.on_effect("se", name, volume_modifier, None if position is None else tuple(position))
         return cls._play("se", name, volume=max(0.0, min(1.0, volume_modifier)),
                          location=position)
 

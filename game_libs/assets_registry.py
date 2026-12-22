@@ -301,6 +301,7 @@ class AssetsRegistry:
         for entity_data in data.get("entities", []):
             entity = cls.new_entity(engine, entity_data)
             level.entities.append(entity)
+        level.loaded = len(level.entities)
 
         if nav:
             cls._build_nav(level)

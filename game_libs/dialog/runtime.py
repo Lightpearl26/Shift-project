@@ -73,6 +73,7 @@ class DialogRuntime:
         self.answers: list[str] = []
         self._still: list[str] = []             # answers of a question only shown
         self._shown_for: float = 0.0            # time since the answers show
+        self._next: bool = False                # shows it waits for a press, when it only copies another one
 
     @classmethod
     def for_game(cls, dialog_loader: Callable[[str], Dialog] | None = None) -> DialogRuntime:
@@ -154,13 +155,40 @@ class DialogRuntime:
 
     def show(self, lines: list[str], speaker: str = "", options: Sequence[str] = (), selected: int = 0) -> None:
         """Show a whole paragraph, still, with the answers of a question."""
-        self._current, self._still, self.selected = None, list(options[:MAX_ANSWERS]), selected
+        self._current, self._still, self.selected, self._next = None, list(options[:MAX_ANSWERS]), selected, False
         self._active, self._lines, self._speaker = True, lines or [""], speaker
         self._char_index = self._total_chars()
+
+    # ----- On another screen ----- #
+    def picture(self) -> dict | None:
+        """What it shows now, for mirror(); None when nothing runs."""
+        if not self._active or not self._lines:
+            return None
+        return {"lines": self._lines, "speaker": self._speaker, "shown": self._char_index,
+                "options": self.options if self.choosing else [], "selected": self.selected, "next": self._goes_on}
+
+    def mirror(self, picture: dict | None) -> None:
+        """Show exactly what another dialog does. ValueError when it is not a picture()."""
+        if picture is None:
+            self.stop()
+            return
+        lines, options, selected = picture["lines"], picture["options"], picture["selected"]
+        if not all(isinstance(text, str) for text in (*lines, *options, picture["speaker"])):
+            raise ValueError("not a dialog")
+        if options and not 0 <= int(selected) < len(options):
+            raise ValueError("no such answer")
+        self.show(list(lines), picture["speaker"], list(options), int(selected))
+        self._char_index, self._next = min(int(picture["shown"]), self._total_chars()), bool(picture["next"])
+
+    @property
+    def _goes_on(self) -> bool:
+        """The paragraph waits for a press, and is not a question."""
+        return self._next if self._current is None else self.waiting and not self.options
 
     def stop(self) -> None:
         """Stop the current dialog."""
         self._still = []
+        self._next = False
         self._active = False
         self._current = None
         self._lines = []
@@ -234,7 +262,7 @@ class DialogRuntime:
         gfx.draw_text(self._font, "\n".join(shown[:MAX_LINES]), panel[0] + pad + 20, panel[1] + pad)
         if self._speaker:
             self._draw_speaker(gfx, panel)
-        if self.waiting and self._current is not None and not self.options:
+        if self._goes_on:
             for i, half in enumerate((8, 6, 4, 2)):         # a triangle pointing down
                 gfx.draw_rect((panel[0] + panel_w - 24 - half, panel[1] + panel[3] - 22 + i * 3, half * 2, 3),
                               self._border_color)

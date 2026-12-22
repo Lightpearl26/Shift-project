@@ -1,0 +1,209 @@
+# -*- coding: utf-8 -*-
+
+"""
+game_libs.net.mirror
+___________________________________________________________________________________________________
+Description:
+    The screen of Sora: the level is loaded here, but everything in it is where the computer of Kael
+    says. Nothing is computed: neither scripts, nor moves, nor ways.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from __future__ import annotations
+from collections import deque
+from typing import TYPE_CHECKING
+
+# import game_libs
+from .. import logger, partner
+from ..assets_registry import AssetsRegistry
+from ..cinematic.overlay import draw_overlay
+from ..dialog.runtime import DialogRuntime
+from ..ecs_core import systems
+from ..ecs_core.engine import Engine
+from ..header import ComponentTypes as C
+from ..level_session import MAX_SUBSTEPS, LevelSession
+from ..managers.audio import AudioManager
+from ..managers.event import EventManager, KeyState
+from ..rendering.entity_renderer import EntityRenderer
+from ..rendering.level_renderer import LevelRenderer
+from ..rendering.name_tag import draw_name
+from .keys import pack
+from .link import LOST, Link
+from .protocol import ProtocolError
+from .state import MISTAKES, apply, safe_name
+
+if TYPE_CHECKING:
+    from ..rendering.gfx import Gfx
+
+BUFFER: int = 2             # pictures waiting without having to hurry
+LATE: int = 5               # over that many, only the last one counts
+JUMP: float = 200.0         # px in a tick: not a move, it is shown there at once
+VEILS: tuple[str, ...] = ("black", "bars", "skip", "veil")
+
+
+# ----- MirrorSession class ----- #
+class MirrorSession(LevelSession):
+    """
+    MirrorSession object
+
+    Attributes:
+        - ended (str): Why the game is over; empty before.
+    """
+
+    def __init__(self, link: Link) -> None:
+        super().__init__("", scenes=False)
+        self.ended: str = ""
+        self._link: Link = link
+        self._pictures: deque[dict] = deque()
+        self._shown_serial: int | None = None
+        self._veils: dict[str, float] = dict.fromkeys(VEILS, 0.0)
+        self._last_veils: dict[str, float] = dict(self._veils)
+        self._talk: DialogRuntime | None = None
+
+    # ----- Life cycle ----- #
+    def load(self) -> None:
+        """Nothing yet: the other computer says which level."""
+
+    def leave(self) -> None:
+        self._link.send(pack({}))               # nothing is held during a pause
+        super().leave()
+
+    def close(self) -> None:
+        """Leave the game."""
+        self._link.close()
+
+    def swap(self) -> bool:
+        """Never: Kael is played on the other computer."""
+        return False
+
+    def keys(self, dt: float) -> dict[str, KeyState]:
+        """What the player holds during a tick."""
+        EventManager.update(dt)
+        return EventManager.get_keys()
+
+    # ----- Frame ----- #
+    def update(self, dt: float) -> None:
+        """Send the keys and show the pictures, at the pace of the game."""
+        try:
+            for message in self._link.poll():
+                self._take(message)
+            if self._late:                      # a level has just been loaded
+                dt, self._late = 0.0, False
+            self._named_for -= dt
+            if self._named_for <= 0:
+                self.named = ""
+            self._accumulator += dt
+            for _ in range(MAX_SUBSTEPS):
+                if self._accumulator < self._fixed_dt:
+                    break
+                self._accumulator -= self._fixed_dt
+                self._link.send(pack(self.keys(self._fixed_dt)))
+                self._tick(self._fixed_dt)
+            else:
+                self._accumulator = 0.0
+        except ProtocolError as e:
+            logger.warning(f"[MirrorSession] {e}")
+            self._link.close()
+            self.ended = LOST
+        self._alpha = min(self._accumulator / self._fixed_dt, 1.0)
+        if self._link.reason:
+            self.ended = self.ended or self._link.reason
+
+    def _take(self, message: dict) -> None:
+        if message["kind"] == "state":
+            self._pictures.append(message)
+        elif message["kind"] == "sound":
+            self._play(message)
+        else:
+            raise ProtocolError(f"{message['kind']} from the host")
+
+    def _play(self, sound: dict) -> None:
+        try:
+            name, volume, place = str(sound["name"]), float(sound["volume"]), sound["place"]
+            if place is not None:
+                place = float(place[0]), float(place[1])
+        except MISTAKES as e:
+            raise ProtocolError("not a sound") from e
+        if self.level is None:
+            return
+        if sound.get("category") == "me":
+            AudioManager.play_me(name)
+        else:
+            AudioManager.play_se(name, volume, place)
+
+    def _tick(self, dt: float) -> None:
+        if len(self._pictures) > LATE:
+            self._pictures = deque([self._pictures[-1]])
+        if self.level is not None:              # even without news: nothing slides twice
+            LevelRenderer.update(self.level)
+            self._last_veils = dict(self._veils)
+        for _ in range(2 if len(self._pictures) > BUFFER else 1):
+            if self._pictures:
+                self._show_picture(self._pictures.popleft())
+        if self.level is not None:
+            systems.tile_animation_system(self.engine, self.level, dt)
+            systems.animation_system(self.engine, self.level, dt)
+
+    def _show_picture(self, picture: dict) -> None:
+        try:
+            if picture["serial"] != self._shown_serial or self.level is None or picture["level"] != self.level.name:
+                self._open(picture)
+            before = {one.eid: self._place(one.eid) for one in (self.level.player, *self.level.entities)}
+            seen = self.level.camera.pos
+            apply(self.level, picture)
+            for eid, place in before.items():
+                if place is not None and place.distance_to(self._place(eid)) > JUMP:
+                    EntityRenderer._last_pos.pop(eid, None)
+            if seen.distance_to(self.level.camera.pos) > JUMP:
+                LevelRenderer.update(self.level)
+            self._veils = {name: min(1.0, max(0.0, float(picture[name]))) for name in VEILS}
+            if self._talk is None and picture["dialog"] is not None:
+                self._talk = DialogRuntime.for_game()
+            if self._talk is not None:
+                self._talk.mirror(picture["dialog"])
+            for category in ("bgm", "bgs"):
+                self.set_music(category, str(picture[category]))
+        except ProtocolError:
+            raise
+        except MISTAKES as e:
+            raise ProtocolError(f"unreadable state: {type(e).__name__}") from e
+        sora = partner.find(self.level)
+        AudioManager.set_listener(*self._place(self.level.player.eid if sora is None else sora.eid))
+
+    def _open(self, picture: dict) -> None:
+        """Show another level."""
+        name, first = safe_name(picture["level"]), self.level is None
+        self._show(AssetsRegistry.load_level(name, Engine(), nav=False))
+        self._shown_serial, self._late = picture["serial"], True
+        apply(self.level, picture)
+        LevelRenderer.forget()
+        LevelRenderer.update(self.level)
+        if first:
+            self._name("Sora")
+
+    def _place(self, eid: int):
+        hitbox = self.engine.get_component(eid, C.HITBOX)
+        return None if hitbox is None else hitbox.pos
+
+    # ----- Drawing ----- #
+    def render(self, gfx: Gfx) -> None:
+        """Draw the last picture, on its way from the one before."""
+        if self.level is None:
+            gfx.fill((0, 0, 0))
+            return
+        LevelRenderer.render(gfx, self.level, self._alpha)
+        black, bars, skip, veil = (last + (self._veils[name] - last) * self._alpha
+                                   for name, last in self._last_veils.items())
+        with gfx.ui():
+            if self.named:
+                draw_name(gfx, self.named)
+            draw_overlay(gfx, gfx.size, black, bars, 0)
+            if self._talk is not None and self._talk.active:
+                self._talk.render(gfx)
+            draw_overlay(gfx, gfx.size, veil, 0, skip)
+
+    @property
+    def dialog(self) -> DialogRuntime | None:
+        return self._talk if self._talk is not None and self._talk.active else None
