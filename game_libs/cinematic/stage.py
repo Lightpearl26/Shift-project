@@ -174,7 +174,7 @@ class Stage:
         (engine.absent.add if absent else engine.absent.discard)(entity.eid)
         entity.sprite = cast.sprite if asked.sprite is None else AssetsRegistry.load_spritesheet(asked.sprite)
         if cast.held:
-            _move(self.level, entity.eid, asked.pos or cast.place)
+            move(self.level, entity.eid, asked.pos or cast.place)
             state = engine.get_component(entity.eid, C.STATE)
             if state is not None:
                 state.remove_flag(*MOVES)
@@ -211,7 +211,7 @@ class Stage:
             (engine.absent.add if cast.absent else engine.absent.discard)(eid)
             cast.entity.sprite = cast.sprite
             if cast.held:
-                _move(self.level, eid, cast.place)
+                move(self.level, eid, cast.place)
             state, xdir = engine.get_component(eid, C.STATE), engine.get_component(eid, C.XDIRECTION)
             if state is not None:
                 state.flags = cast.flags
@@ -240,7 +240,7 @@ class Stage:
             eid = cast.entity.eid
             engine.held.discard(eid)
             place = free_place(self.level, eid)
-            _move(self.level, eid, place or cast.place)
+            move(self.level, eid, place or cast.place)
             jump, ai = engine.get_component(eid, C.JUMP), engine.get_component(eid, C.AI)
             if jump is not None:
                 jump.time_left, jump.forced = 0.0, False
@@ -261,11 +261,11 @@ class Stage:
             if eid not in held and any(engine.get_component(eid, C.HITBOX).rect.colliderect(wall) for wall in walls):
                 place = free_place(self.level, eid)
                 if place is not None:
-                    _move(self.level, eid, place)
+                    move(self.level, eid, place)
 
 
 # ----- Helpers ----- #
-def _move(level: Level, eid: int, place: Point) -> None:
+def move(level: Level, eid: int, place: Point) -> None:
     """Put the centre of an entity at a point, still."""
     engine = level.engine
     engine.get_component(eid, C.HITBOX).pos = Vector2(place)

@@ -350,9 +350,9 @@ class AssetsRegistry:
 
         logger.info(f"Entity [{entity_blueprint.name}] created with eid {eid}")
         if is_player:
-            return Player(eid, engine, sprite, entity_data.get("overrides", {}))
+            return Player(eid, engine, sprite, entity_data.get("overrides", {}), kind=entity_blueprint.name)
         return EntityData(eid, engine, sprite, entity_data.get("overrides", {}),
-                          str(entity_data.get("id") or ""))
+                          str(entity_data.get("id") or ""), entity_blueprint.name)
 
     @classmethod
     def list_assets(cls, asset_type: str) -> list[str]:

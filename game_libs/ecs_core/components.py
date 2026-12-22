@@ -370,7 +370,7 @@ class Controlled(Component):
     Entity is controlled by a player
     """
     key_state: dict[str, dict[str, bool]]
-    source: str = "player"                      # "player" (input devices) or "ai"
+    source: str = "player"                      # "player" (input devices), "partner" (second player) or "ai"
     prev_held: frozenset = frozenset()          # keys the AI held on the previous tick
 
     @classmethod

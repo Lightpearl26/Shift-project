@@ -50,6 +50,7 @@ class EntityData:
     sprite: SpriteSheet | None
     overrides: dict[str, dict]
     id: str = ""                    # how scenes name it, unique in its level
+    kind: str = ""                  # its blueprint
 
 
 # ----- PlayerData ----- #

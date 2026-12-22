@@ -78,7 +78,8 @@ def ai_system(engine: Engine, level: Level, dt: float) -> None:
     for eid in engine.active_with(C.AI):
         ai_comp = engine.get_component(eid, C.AI)
         logic: Logic = ai_comp.logic
-        if eid in level.ai_errors:
+        controlled = engine.get_component(eid, C.CONTROLLED)
+        if eid in level.ai_errors or controlled is not None and controlled.source == "partner":
             continue
         try:
             logic(eid, engine, level, dt, ai_comp.runtime)

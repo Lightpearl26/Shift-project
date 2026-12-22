@@ -42,6 +42,9 @@ def look(level: Level) -> int | None:
     for eid in engine.active_with("AI", "Hitbox"):
         ai = engine.get_component(eid, "AI")
         reach = getattr(ai.logic, "reach", 0)
+        controlled = engine.get_component(eid, "Controlled")
+        if controlled is not None and controlled.source == "partner":
+            continue                    # a player directs it
         if not reach or eid in level.ai_errors or eid in level.action.answering:
             continue
         distance = distance_to_player(level, eid)

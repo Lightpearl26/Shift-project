@@ -1,0 +1,118 @@
+# -*- coding: utf-8 -*-
+
+"""
+game_libs.partner
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 1.0
+___________________________________________________________________________________________________
+Description:
+    Sora, the character of the second player: the first Acolyte of a level, directed by its script
+    until a player takes it. Who directs it is read in the level itself, so that nothing has to
+    follow when the level changes.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
+"""
+
+# import built-in modules
+from __future__ import annotations
+from typing import TYPE_CHECKING
+
+# import game_libs
+from . import logger
+from .assets_registry import AssetsRegistry
+from .cinematic.stage import move, restart
+from .ecs_core.ai.components import Idle
+from .ecs_core.physics import Body
+from .geometry import Vector2
+from .header import ComponentTypes as C
+
+if TYPE_CHECKING:
+    from .level.entity import EntityData
+    from .level.level import Level
+
+KIND: str = "Acolyte"       # blueprint of Sora
+SOURCE: str = "partner"     # of the keys of Sora, once a player directs it
+BESIDE: int = 56            # px between the centres of Sora and of the hero: no tile fits between them
+
+
+# ----- Who it is ----- #
+def find(level: Level) -> EntityData | None:
+    """Sora, when the level has one."""
+    return next((entity for entity in level.entities if entity.kind == KIND), None)
+
+
+def directed(level: Level) -> int | None:
+    """The entity id of Sora while a player directs it."""
+    sora = find(level)
+    controlled = sora and level.engine.get_component(sora.eid, C.CONTROLLED)
+    return sora.eid if controlled and controlled.source == SOURCE else None
+
+
+def beside_hero(level: Level, eid: int) -> Vector2:
+    """A free place for an entity next to the hero, or that of the hero."""
+    hero = level.engine.get_component(level.player.eid, C.HITBOX).pos
+    rect = level.engine.get_component(eid, C.HITBOX).rect.copy()
+    width = level.tilemap.width * level.tilemap.tileset.tile_size
+    for dx in (-BESIDE, BESIDE):
+        rect.center = (round(hero.x + dx), round(hero.y))
+        if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect):
+            return Vector2(rect.center)
+    return Vector2(hero)
+
+
+def summon(level: Level) -> EntityData | None:
+    """Sora, made next to the hero when the level has none. None when it cannot be made."""
+    sora, engine = find(level), level.engine
+    if sora is not None:
+        return sora
+    known = set(engine.get_entities_with())
+    try:
+        sora = AssetsRegistry.new_entity(engine, {"name": KIND})
+        move(level, sora.eid, beside_hero(level, sora.eid))
+        ai = engine.get_component(sora.eid, C.AI)
+        if level.nav is not None and ai is not None and not isinstance(ai.logic, Idle):
+            level.nav.graph_for(Body.from_engine(engine, sora.eid))     # may take seconds, the first time
+    except Exception as e:                      # whatever a damaged file causes: the game goes on without it
+        logger.error(f"[{KIND}] not made: {type(e).__name__}: {e}")
+        for eid in set(engine.get_entities_with()) - known:
+            engine.remove_entity(eid)
+        return None
+    level.entities.append(sora)
+    return sora
+
+
+# ----- Who directs it ----- #
+def take(level: Level) -> bool:
+    """A player directs Sora from now on. False when it is not there, or hidden."""
+    sora = summon(level)
+    if sora is None or sora.eid in level.engine.absent:
+        return False
+    if directed(level) is None:
+        _hand_over(level, sora.eid, SOURCE)
+    return True
+
+
+def give_back(level: Level) -> None:
+    """The script of Sora directs it again, from its first action."""
+    eid = directed(level)
+    if eid is not None:
+        _hand_over(level, eid, "ai")
+
+
+def _hand_over(level: Level, eid: int, source: str) -> None:
+    """Change who directs an entity; nothing the last one had started goes on."""
+    engine = level.engine
+    if engine.has_component(eid, C.AI):
+        restart(level, eid)
+    if not engine.has_component(eid, C.CONTROLLED):
+        engine.add_component(eid, C.CONTROLLED, {})
+    controlled = engine.get_component(eid, C.CONTROLLED)
+    controlled.source, controlled.key_state, controlled.prev_held = source, {}, frozenset()
+    jump, state = engine.get_component(eid, C.JUMP), engine.get_component(eid, C.STATE)
+    if jump is not None:
+        jump.time_left, jump.forced = 0.0, False
+    if state is not None:
+        state.remove_flag("WALKING", "RUNNING")
