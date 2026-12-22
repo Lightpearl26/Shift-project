@@ -309,7 +309,19 @@ def test_setting_the_zoom(play) -> None:
     assert tracks(app)[0]["keys"][-1] == {"t": 1, "shake": 0.5} and app.scene.level.camera.shake == 0.5
     app.drive.click_on("track:shake:none")
     app.drive.frame()
-    assert all("shake" not in key for key in tracks(app)[0]["keys"])
+    assert not any(key.get("shake") for key in tracks(app)[0]["keys"])
+
+
+def test_the_first_zoom_glides_from_what_was_seen(play) -> None:
+    app = play(scene({"kind": "camera", "keys": [{"t": 0, "pos": [1440, 624]}]}))
+    app.scene.choose(0)
+    at(app, 2)
+    _fill(app, "track:zoom", "200")
+    assert tracks(app)[0]["keys"] == [{"t": 0, "pos": [1440, 624], "zoom": 1}, {"t": 2, "zoom": 2}]
+    at(app, 1)
+    assert app.scene.level.camera.zoom == pytest.approx(1.5)
+    _fill(app, "track:zoom", "300")
+    assert [key.get("zoom") for key in tracks(app)[0]["keys"]] == [1, 3, 2]
 
 
 def test_the_frame_is_what_is_seen(play) -> None:

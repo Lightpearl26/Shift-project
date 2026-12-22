@@ -254,10 +254,16 @@ class CinematicPlayer:
             self._session.level.camera_held = held
             CinematicManager.mark_done(self.name)
             CinematicManager.begin(follower)
+        elif kind == "level" and self._session.go_to(follower, self.black) or self._session.go_home(self.black):
+            self.active, self.skip = False, 0.0         # what it shows stays until the screen is black
+            if self.dialog is not None:
+                self.dialog.stop()
         else:
             self._end(self.black, self.bars)
-            if kind == "level":
-                self._session.go_to(follower, self.black)
+
+    def give_back(self) -> None:
+        """The level it was leaving for cannot be shown."""
+        self._end(self.black, self.bars)
 
     def _end(self, black: float, bars: float) -> None:
         """Give the hand back; the camera and the screen then come back by themselves."""

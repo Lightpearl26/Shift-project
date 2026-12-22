@@ -285,3 +285,47 @@ def test_a_scene_leading_to_a_flashback_that_fails(hands) -> None:
     run(session, 4)
     assert not session.engine.absent and not session.level.camera_held and session.level.camera.zoom == 1
     assert session.cinematic is None and the_hero_moves(session, hands)
+
+
+# ----- What is seen while the black falls ----- #
+HIDDEN = actor("player", {"t": 0, "visible": False})
+
+
+def hidden_until_black(session, level: str) -> None:
+    """The hero that the scene of a level has hidden is not seen before the screen is black."""
+    until(session, lambda: session.level.name == level and session.cinematic is not None)
+    if session.travel is not None:
+        assert session.travel.black == 1
+    run(session, 2 * DT)
+    hero, engine = session.level.player.eid, session.engine
+    while session.engine is engine:
+        assert hero in engine.absent and session.cinematic is not None
+        run(session, DT)
+
+
+def test_a_hidden_hero_stays_so_until_the_black_of_the_way_back(hands) -> None:
+    session = flashback(scenes={"souvenir": scene(HIDDEN, level="Grotte", length=0.5)})
+    hidden_until_black(session, "Grotte")
+    until(session, lambda: session.travel is None)
+    assert not session.engine.absent and the_hero_moves(session, hands)
+
+
+def test_a_hidden_hero_stays_so_until_the_next_level(hands) -> None:
+    write_cave()
+    session = open_prison(IDLE, start="s", scenes={"s": leads("Grotte", HIDDEN, length=0.5)})
+    hidden_until_black(session, "Prison")
+    until(session, lambda: session.travel is None)
+    assert session.level.name == "Grotte" and not session.engine.absent and the_hero_moves(session, hands)
+
+
+def test_a_hidden_hero_is_given_back_when_there_is_no_next_level(hands) -> None:
+    write_cave()
+    AssetsRegistry.set_memory("tilemap", "Grotte", BROKEN)
+    session = open_prison(IDLE, start="s", scenes={"s": leads("Grotte", HIDDEN, length=0.5)})
+    run(session, 4)
+    assert session.level.name == "Prison" and session.cinematic is None and session.travel is None
+    assert not session.engine.absent and not session.engine.held and the_hero_moves(session, hands)
+
+
+def test_a_level_starting_with_a_flashback_is_dark_at_once() -> None:
+    assert flashback(start="souvenir").travel.black == 1

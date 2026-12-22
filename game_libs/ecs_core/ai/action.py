@@ -66,4 +66,4 @@ def _answers(level: Level, eid: int, ai) -> bool:
         asked = page()
     finally:
         level.action.asked = None
-    return asked != usual and ai.logic.calls[asked]
+    return asked not in (usual, -1) and ai.logic.calls[asked]

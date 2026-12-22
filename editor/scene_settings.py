@@ -78,6 +78,15 @@ class TrackPanel:
         self.action = lambda: self.scene.edit("Changer un point clé", lambda data: self.scene.placed(
             edits.put(data, self.track, self.t, values, ease)))
 
+    def _put_lens(self, name: str, value: float, before: float) -> None:
+        """Set the zoom or the shake. The first of the track also gets what was seen at the start, to go from there."""
+        def change(data: dict) -> tuple[int, float]:
+            keys = edits.tracks(data)[self.track]["keys"]
+            if self.t > 0 and not any(name in key for key in keys if key["t"] <= self.t):
+                edits.put(data, self.track, 0, {name: _tidy(round(before * 100))})
+            return edits.put(data, self.track, self.t, {name: value})
+        self.action = lambda: self.scene.edit("Changer un point clé", lambda data: self.scene.placed(change(data)))
+
     def _value(self, name: str) -> object | None:
         """What is asked now, by this key or by the last one saying it."""
         return edits.last_value(self.scene.data, self.track, self.t, name)
@@ -166,7 +175,7 @@ class TrackPanel:
             new = number_field(self.ui, f"track:{name}", self._field(label, name), round(shown * 100), lo=lo, hi=hi,
                                step=10, unit="%", integer=True)
             if new is not None:
-                self._put({name: new // 100 if new % 100 == 0 else new / 100})
+                self._put_lens(name, _tidy(new), shown)
         self.lines.text("Zoom : 100 % montre l'image normale. Secousse : comme un choc ou un séisme ; 0 pour l'arrêter.")
         self._ease("linear", "smooth", "step")
 
@@ -258,3 +267,8 @@ def tiles_lines(app: EditorApp, lines: Lines) -> None:
             choice = lambda i=i: scene.change_tiles(i)
     if choice is not None:
         choice()
+
+
+def _tidy(percent: float) -> float:
+    """A percentage as the files write it: 1 rather than 1.0."""
+    return percent // 100 if percent % 100 == 0 else percent / 100

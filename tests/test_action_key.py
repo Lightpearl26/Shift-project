@@ -213,3 +213,11 @@ def test_label_of_an_action(hands) -> None:
     hands.pad()
     assert EventManager.label_of("ACTION") == "A"
     assert EventManager.label_of("nothing") == "?"
+
+
+def test_no_sign_when_the_key_stops_everything(hands) -> None:
+    """« ne … pas » about the key: no situation answers it."""
+    session = open_prison(lever(), scripts={"lever": "page:\n    condition: not(action_pressed(96))\n"
+                                                     "    commands:\n        idle\n"})
+    run(session, 0.3)
+    assert near(session) is None

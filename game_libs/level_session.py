@@ -100,6 +100,8 @@ class LevelSession:
         self._begin(AssetsRegistry.load_level(self.level_name, self.engine))
         self.travel = None
         self.bgm, self.bgs = self.level.tilemap.bgm or "", self.level.tilemap.bgs or ""
+        if self.level.cinematic and self._elsewhere(self.level.cinematic):
+            self._start_cinematic()             # dark from the first image
 
     def _begin(self, level: Level) -> None:
         """Start a game in a level just loaded."""
@@ -193,8 +195,8 @@ class LevelSession:
             while self.cinematic is not scene:  # another one follows it at once, or several when skipping
                 scene = self.cinematic
                 scene.tick(keys, 0.0)
-            if self._left is not None and not scene.active and not self._leaving:
-                self._leave(self._go_back, scene.black)
+            if not scene.active and not self._leaving:          # it was stopped by an error
+                self.go_home(scene.black)
             if scene.done and not self._leaving:        # what it leaves is there until the black
                 self.cinematic = None
             if busy:
@@ -289,6 +291,12 @@ class LevelSession:
         self._leave(partial(self._change_level, level_name), black)
         return True
 
+    def go_home(self, black: float = 0.0) -> bool:
+        """Leave the place of a scene for the level of the game. False when it is already there."""
+        if self._left is not None:
+            self._leave(self._go_back, black)
+        return self._left is not None
+
     def _change_level(self, name: str) -> None:
         level = self._read_level(name)
         if level is not None:
@@ -297,6 +305,8 @@ class LevelSession:
             self._play_music_of(level)
         elif self._left is not None:
             self._go_back()
+        elif self.cinematic is not None:
+            self.cinematic.give_back()
 
     @staticmethod
     def _read_level(name: str, scene: str | None = None) -> Level | None:

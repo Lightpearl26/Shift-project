@@ -140,9 +140,10 @@ def check_levels(checker: _Checker, at: Callable[..., _Found]) -> None:
     while level is not None and level not in levels:
         levels.append(level)
         level = _next_level(checker, level)
-    if level == checker.model.level.name:
-        at(0).warn(f"Les niveaux {_together(levels)} se renvoient l'un à l'autre sans fin, sans rendre la main."
-                   if len(levels) > 1 else f"Le niveau {_together(levels)} recommence sans fin, sans rendre la main.")
+    if level is not None:
+        ring = levels[levels.index(level):]
+        at(0).warn(f"Les niveaux {_together(ring)} se renvoient l'un à l'autre sans fin, sans rendre la main."
+                   if len(ring) > 1 else f"Le niveau {_together(ring)} recommence sans fin, sans rendre la main.")
 
 
 def _next_level(checker: _Checker, level: str) -> str | None:

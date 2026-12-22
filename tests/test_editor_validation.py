@@ -820,3 +820,11 @@ def test_the_level_opened_exists_before_it_is_saved(staged, model) -> None:
     staged(data=scene(passages=[passage("Début", next={"level": "Prison"})]))
     model.storage.path("level", "Prison").unlink()
     assert not [p.message for p in check(model) if "« Prison », introuvable" in p.message]
+
+
+def test_a_level_leading_to_levels_without_end(staged, model) -> None:
+    """The hand is never given back in this one either."""
+    for (kind, name), content in cave(scenes={"retour": sends("Grotte", "Grotte")}, start="retour").items():
+        model.storage.write(kind, name, content)
+    assert [p.message for p in staged(data=sends("Prison", "Grotte")) if "Sortie" not in p.message] == [
+        "Le niveau « Grotte » recommence sans fin, sans rendre la main."]
