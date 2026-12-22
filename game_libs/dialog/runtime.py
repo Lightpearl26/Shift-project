@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 MAX_LINES: int = 4
 MAX_ANSWERS: int = 4
 MAX_ROWS: int = 3               # of an answer
-CHOICE_DELAY: float = 0.3       # before an answer can be given, not to give one by accident
+CHOICE_DELAY: float = 0.3       # without a press before an answer can be given
 MAX_SKIPPED: int = 200          # paragraphs skipped before a dialog is said to be endless
 READING_TIME: float = 0.5       # left at the end of a line longer to type than its usual time
 
@@ -120,6 +120,8 @@ class DialogRuntime:
         elif self._shown_for >= CHOICE_DELAY:
             self.answers.append(self.options[self.selected])
             self._advance()
+        else:
+            self._shown_for = 0.0               # hammering: the wait starts again
 
     def move(self, step: int) -> None:
         """Select another answer, from the last one to the first one too."""

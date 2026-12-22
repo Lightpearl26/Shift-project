@@ -163,7 +163,7 @@ class LevelSession:
         if scene is not None:
             busy = scene.active
             scene.tick(keys, dt)
-            if self.cinematic is not scene:     # another one follows it at once
+            while self.cinematic is not scene:  # another one follows it at once, or several when skipping
                 scene = self.cinematic
                 scene.tick(keys, 0.0)
             if scene.done:

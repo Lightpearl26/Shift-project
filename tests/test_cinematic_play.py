@@ -517,6 +517,21 @@ def test_skipping_passages_going_round_ends(hands) -> None:
     assert session.cinematic is None or not session.cinematic.active
 
 
+@pytest.mark.parametrize("skipping", [False, True])
+def test_the_question_comes_again_when_its_end_is_skipped(hands, skipping) -> None:
+    """« Non » lets « Début » end, « Attendre » leads back to the question."""
+    data = scene(passages=[passage("Début", asks(1, Oui="Fin"), next={"passage": "Attendre"}),
+                           passage("Attendre", next={"passage": "Début"}), passage("Fin", length=1)])
+    session = open_prison(IDLE, start="evasion", scenes={"evasion": data})
+    answer(session, hands, "Non")
+    run(session, 0.5)
+    if skipping:
+        hold(session, hands, 1.6)
+    else:
+        to_choice(session, hands)
+    assert session.cinematic.passage.name == "Début" and session.cinematic.dialog.choosing
+
+
 def test_a_dialog_that_cannot_be_read_is_skipped(hands) -> None:
     session = open_prison(IDLE, start="evasion", scenes={"evasion": missing_dialog_then_bars()})
     hold(session, hands, 1.6)
@@ -542,6 +557,22 @@ def test_a_scene_that_cannot_follow_gives_the_hand_back(hands, name) -> None:
     session = open_prison(IDLE, start="evasion", scenes={"evasion": first})
     run(session, 3)
     assert session.cinematic is None and not session.engine.held
+
+
+def test_skipping_three_scenes_that_follow(hands) -> None:
+    scenes = {name: scene({"kind": "camera", "keys": [{"t": 0, "pos": [1500, 700]}]}, length=4)
+              for name in ("evasion", "deux")}
+    scenes["evasion"]["passages"][0]["next"] = {"cinematic": "deux"}
+    scenes["deux"]["passages"][0]["next"] = {"cinematic": "trois"}
+    scenes["trois"] = scene({"kind": "tiles", "name": "b", "keys": [{"t": 1, "cells": BARS}]})
+    session = open_prison(IDLE, start="evasion", scenes={**scenes, "plus": scene(length=9)})
+    hold(session, hands, 1.6)
+    run(session, 1)
+    assert opened(session) and session.cinematic is None
+    assert not session.level.camera_held and not session.engine.held
+    CinematicManager.request("plus", None)
+    run(session, 0.2)
+    assert session.cinematic is not None and session.cinematic.name == "plus"
 
 
 def test_scenes_going_round_end_when_skipped(hands) -> None:

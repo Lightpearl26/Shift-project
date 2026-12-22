@@ -196,7 +196,7 @@ class CinematicPlayer:
     # ----- Skipping ----- #
     def _skip(self) -> None:
         """Go at once to the next choice, which has to be answered, or to the end of the scene."""
-        crossed = {self.passage.name}
+        crossed: set[str] = set()               # from their start: this one may have asked before
         while True:
             answered = None
             if self.dialog is not None and self.dialog.active:

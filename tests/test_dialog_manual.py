@@ -162,9 +162,19 @@ def test_presses_are_ignored_at_first(ask) -> None:
         talk.press()
         talk.update(0.05)
     assert talk.choosing and talk.answers == []
-    talk.update(0.15)
+    talk.update(0.3)
     talk.press()
     assert talk.answers == ["Oui"] and talk._lines == ["Vite !"]
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("every", [0.1, 0.15, 0.2, 0.25])
+def test_hammering_never_answers(ask, every) -> None:
+    talk = ask()
+    for _ in range(int(3 / every)):
+        talk.press()
+        talk.update(every)
+    assert talk.choosing and talk.answers == []
 
 
 @pytest.mark.gpu
