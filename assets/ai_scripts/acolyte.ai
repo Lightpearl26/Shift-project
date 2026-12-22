@@ -1,0 +1,10 @@
+# Suit le heros, et l'attend quand il est tout pres
+page:
+    condition: distance_to_player(>120)
+    commands:
+        move_to player
+
+page:
+    condition: True
+    commands:
+        idle

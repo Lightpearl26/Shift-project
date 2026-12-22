@@ -32,11 +32,11 @@ __all__ = ["GameTestScene", "apply_player_controls"]
 
 
 class GameTestScene(BaseScene):
-    """Scene playing the test level."""
+    """Scene playing a level: the test one."""
 
-    def __init__(self) -> None:
-        super().__init__(name="Tests")
-        self.session: LevelSession = LevelSession("Tests")
+    def __init__(self, name: str = "Tests", level: str = "Tests") -> None:
+        super().__init__(name)
+        self.session: LevelSession = LevelSession(level)
 
     def init(self) -> None:
         """Preload the level."""
@@ -63,6 +63,7 @@ class GameTestScene(BaseScene):
     def handle_events(self) -> None:
         """Handle scene-specific events (inputs are applied during update)."""
         if self.event_manager.get_keys().get("PAUSE") == KeyState.PRESSED:
+            self.scene_manager.get_scene("PauseMenu").paused = self.name
             self.scene_manager.change_scene('PauseMenu',
                                             transition_in=FadeIn(500),
                                             transition_out=FadeOut(500))

@@ -1,0 +1,9 @@
+<dialog "intro_fuite">
+    <paragraph "Heros">
+        Enfin libre ! Et maintenant ?
+    </paragraph>
+    <paragraph "Acolyte">
+        On s'echappe, avant que quelqu'un arrive.
+        Passe devant, je te suis !
+    </paragraph>
+</dialog>

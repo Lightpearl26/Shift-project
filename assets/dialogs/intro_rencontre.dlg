@@ -1,0 +1,12 @@
+<dialog "intro_rencontre">
+    <paragraph "Acolyte">
+        Psst ! Par ici !
+    </paragraph>
+    <paragraph "Heros">
+        Toi ? Comment es-tu entre ?
+    </paragraph>
+    <paragraph "Acolyte">
+        Je te raconterai plus tard.
+        Ecarte-toi, je m'occupe des barreaux.
+    </paragraph>
+</dialog>

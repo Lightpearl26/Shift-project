@@ -1,0 +1,18 @@
+{
+	"tile_size": 48,
+	"files": ["cave bricks 2.png", "prison.png"],
+	"tiles": [
+		{"file": "cave bricks 2.png", "hitbox": 1, "type": "field", "frames": [[0, 0]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 1, "type": "unique", "frames": [[3, 0]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[0, 0]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[1, 0]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[2, 0]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[2, 2], [3, 2], [0, 3], [1, 3]], "animation_delay": 0.14},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[1, 1]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[2, 1]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[3, 1]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[0, 2]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[1, 2]], "animation_delay": 0.333},
+		{"file": "prison.png", "hitbox": 0, "type": "unique", "frames": [[0, 1]], "animation_delay": 0.333}
+	]
+}

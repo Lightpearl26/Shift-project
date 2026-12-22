@@ -22,9 +22,9 @@ from __future__ import annotations
 from .. import transitions as T
 from .base import MenuScene
 
-# entry -> (scene it opens, transition out, transition in)
+# entry -> (scene it opens, or None for the one paused, transition out, transition in)
 TARGETS = {
-    "Reprendre": ("Tests", lambda: T.FadeOut(500), lambda: T.FadeIn(500)),
+    "Reprendre": (None, lambda: T.FadeOut(500), lambda: T.FadeIn(500)),
     "Sauvegarder": ("SaveSelect", lambda: T.DisintegrateUp(1500), lambda: T.IntegrateUp(1500)),
     "Options": ("Options", lambda: T.DisintegrateDown(1500), lambda: T.IntegrateDown(1500)),
     "Retour au menu principal": ("MainMenu", lambda: T.DisintegrateRight(1500),
@@ -40,7 +40,8 @@ class PauseMenuScene(MenuScene):
     """
     def __init__(self) -> None:
         super().__init__("PauseMenu", "SHIFT PROJECT", list(TARGETS), centered=True)
+        self.paused: str = "Tests"         # scene of the game to resume
 
     def on_select(self, option: str) -> None:
         scene, out, into = TARGETS[option]
-        self.scene_manager.change_scene(scene, transition_out=out(), transition_in=into())
+        self.scene_manager.change_scene(scene or self.paused, transition_out=out(), transition_in=into())

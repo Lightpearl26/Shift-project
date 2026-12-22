@@ -15,6 +15,7 @@ from .base import BaseScene
 from .welcome import WelcomeScene
 from .main_menu import MainMenuScene
 from .game_test import GameTestScene
+from .new_game import NewGameScene
 from .pause_menu import PauseMenuScene
 from .options import OptionScene
 
@@ -23,6 +24,7 @@ __all__ = [
     "WelcomeScene",
     "MainMenuScene",
     "GameTestScene",
+    "NewGameScene",
     "PauseMenuScene",
     "OptionScene"
 ]

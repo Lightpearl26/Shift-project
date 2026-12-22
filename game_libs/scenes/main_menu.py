@@ -25,6 +25,7 @@ from .base import MenuScene
 
 # entry -> scene it opens (None: quit the game)
 TARGETS: dict[str, str | None] = {
+    "Nouvelle partie": "Game",
     "Lancer le test": "Tests",
     "Charger une partie": "LoadGame",
     "Options": "Options",

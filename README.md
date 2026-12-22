@@ -40,6 +40,9 @@ pip install A:\PyProjects\PyVkGame A:\PyProjects\PyAudioGame
 python game.py
 ```
 
+« Nouvelle partie » starts the game with its introduction: the level « Introduction », which can be
+opened and changed in the editor like any other.
+
 In the game, F3 shows or hides the number of frames per second.
 
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).

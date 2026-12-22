@@ -21,7 +21,7 @@ from game_libs import transitions as T
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.managers.audio import AudioManager
 from game_libs.managers.display import DisplayManager
-from game_libs.managers.event import EventManager
+from game_libs.managers.event import EventManager, KeyState
 from game_libs.managers.options import OptionsManager
 from game_libs.managers.scene import SceneManager
 
@@ -96,3 +96,49 @@ def test_options_capture_key(loop) -> None:
     run(loop, frames=3, presses={0: keys.K})
     assert OptionsManager.get_action_keys("UP")[1] == keys.K
     assert EventManager.key_label(keys.K) == "K"
+
+
+# ----- New game ----- #
+def _go(window, name: str) -> None:
+    SceneManager.change_scene(name)
+    run(window, 3)
+    assert SceneManager.get_current_scene().name == name
+
+
+def test_a_new_game_starts_with_the_introduction(loop) -> None:
+    _go(loop, "MainMenu")
+    SceneManager.get_scene("MainMenu").on_select("Nouvelle partie")
+    run(loop, 90)
+    session = SceneManager.get_current_scene().session
+    assert session.level.name == "Introduction" and session.cinematic.name == "introduction" and not session.failed
+    for _ in range(80):                 # it starts in the dark
+        session.update(0.05)
+    assert run(loop, 1)[..., :3].std() > 0
+
+
+@pytest.mark.parametrize("name", ["Game", "Tests"])
+def test_the_pause_goes_back_to_the_game_it_stopped(loop, monkeypatch, name) -> None:
+    _go(loop, "MainMenu")
+    _go(loop, name)
+    session = SceneManager.get_current_scene().session
+    level = session.level
+    monkeypatch.setattr(EventManager, "get_keys", classmethod(lambda cls: {"PAUSE": KeyState.PRESSED}))
+    SceneManager.get_current_scene().handle_events()
+    monkeypatch.undo()
+    run(loop, 90)
+    assert SceneManager.get_current_scene().name == "PauseMenu"
+    _go(loop, "Options")
+    _go(loop, "PauseMenu")
+    SceneManager.get_scene("PauseMenu").on_select("Reprendre")
+    run(loop, 90)
+    assert SceneManager.get_current_scene().name == name and session.level is level
+
+
+def test_a_new_game_forgets_the_last_one(loop) -> None:
+    _go(loop, "MainMenu")
+    _go(loop, "Game")
+    level = SceneManager.get_current_scene().session.level
+    _go(loop, "PauseMenu")
+    _go(loop, "MainMenu")
+    _go(loop, "Game")
+    assert SceneManager.get_current_scene().session.level is not level
