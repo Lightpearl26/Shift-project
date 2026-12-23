@@ -1,0 +1,8 @@
+{
+    "name": "gros_bloc",
+    "image": "gros_bloc.png",
+    "frame_width": 96,
+    "frame_height": 96,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2
+}

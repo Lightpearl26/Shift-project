@@ -1,0 +1,23 @@
+{
+    "label": "Levier minute",
+    "sprite": "levier_minute",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 48
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/levier_minute",
+            "args": {}
+        }
+    }
+}

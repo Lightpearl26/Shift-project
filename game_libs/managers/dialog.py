@@ -8,6 +8,7 @@ ________________________________________________________________________________
 """
 
 from __future__ import annotations
+from collections import Counter
 from typing import Optional
 
 
@@ -16,7 +17,7 @@ class DialogManager:
 
     _queue: list[str] = []
     _active: Optional[str] = None
-    _done: set[str] = set()
+    _finished: Counter[str] = Counter()
 
     @classmethod
     def enqueue(cls, name: str, force: bool = False) -> bool:
@@ -46,23 +47,35 @@ class DialogManager:
         """Mark a dialog as completed and clear active if matching."""
         if not name:
             return
-        cls._done.add(name)
+        cls._finished[name] += 1
         if cls._active == name:
             cls._active = None
 
     @classmethod
-    def is_done(cls, name: str) -> bool:
-        """Check and consume the done flag for a dialog name."""
-        if name in cls._done:
-            cls._done.remove(name)
-            return True
-        return False
+    def finished(cls, name: str) -> int:
+        """How many times a dialog has been completed since the last clear()."""
+        return cls._finished[name]
+
+    @classmethod
+    def suspend(cls) -> object:
+        """Forget everything, until resume() is given what this returns."""
+        state = list(cls._queue), cls._active, cls._finished.copy()
+        cls.clear()
+        return state
+
+    @classmethod
+    def resume(cls, state: object) -> None:
+        """Be again as suspend() has found it."""
+        cls.clear()
+        queue, cls._active, finished = state
+        cls._queue.extend(queue)
+        cls._finished.update(finished)
 
     @classmethod
     def clear(cls) -> None:
         """Clear queue and state."""
         cls._queue.clear()
-        cls._done.clear()
+        cls._finished.clear()
         cls._active = None
 
     @classmethod

@@ -1,0 +1,14 @@
+{
+    "name": "cle",
+    "image": "cle.png",
+    "frame_width": 32,
+    "frame_height": 32,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2,
+    "looks": [
+        "rouge",
+        "bleu",
+        "vert",
+        "jaune"
+    ]
+}

@@ -1,0 +1,15 @@
+# Porte ouverte par des mecanismes
+
+args:
+    mecanismes: devices  # Ouverte par
+    un_seul: bool = False  # Un seul suffit
+
+page:
+    condition: devices_active($un_seul, $mecanismes)
+    commands:
+        slide True
+
+page:
+    condition: True
+    commands:
+        slide False

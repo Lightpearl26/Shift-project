@@ -1,0 +1,19 @@
+# Objet d'histoire a ramasser
+
+args:
+    titre: str  # Titre
+    texte: words  # Texte
+    apparence: look = lettre  # Apparence
+
+page:
+    condition: touches_player()
+    commands:
+        if True:
+            collect $titre $texte
+            play_sound Pickup
+            vanish
+
+page:
+    condition: True
+    commands:
+        show_look $apparence

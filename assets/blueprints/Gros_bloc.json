@@ -1,0 +1,40 @@
+{
+    "label": "Gros bloc",
+    "sprite": "gros_bloc",
+    "components": [
+        "Hitbox",
+        "Velocity",
+        "NextPosition",
+        "State",
+        "Properties",
+        "EntityCollision",
+        "Mass",
+        "MapCollision",
+        "XDirection",
+        "Pulsed",
+        "Crusher"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 96,
+            "height": 96
+        },
+        "Velocity": {
+            "x": 0,
+            "y": 0
+        },
+        "NextPosition": {
+            "x": 0,
+            "y": 0
+        },
+        "Mass": {
+            "value": 60.0
+        },
+        "XDirection": {
+            "value": 0
+        },
+        "Pulsed": {
+            "distance": 96
+        }
+    }
+}

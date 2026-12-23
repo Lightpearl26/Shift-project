@@ -1,9 +1,12 @@
 {
+    "label": "Patrouilleur",
     "components": [
         "Hitbox",
         "Velocity",
         "XDirection",
         "Walk",
+        "Mass",
+        "Jump",
         "AI",
         "State",
         "Properties",
@@ -16,6 +19,7 @@
         "Velocity": {"x": 0, "y": 0},
         "XDirection": {"value": 1},
         "Walk": {"walk_speed": 120, "run_speed": 240},
+        "Mass": {"value": 60},
         "AI": {
             "name": "AIPageLogic",
             "script": "patrol",

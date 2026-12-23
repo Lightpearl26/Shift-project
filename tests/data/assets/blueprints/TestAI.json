@@ -1,0 +1,29 @@
+{
+    "label": "Patrouilleur",
+    "components": [
+        "Hitbox",
+        "Velocity",
+        "XDirection",
+        "Walk",
+        "Mass",
+        "Jump",
+        "AI",
+        "State",
+        "Properties",
+        "NextPosition",
+        "MapCollision",
+        "EntityCollision"
+    ],
+    "overrides": {
+        "Hitbox": {"width": 48, "height": 48},
+        "Velocity": {"x": 0, "y": 0},
+        "XDirection": {"value": 1},
+        "Walk": {"walk_speed": 120, "run_speed": 240},
+        "Mass": {"value": 60},
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "patrol",
+            "args": {}
+        }
+    }
+}

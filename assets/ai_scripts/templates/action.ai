@@ -1,0 +1,10 @@
+# Repond a la touche Action
+
+args:
+    dialogue: dialog  # Dialogue
+    distance: int = 96  # Distance
+
+page:
+    condition: action_pressed($distance)
+    commands:
+        dialog $dialogue

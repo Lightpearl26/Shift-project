@@ -48,6 +48,11 @@ class Engine:
     def __init__(self) -> None:
         self._components: dict[int, dict[C, components.Component]] = {}
         self._entity_counter = 0
+        self.held: set[int] = set()         # moved by a scene: no system acts on them
+        self.absent: set[int] = set()       # hidden by a scene: neither drawn nor in the way
+        self.switched: set[int] = set()     # active, for the scripts of the level
+        self.timers: dict[int, list[float]] = {}    # countdowns: seconds left, in all, before the next sound
+        self.looks: dict[int, int] = {}     # row of its image that an entity shows, whatever it does
 
     def reset(self) -> None:
         """
@@ -55,6 +60,11 @@ class Engine:
         """
         self._components.clear()
         self._entity_counter = 0
+        self.held.clear()
+        self.absent.clear()
+        self.switched.clear()
+        self.timers.clear()
+        self.looks.clear()
 
     # Entity methods
     def new_entity(self) -> int:
@@ -111,6 +121,15 @@ class Engine:
             if all(c in comps for c in ctypes):
                 yield eid
 
+    def active_with(self, *ctypes: C) -> Iterator[int]:
+        """
+        Return an iterator with the entities having all ctypes components that systems act on:
+        neither held by a scene nor absent
+        """
+        for eid in self.get_entities_with(*ctypes):
+            if eid not in self.held and eid not in self.absent:
+                yield eid
+
   # Update method to process ecs core engine
     def update(self, level: Level, dt: float) -> None:
         """
@@ -121,7 +140,6 @@ class Engine:
             if system_func and system_name in level.systems:
                 try:
                     system_func(self, level, dt)
-                    logger.debug(f"System [{system_name}] executed successfully")
                 except AttributeError as e:
                     logger.warning(f"System [{system_name}] failed due to missing attribute: {e}")
                 except TypeError as e:
@@ -134,4 +152,3 @@ class Engine:
             elif system_name in level.systems:
                 logger.warning(f"System [{system_name}] listed in level"
                                " but missing in systems module")
-        logger.debug("Engine update successful")

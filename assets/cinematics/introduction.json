@@ -1,0 +1,107 @@
+{
+    "level": "Introduction",
+    "replay": false,
+    "passages": [
+        {
+            "name": "Debut",
+            "length": 23,
+            "tracks": [
+                {
+                    "kind": "screen",
+                    "keys": [
+                        {"t": 0, "black": 1, "bars": 1},
+                        {"t": 1.6, "black": 1},
+                        {"t": 3.6, "black": 0, "ease": "smooth"},
+                        {"t": 21.5, "bars": 1},
+                        {"t": 23, "bars": 0, "ease": "smooth"}
+                    ]
+                },
+                {
+                    "kind": "camera",
+                    "keys": [
+                        {"t": 0, "pos": [440, 960], "zoom": 2.2},
+                        {"t": 4, "pos": [440, 960], "zoom": 2.2},
+                        {"t": 7.6, "pos": [560, 960], "zoom": 2, "ease": "smooth"},
+                        {"t": 9.2, "pos": [1900, 940], "zoom": 1.8, "ease": "smooth"},
+                        {"t": 10, "pos": [1900, 940], "zoom": 1.8},
+                        {"t": 13.4, "pos": [740, 960], "zoom": 2.2, "ease": "smooth"},
+                        {"t": 17.1, "shake": 0},
+                        {"t": 17.3, "shake": 0.2},
+                        {"t": 18.5, "shake": 0.2},
+                        {"t": 18.8, "shake": 0},
+                        {"t": 21, "pos": [740, 960], "zoom": 2.2},
+                        {"t": 23, "pos": [960, 708], "zoom": 1, "ease": "smooth"}
+                    ]
+                },
+                {
+                    "kind": "entity",
+                    "entity": "player",
+                    "keys": [
+                        {"t": 0, "pos": [300, 1080], "facing": 1},
+                        {"t": 4.2, "pos": [300, 1080]},
+                        {"t": 5.6, "pos": [600, 1080]},
+                        {"t": 6.2, "pos": [600, 1080], "facing": -1},
+                        {"t": 7.2, "pos": [450, 1080]},
+                        {"t": 9, "facing": 1},
+                        {"t": 11.2, "pos": [450, 1080]},
+                        {"t": 12.2, "pos": [636, 1080]},
+                        {"t": 14.2, "pos": [636, 1080]},
+                        {"t": 15, "pos": [540, 1080]},
+                        {"t": 15.1, "facing": 1},
+                        {"t": 19.2, "pos": [540, 1080]},
+                        {"t": 20.4, "pos": [768, 1080]}
+                    ]
+                },
+                {
+                    "kind": "entity",
+                    "entity": "acolyte",
+                    "keys": [
+                        {"t": 0, "pos": [2160, 900], "facing": -1},
+                        {"t": 9, "pos": [2160, 900]},
+                        {"t": 10, "pos": [1896, 900]},
+                        {"t": 10.8, "pos": [1740, 990]},
+                        {"t": 13.2, "pos": [768, 1040]},
+                        {"t": 14.4, "pos": [768, 1040]},
+                        {"t": 15.4, "pos": [888, 1040]},
+                        {"t": 15.6, "facing": -1},
+                        {"t": 18.9, "facing": -1}
+                    ]
+                },
+                {
+                    "kind": "dialog",
+                    "keys": [
+                        {"t": 13.8, "dialog": "intro_rencontre"},
+                        {"t": 20.8, "dialog": "intro_fuite"}
+                    ]
+                },
+                {
+                    "kind": "tiles",
+                    "name": "Levier",
+                    "keys": [
+                        {"t": 16.2, "cells": [[17, 21, 8]]}
+                    ]
+                },
+                {
+                    "kind": "tiles",
+                    "name": "Barreaux",
+                    "keys": [
+                        {"t": 17.2, "cells": [[14, 22, 2]]},
+                        {"t": 17.42, "cells": [[14, 21, 2]]},
+                        {"t": 17.64, "cells": [[14, 20, 2]]},
+                        {"t": 17.86, "cells": [[14, 19, 2]]},
+                        {"t": 18.08, "cells": [[14, 18, 2]]}
+                    ]
+                },
+                {
+                    "kind": "sound",
+                    "keys": [
+                        {"t": 0.7, "se": "Door_Slam"},
+                        {"t": 10.8, "se": "Land_Soft"},
+                        {"t": 16.2, "se": "Lever_Pull"},
+                        {"t": 17.2, "se": "Bars_Raise"}
+                    ]
+                }
+            ]
+        }
+    ]
+}

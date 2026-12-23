@@ -1,0 +1,15 @@
+# Script pour TestAI - deplacement entre deux points
+args:
+    target1_x: int = 552  # Position X premiere cible
+    target1_y: int = 408  # Position Y premiere cible
+    target2_x: int = 360  # Position X deuxieme cible
+    target2_y: int = 408  # Position Y deuxieme cible
+    wait_time: float = 1.0  # Duree d'attente entre les deplacements
+
+page:
+    condition: True
+    commands:
+        move_to $target1_x $target1_y
+        wait $wait_time
+        move_to $target2_x $target2_y
+        wait $wait_time

@@ -79,10 +79,12 @@ class Tree:
 # ----- DialogParagraph -----
 class DialogParagraph(Node):
     """
-    A dialog paragraph is a node of the dialog tree. It contains the text to display.
+    A dialog paragraph is a node of the dialog tree. It contains the text to display,
+    and the name of who says it.
     """
-    def __init__(self, lines: list[str]):
+    def __init__(self, lines: list[str], speaker: str = ""):
         self.lines = lines
+        self.speaker = speaker
     
     def __repr__(self):
         return f"DialogParagraph(lines={self.lines})"

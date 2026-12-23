@@ -1,0 +1,15 @@
+{
+    "label": "Caisse fissuree",
+    "sprite": "caisse_fissuree",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "Cracked"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 48
+        }
+    }
+}

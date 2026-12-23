@@ -15,9 +15,11 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING, Callable
 from os import listdir
-from os.path import join, splitext
-from json import load
-from pygame import Surface, Rect, Vector2
+from os.path import isdir, isfile, join, splitext
+from copy import deepcopy
+from dataclasses import replace
+from json import loads
+from pyvkgame import Region
 
 # import header
 from .header import ComponentTypes as C
@@ -44,6 +46,7 @@ from .level.components import Camera
 
 # import AssetsCache
 from .assets_cache import AssetsCache
+from .managers.display import DisplayManager
 
 # import config
 from . import config
@@ -55,7 +58,10 @@ from . import logger
 from .ecs_core.ai.components import parse_ai_script
 
 # import dialog parser
-from .dialog.parser import parse_dialog_file
+from .dialog.parser import parse_dialogs
+
+# import cinematic parser
+from .cinematic.script import Cinematic, parse as parse_cinematic
 
 if TYPE_CHECKING:
     from .ecs_core.engine import Engine
@@ -64,6 +70,19 @@ if TYPE_CHECKING:
 
 
 # ----- AssetsRegistry ----- #
+# kind -> folder and extension of its files
+ASSET_FILES: dict[str, tuple[str, str]] = {
+    "tileset": (config.TILESET_DATA_FOLDER, ".json"),
+    "tilemap": (config.TILEMAP_FOLDER, ".json"),
+    "blueprint": (config.BLUEPRINTS_FOLDER, ".json"),
+    "level": (config.LEVELS_FOLDER, ".json"),
+    "ai_script": (config.AI_SCRIPTS_FOLDER, ".ai"),
+    "dialog": (config.DIALOGS_FOLDER, ".dlg"),
+    "spritesheet": (config.SPRITES_FOLDER, ".json"),
+    "cinematic": (config.CINEMATICS_FOLDER, ".json"),
+}
+
+
 class AssetsRegistry:
     """
     Registry of all assets of the game
@@ -72,10 +91,60 @@ class AssetsRegistry:
     _tilemaps: dict[str, TilemapData] = {}
     _parallax: dict[tuple, ParallaxData] = {}
     _blueprints: dict[str, EntityBlueprint] = {}
-    _levels: dict[str, Level] = {}
     _ai_scripts: dict[str, dict] = {}
     _dialogs: dict[str, Dialog] = {}
     _spritesheets: dict[str, SpriteSheet] = {}
+    _cinematics: dict[str, Cinematic] = {}
+
+    # (kind, name) -> dict, or text for scripts and dialogs: read instead of the file
+    _memory: dict[tuple[str, str], dict | str] = {}
+
+    # ----- Sources ----- #
+    @classmethod
+    def set_memory(cls, kind: str, name: str, raw: dict | str) -> None:
+        """
+        Make the next loads of an asset read raw (its JSON data, or the text of an "ai_script"
+        or a "dialog") instead of its file. raw is copied at load time, never modified.
+        """
+        cls._memory[(kind, name)] = raw
+        cls.invalidate(kind, name)
+
+    @classmethod
+    def clear_memory(cls) -> None:
+        """Forget every set_memory() and what was built from it."""
+        kept, cls._memory = cls._memory, {}
+        for kind, name in kept:
+            cls.invalidate(kind, name)
+
+    @classmethod
+    def invalidate(cls, kind: str, name: str) -> None:
+        """Drop an asset from the cache, with everything built from it."""
+        if kind in ("tileset", "tilemap"):      # tilemaps hold their tileset and backgrounds
+            cls._tilemaps.clear()
+            cls._parallax.clear()
+        if kind == "dialog":                    # one file may hold several dialogs
+            cls._dialogs.clear()
+        caches = {"tileset": cls._tilesets, "blueprint": cls._blueprints,
+                  "ai_script": cls._ai_scripts, "spritesheet": cls._spritesheets,
+                  "cinematic": cls._cinematics}
+        if kind in caches:
+            caches[kind].pop(name, None)
+
+    @classmethod
+    def _read(cls, kind: str, name: str) -> dict | str:
+        """Raw content of an asset: from memory when set, else from its file."""
+        if (kind, name) in cls._memory:
+            return deepcopy(cls._memory[(kind, name)])
+        folder, ext = ASSET_FILES[kind]
+        with open(join(folder, f"{name}{ext}"), "r", encoding="utf-8") as file:
+            content = file.read()
+        return loads(content) if ext == ".json" else content
+
+    @classmethod
+    def exists(cls, kind: str, name: str) -> bool:
+        """There is something to read under this name."""
+        folder, ext = ASSET_FILES[kind]
+        return (kind, name) in cls._memory or isfile(join(folder, f"{name}{ext}"))
 
     @classmethod
     def clear_cache(cls) -> None:
@@ -85,10 +154,11 @@ class AssetsRegistry:
         cls._tilesets.clear()
         cls._tilemaps.clear()
         cls._parallax.clear()
-        cls._levels.clear()
         cls._blueprints.clear()
         cls._ai_scripts.clear()
         cls._dialogs.clear()
+        cls._spritesheets.clear()
+        cls._cinematics.clear()
 
         logger.debug("AssetsRegistry cache cleared")
 
@@ -101,37 +171,32 @@ class AssetsRegistry:
 
         if tileset_name not in cls._tilesets:
             tiles = []
-            with open(join(config.TILESET_DATA_FOLDER,f"{tileset_name}.json"),
-                    "r",
-                    encoding="utf-8") as file:
-                data: dict = load(file)
-                tsize = data.get("tile_size", 48)
-                images = {
-                    f: AssetsCache.load_image(join(config.TILESET_GRAPHICS_FOLDER, f))
-                    for f in data.get("files")
-                }
-                tile: dict
-                for tile in data.get("tiles"):
-                    graphics = tuple(
-                        images[tile.get("file")].subsurface(
-                            Rect(
-                                Vector2(frame)*tsize,
-                                Vector2(config.AUTOTILING_SHAPES[tile.get("type", "unique")])*tsize
-                            )
-                        )
-                        for frame in tile.get("frames")
+            data: dict = cls._read("tileset", tileset_name)
+            tsize = data.get("tile_size", 48)
+            images = {
+                f: AssetsCache.load_image(join(config.TILESET_GRAPHICS_FOLDER, f))
+                for f in data.get("files")
+            }
+            tile: dict
+            for tile in data.get("tiles"):
+                w, h = config.AUTOTILING_SHAPES[tile.get("type", "unique")]
+                graphics = tuple(
+                    Region(images[tile.get("file")], (fx*tsize, fy*tsize, w*tsize, h*tsize))
+                    for fx, fy in tile.get("frames")
+                )
+                tiles.append(
+                    TileData(
+                        graphics,
+                        size=tsize,
+                        hitbox=tile.get("hitbox"),
+                        autotilebitmask=tile.get("type"),
+                        animation_delay=tile.get("animation_delay", 0.333),
+                        blueprint=tile,
+                        light=tile.get("light"),
+                        see_through=bool(tile.get("see_through", False))
                     )
-                    tiles.append(
-                        TileData(
-                            graphics,
-                            size=tsize,
-                            hitbox=tile.get("hitbox"),
-                            autotilebitmask=tile.get("type"),
-                            animation_delay=tile.get("animation_delay", 0.333),
-                            blueprint=tile
-                        )
-                    )
-                    logger.debug(f"Tile loaded: {tile}")
+                )
+                logger.debug(f"Tile loaded: {tile}")
 
             cls._tilesets[tileset_name] = TilesetData(tileset_name, tiles, tsize)
             logger.info(f"Tileset [{tileset_name}] loaded and cached")
@@ -150,7 +215,7 @@ class AssetsRegistry:
             parallax_type = parallax_key.get("type")
 
             if parallax_type == "img":
-                img: Surface = AssetsCache.load_image(parallax_key.get("path"))
+                img = AssetsCache.load_image(parallax_key.get("path"))
                 cls._parallax[key] = FixedParallaxData(img, parallax_key)
             elif parallax_type == "tilemap":
                 tm: TilemapData = cls.load_tilemap(parallax_key.get("name"))
@@ -168,16 +233,13 @@ class AssetsRegistry:
         If already loaded once return it from cache
         """
         if tilemap_name not in cls._tilemaps:
-            with open(join(config.TILEMAP_FOLDER, f"{tilemap_name}.json"),
-                      "r",
-                      encoding="utf-8") as file:
-                data: dict = load(file)
-                width, height = data.get("size")
-                bgm = data.get("bgm")
-                bgs = data.get("bgs")
-                tileset = cls.load_tileset(data.get("tileset"))
-                grid = data.get("tiles")
-                parallax = [cls.load_parallax(d) for d in data.get("parallax", [])]
+            data: dict = cls._read("tilemap", tilemap_name)
+            width, height = data.get("size")
+            bgm = data.get("bgm")
+            bgs = data.get("bgs")
+            tileset = cls.load_tileset(data.get("tileset"))
+            grid = data.get("tiles")
+            parallax = [cls.load_parallax(d) for d in data.get("parallax", [])]
 
             cls._tilemaps[tilemap_name] = TilemapData(
                 tilemap_name,
@@ -189,8 +251,6 @@ class AssetsRegistry:
                 parallax
             )
             logger.info(f"Tilemap [{tilemap_name}] loaded and cached")
-
-        logger.info(f"Tilemap [{tilemap_name}] loaded successfully")
         return cls._tilemaps[tilemap_name]
 
     @classmethod
@@ -200,14 +260,13 @@ class AssetsRegistry:
         If already loaded return it from cache
         """
         if blueprint_name not in cls._blueprints:
-            with open(join(config.BLUEPRINTS_FOLDER, f"{blueprint_name}.json"),
-                      "r",
-                      encoding="utf-8") as file:
-                data = load(file)
+            data = cls._read("blueprint", blueprint_name)
             cls._blueprints[blueprint_name] = EntityBlueprint(
                 blueprint_name,
                 data.get("components", []),
-                data.get("overrides", {})
+                data.get("overrides", {}),
+                data.get("sprite"),
+                data.get("label", "")
             )
             logger.info(f"Blueprint [{blueprint_name}] loaded and cached")
 
@@ -215,33 +274,25 @@ class AssetsRegistry:
         return cls._blueprints[blueprint_name]
 
     @classmethod
-    def load_level(cls, level_name: str, engine: Engine) -> Level:
+    def load_level(cls, level_name: str, engine: Engine, nav: bool = True, scene: str | None = None) -> Level:
         """
-        Load and return the Level named level_name
-        If already loaded return it from cache
+        Build the Level named level_name in engine (reset first). nav: prepare the pathfinding
+        graphs of its AI entities, which only a running game needs. scene: the only one that will
+        be played there, instead of the one it starts with.
         """
-        with open(join(config.LEVELS_FOLDER, f"{level_name}.json"),
-                      "r",
-                      encoding="utf-8") as file:
-            data: dict = load(file)
-        if level_name not in cls._levels:
-            tilemap = cls.load_tilemap(data.get("tilemap"))
-            systems = data.get("systems", config.SYSTEM_PRIORITY)
-            cls._levels[level_name] = Level(
-                level_name,
-                engine,
-                tilemap,
-                None,
-                None,
-                systems,
-                []
-            )
-            logger.info(f"Level [{level_name}] loaded and cached")
-
-        level = cls._levels[level_name]
+        data: dict = cls._read("level", level_name)
         engine.reset()
-        level.entities.clear()
-        level.camera = Camera.from_dict(data.get("camera"))
+        tilemap = cls.load_tilemap(data.get("tilemap"))
+        level = Level(
+            level_name,
+            engine,
+            replace(tilemap, grid=[row[:] for row in tilemap.grid]),    # scenes may change it
+            Camera.from_dict(data.get("camera") or {}),
+            None,
+            data.get("systems", config.SYSTEM_PRIORITY),
+            [],
+            cinematic=(data.get("cinematic") if scene is None else scene) or ""
+        )
         level.player = cls.new_entity(
             engine,
             {"name": "player", "sprite": "player", "overrides": data.get("player", {})},
@@ -250,9 +301,34 @@ class AssetsRegistry:
         for entity_data in data.get("entities", []):
             entity = cls.new_entity(engine, entity_data)
             level.entities.append(entity)
+        level.loaded = len(level.entities)
 
+        if nav:
+            cls._build_nav(level)
+
+        DisplayManager.reset_history()
         logger.info(f"Level [{level_name}] loaded successfully")
         return level
+
+    @classmethod
+    def _build_nav(cls, level: Level) -> None:
+        """Build (or read from cache) the pathfinding graphs now rather than on the first move."""
+        engine = level.engine
+        from .navigation import nav_dt
+        from .navigation.service import NavService
+        from .ecs_core.ai.components import Idle
+        from .ecs_core.physics import Body
+        from .cinematic.stage import maps_of
+        level.nav = NavService(level.tilemap, nav_dt())
+        bodies = []
+        for entity in level.entities:
+            if (all(engine.has_component(entity.eid, c) for c in (C.AI, C.MASS, C.WALK))
+                    and not isinstance(engine.get_component(entity.eid, C.AI).logic, Idle)):
+                bodies.append(Body.from_engine(engine, entity.eid))
+                level.nav.graph_for(bodies[-1])
+        for tilemap in maps_of(level) if bodies else ():        # as the scenes will change it
+            for body in bodies:
+                level.nav.prepare(body, tilemap)
 
     @classmethod
     def new_entity(cls, engine: Engine, entity_data: dict, is_player: bool=False) -> EntityData:
@@ -263,7 +339,7 @@ class AssetsRegistry:
         entity_blueprint = cls.load_blueprint(entity_data.get("name"))
         logger.info(f"Creating entity from blueprint: {entity_blueprint.name}")
         eid = engine.new_entity()
-        sprite_name = entity_data.get("sprite", None)
+        sprite_name = entity_data.get("sprite", entity_blueprint.sprite)
         sprite = cls.load_spritesheet(sprite_name) if sprite_name else None
 
         for comp_name in entity_blueprint.components:
@@ -271,43 +347,25 @@ class AssetsRegistry:
                 **entity_blueprint.overrides.get(comp_name, {}),
                 **entity_data.get("overrides", {}).get(comp_name, {})
             }
-            logger.info(f"Adding component {comp_name} to entity {eid} with overrides {overrides}")
             engine.add_component(eid, C.from_str(comp_name), overrides)
 
         logger.info(f"Entity [{entity_blueprint.name}] created with eid {eid}")
         if is_player:
-            return Player(eid, engine, sprite, entity_data.get("overrides", {}))
-        return EntityData(eid, engine, sprite, entity_data.get("overrides", {}))
+            return Player(eid, engine, sprite, entity_data.get("overrides", {}), kind=entity_blueprint.name)
+        return EntityData(eid, engine, sprite, entity_data.get("overrides", {}),
+                          str(entity_data.get("id") or ""), entity_blueprint.name)
 
     @classmethod
     def list_assets(cls, asset_type: str) -> list[str]:
         """
         Return a list of available assets by type (from filesystem).
-        asset_type: "tileset" | "tilemap" | "blueprint" | "level | ai_script | dialog"
+        asset_type: "tileset" | "tilemap" | "blueprint" | "level | ai_script | dialog | cinematic"
         """
-        if asset_type == "tileset":
-            folder = config.TILESET_DATA_FOLDER
-            ext = ".json"
-        elif asset_type == "tilemap":
-            folder = config.TILEMAP_FOLDER
-            ext = ".json"
-        elif asset_type == "blueprint":
-            folder = config.BLUEPRINTS_FOLDER
-            ext = ".json"
-        elif asset_type == "level":
-            folder = config.LEVELS_FOLDER
-            ext = ".json"
-        elif asset_type == "ai_script":
-            folder = config.AI_SCRIPTS_FOLDER
-            ext = ".ai"
-        elif asset_type == "dialog":
-            folder = config.DIALOGS_FOLDER
-            ext = ".dlg"
-        elif asset_type == "spritesheet":
-            folder = config.SPRITES_FOLDER
-            ext = ".json"
-        else:
+        if asset_type not in ASSET_FILES:
             raise ValueError(f"Unknown asset type: {asset_type}")
+        folder, ext = ASSET_FILES[asset_type]
+        if not isdir(folder):               # made with the first asset of this type
+            return []
 
         return [
             splitext(f)[0]
@@ -322,7 +380,8 @@ class AssetsRegistry:
         """
         return {
             asset_type: cls.list_assets(asset_type)
-            for asset_type in ["tileset", "tilemap", "blueprint", "level", "ai_script", "dialog", "spritesheet"]
+            for asset_type in ["tileset", "tilemap", "blueprint", "level", "ai_script", "dialog", "spritesheet",
+                               "cinematic"]
         }
 
     @classmethod
@@ -332,13 +391,8 @@ class AssetsRegistry:
         If already loaded once return it from cache
         """
         if script_name not in cls._ai_scripts:
-            with open(join(config.AI_SCRIPTS_FOLDER, f"{script_name}.ai"),
-                    "r",
-                    encoding="utf-8") as file:
-                script_content = file.read()
-                parsed = parse_ai_script(script_content)
-                cls._ai_scripts[script_name] = parsed
-                logger.info(f"AI script [{script_name}] loaded and cached")
+            cls._ai_scripts[script_name] = parse_ai_script(cls._read("ai_script", script_name))
+            logger.info(f"AI script [{script_name}] loaded and cached")
         return cls._ai_scripts[script_name]
 
     @classmethod
@@ -348,7 +402,7 @@ class AssetsRegistry:
         If already loaded once return it from cache
         """
         if dialog_name not in cls._dialogs:
-            dialogs = parse_dialog_file(join(config.DIALOGS_FOLDER, f"{dialog_name}.dlg"))
+            dialogs = parse_dialogs(cls._read("dialog", dialog_name))
             # Cache all dialogs from the file
             for name, dialog in dialogs.items():
                 if name not in cls._dialogs:
@@ -361,25 +415,32 @@ class AssetsRegistry:
         return cls._dialogs[dialog_name]
 
     @classmethod
+    def load_cinematic(cls, cinematic_name: str) -> Cinematic:
+        """
+        Load and return the scene named by cinematic_name
+        If already loaded once return it from cache
+        """
+        if cinematic_name not in cls._cinematics:
+            cls._cinematics[cinematic_name] = parse_cinematic(cinematic_name,
+                                                              cls._read("cinematic", cinematic_name))
+            logger.info(f"Cinematic [{cinematic_name}] loaded and cached")
+        return cls._cinematics[cinematic_name]
+
+    @classmethod
     def load_spritesheet(cls, spritesheet_name: str) -> SpriteSheet:
         """
         Load and return the SpriteSheet named by spritesheet_name
         If already loaded once return it from cache
         """
         if spritesheet_name not in cls._spritesheets:
-            with open(join(config.SPRITES_FOLDER, f"{spritesheet_name}.json"),
-                    "r",
-                    encoding="utf-8") as file:
-                data: dict = load(file)
-                image_path = data.get("image")
-                if not image_path:
-                    raise ValueError(f"SpriteSheet [{spritesheet_name}] is missing 'image' field")
-                data["image"] = AssetsCache.load_image(join(config.SPRITES_FOLDER, image_path))
-                sprite_sheet = SpriteSheet.from_dict(data)
-                cls._spritesheets[spritesheet_name] = sprite_sheet
-                logger.info(f"SpriteSheet [{spritesheet_name}] loaded and cached")
-
-        logger.info(f"SpriteSheet [{spritesheet_name}] loaded successfully")
+            data: dict = cls._read("spritesheet", spritesheet_name)
+            image_path = data.get("image")
+            if not image_path:
+                raise ValueError(f"SpriteSheet [{spritesheet_name}] is missing 'image' field")
+            data["image"] = AssetsCache.load_image(join(config.SPRITES_FOLDER, image_path))
+            sprite_sheet = SpriteSheet.from_dict(data)
+            cls._spritesheets[spritesheet_name] = sprite_sheet
+            logger.info(f"SpriteSheet [{spritesheet_name}] loaded and cached")
         return cls._spritesheets[spritesheet_name]
 
     @classmethod

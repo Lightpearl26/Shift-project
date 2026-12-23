@@ -1,10 +1,10 @@
-# Script pour TestAI - déplacement entre deux points
+# Script pour TestAI - deplacement entre deux points
 args:
-    target1_x: int = 552  # Position X première cible
-    target1_y: int = 408  # Position Y première cible
-    target2_x: int = 360  # Position X deuxième cible
-    target2_y: int = 408  # Position Y deuxième cible
-    wait_time: float = 1.0  # Durée d'attente entre les déplacements
+    target1_x: int = 552  # Position X premiere cible
+    target1_y: int = 408  # Position Y premiere cible
+    target2_x: int = 360  # Position X deuxieme cible
+    target2_y: int = 408  # Position Y deuxieme cible
+    wait_time: float = 1.0  # Duree d'attente entre les deplacements
 
 page:
     condition: True

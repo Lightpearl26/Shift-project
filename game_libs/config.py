@@ -1,52 +1,38 @@
 # -*- coding: utf-8 -*-
 
 """
-SHIFT PROJECT libs
-____________________________________________________________________________________________________
 game_libs.config
-version : 1.1
-____________________________________________________________________________________________________
-Contains config of all default constants of the game
-____________________________________________________________________________________________________
-(c) Lafiteau Franck
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 1.2
+___________________________________________________________________________________________________
+Description:
+    Default constants of the game.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
 """
 
 # import external module
 from os.path import join
-from pygame import NOFRAME
-from pygame import (
-    K_z,
-    K_UP,
-    K_s,
-    K_DOWN,
-    K_q,
-    K_LEFT,
-    K_d,
-    K_RIGHT,
-    K_SPACE,
-    K_LSHIFT,
-    K_RSHIFT,
-    K_ESCAPE,
-    K_p,
-    K_a,
-    K_e,
-    K_f
-)
+from pyvkgame import keys
 
 # ----- System constants ----- #
 LOG: bool = True
-LOG_DEBUG: bool = True
+LOG_DEBUG: bool = False
+DEBUG_NAVGRAPH: bool = False  # draw pathfinding graphs and AI paths over the level
 TPS_MAX: int = 20 # max ticks per second
 UDP_LISTENING_PORT: int = 2802
 SERVER_LOG_FOLDER: str = join("cache", "server", "logs")
 PLAYER_TIMEOUT: float = 60.0 # seconds
+LEVEL_TEST_NAME: str = "Limites"
 
 # ----- Window constants ----- #
 WINDOW_WIDTH: int = 1920
 WINDOW_HEIGHT: int = 1080
 WINDOW_SIZE: tuple[int, int] = (WINDOW_WIDTH, WINDOW_HEIGHT)
 WINDOW_CAPTION: str = "SHIFT PROJECT"
-WINDOW_FLAGS: int = NOFRAME
 SHOW_CURSOR: bool = False
 DISPLAY_LUMINOSITY: float = 1.0
 DISPLAY_CONTRAST: float = 1.0
@@ -79,6 +65,7 @@ TILEMAP_FOLDER: str = join("assets", "tilemaps")
 BLUEPRINTS_FOLDER: str = join("assets", "blueprints")
 LEVELS_FOLDER: str = join("assets", "levels")
 DIALOGS_FOLDER: str = join("assets", "dialogs")
+CINEMATICS_FOLDER: str = join("assets", "cinematics")
 AUDIO_FOLDER: str = join("assets", "audio")
 VIDEOS_FOLDER: str = join("assets", "video")
 FONT_FOLDER: str = join("assets", "fonts")
@@ -112,14 +99,53 @@ SYSTEM_PRIORITY: list[str] = [
     "animation_system",
 ]
 
+# ----- Impulse of Sora ----- #
+PULSE_RECHARGE: float = 2.0  # s
+PULSE_REACH: int = 196       # px from the centre of Sora: 3 tiles
+PULSE_RING: float = 0.6      # s the ring is seen
+
 # ----- Key constants ----- #
-KEYS_UP: set[int] = {K_z, K_UP}
-KEYS_DOWN: set[int] = {K_s, K_DOWN}
-KEYS_LEFT: set[int] = {K_q, K_LEFT}
-KEYS_RIGHT: set[int] = {K_d, K_RIGHT}
-KEYS_JUMP: set[int] = {K_SPACE} | KEYS_UP
-KEYS_FUSION: set[int] = {K_LSHIFT, K_RSHIFT}
-KEYS_ACTION: set[int] = {K_e}
-KEYS_GRAB: set[int] = {K_a}
-KEYS_SPELL: set[int] = {K_f}
-KEYS_PAUSE: set[int] = {K_ESCAPE, K_p}
+# Key codes are key positions (US layout names): keys.W is the AZERTY Z key.
+KEYS_UP: set[int] = {keys.W, keys.UP}
+KEYS_DOWN: set[int] = {keys.S, keys.DOWN}
+KEYS_LEFT: set[int] = {keys.A, keys.LEFT}
+KEYS_RIGHT: set[int] = {keys.D, keys.RIGHT}
+KEYS_JUMP: set[int] = {keys.SPACE} | KEYS_UP
+KEYS_FUSION: set[int] = {keys.LEFT_SHIFT, keys.RIGHT_SHIFT}
+KEYS_ACTION: set[int] = {keys.E}
+KEYS_GRAB: set[int] = {keys.Q}
+KEYS_PULSE: set[int] = {keys.SPACE}
+KEYS_SPELL: set[int] = {keys.F}
+KEYS_PAUSE: set[int] = {keys.ESCAPE, keys.P}
+DEFAULT_KEY_BINDINGS: dict[str, list[int]] = {
+    "UP": sorted(KEYS_UP), "DOWN": sorted(KEYS_DOWN), "LEFT": sorted(KEYS_LEFT),
+    "RIGHT": sorted(KEYS_RIGHT), "JUMP": sorted(KEYS_JUMP), "PAUSE": sorted(KEYS_PAUSE),
+    "ACTION": sorted(KEYS_ACTION), "GRAB": sorted(KEYS_GRAB), "SPELL": sorted(KEYS_SPELL),
+    "FUSION": sorted(KEYS_FUSION)
+}
+# each character has its own keys, and the menus theirs
+SORA_KEY_BINDINGS: dict[str, list[int]] = {
+    **{action: DEFAULT_KEY_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT", "PAUSE", "ACTION")},
+    "PULSE": sorted(KEYS_PULSE), "FUSION": sorted(KEYS_FUSION)
+}
+MENU_KEY_BINDINGS: dict[str, list[int]] = {
+    **{action: DEFAULT_KEY_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT")},
+    "ACTION": [keys.ENTER, keys.SPACE, keys.E], "BACK": [keys.ESCAPE, keys.BACKSPACE],
+    "PREVIOUS": [keys.PAGE_UP], "NEXT": [keys.TAB, keys.PAGE_DOWN], "ADD": [keys.INSERT], "REMOVE": [keys.DELETE]
+}
+
+# ----- Gamepad constants (pyvkgame GamepadButton names) ----- #
+DEFAULT_GAMEPAD_BINDINGS: dict[str, list[str]] = {
+    "UP": ["DPAD_UP"], "DOWN": ["DPAD_DOWN"], "LEFT": ["DPAD_LEFT"], "RIGHT": ["DPAD_RIGHT"],
+    "JUMP": ["A"], "ACTION": ["A"], "GRAB": ["B"], "SPELL": ["X"], "FUSION": ["Y"],
+    "PAUSE": ["START"]
+}
+SORA_GAMEPAD_BINDINGS: dict[str, list[str]] = {
+    **{action: DEFAULT_GAMEPAD_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT", "PAUSE", "ACTION")},
+    "PULSE": ["X"], "FUSION": ["Y"]
+}
+MENU_GAMEPAD_BINDINGS: dict[str, list[str]] = {
+    **{action: DEFAULT_GAMEPAD_BINDINGS[action] for action in ("UP", "DOWN", "LEFT", "RIGHT")},
+    "ACTION": ["A"], "BACK": ["B", "START"], "PREVIOUS": ["LEFT_BUMPER"], "NEXT": ["RIGHT_BUMPER"],
+    "ADD": ["Y"], "REMOVE": ["X", "BACK"]
+}

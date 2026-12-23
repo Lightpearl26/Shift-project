@@ -1,0 +1,17 @@
+# Parle quand le joueur approche
+
+args:
+    dialogue: dialog  # Dialogue
+    distance: int = 200  # Distance
+
+page:
+    condition: True
+    commands:
+        if distance_to_player(<$distance):
+            if variable(dit==True):
+                idle
+            else:
+                dialog $dialogue
+                set_variable dit True
+        else:
+            set_variable dit False

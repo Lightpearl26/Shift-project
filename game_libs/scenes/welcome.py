@@ -1,46 +1,36 @@
 # -*- coding: utf-8 -*-
 
 """
-SHIFT PROJECT Scenes Package
-____________________________________________________________________________________________________
-Game scenes (title, level, pause, options, game over) and transitions
-version : 1.0
-____________________________________________________________________________________________________
-Welcome Scene of the game. Rendering the title of the game and a prompt to start.
-____________________________________________________________________________________________________
-(c) Franck Lafiteau
+game_libs.scenes.welcome
+___________________________________________________________________________________________________
+File infos:
+
+    - Author: Franck Lafiteau
+    - Version: 2.0
+___________________________________________________________________________________________________
+Description:
+    Welcome Scene of the game. Rendering the title of the game and a prompt that beats to start.
+___________________________________________________________________________________________________
+@copyright: Franck Lafiteau 2026
 """
 
 # import needed built-in modules
 from __future__ import annotations
-from typing import TYPE_CHECKING, Optional
-from os.path import join
+from math import cos, pi, sin
+from typing import TYPE_CHECKING
 
-# import assets
+# import game_libs
 from ..assets_cache import AssetsCache
-
-# Import AudioManager
 from ..managers.audio import AudioManager
-
-# import base scene
-from .base import BaseScene
-
-# import KeyStates
 from ..managers.event import KeyState
-
-# Import Fade transitions
-from ..transitions import DisintegrateUp, IntegrateDown
-from ..transitions.easing import ease_in_out_expo
-
-# import logger
-from .. import logger
-
-# import config
-from .. import config
+from ..transitions import light
+from ..transitions.easing import ease_out_cubic
+from ..rendering.menu_scene import CENTERED, draw_hall
+from ..rendering.menu_view import AMBER, INK, draw_title
+from .base import BaseScene, FONT_PATH
 
 if TYPE_CHECKING:
-    from pygame import Surface
-    from pygame.font import Font
+    from ..rendering.gfx import Gfx
 
 
 # ----- WelcomeScene class ----- #
@@ -48,76 +38,41 @@ class WelcomeScene(BaseScene):
     """
     WelcomeScene object
     """
-    def __init__(self):
-        super().__init__("Welcome") # Nom unique de la scène
+    BEAT: float = 1.8       # s, of the prompt
+    COMING: float = 0.9     # s, of the title
+
+    def __init__(self) -> None:
+        super().__init__("Welcome")
         self.title = "SHIFT PROJECT"
-        self.prompt = "Press JUMP to start"
-
-        # initialize fonts
-        self._title_font: Optional[Font] = None
-        self._prompt_font: Optional[Font] = None
-
+        self._title_font = self._prompt_font = None
         self._elapsed_time: float = 0.0
-        self._blink_interval: float = 1.0  # Intervalle de clignotement en secondes
 
-    def init(self):
-        """
-        Initialize fonts and other resources for the welcome scene.
-        """
-        self._title_font = AssetsCache.load_font(join(config.FONT_FOLDER, "Pixel Game.otf"), 64)
-        self._prompt_font = AssetsCache.load_font(join(config.FONT_FOLDER, "Pixel Game.otf"), 32)
-        logger.info("[WelcomeScene] Scene initialized.")
+    def init(self) -> None:
+        self._title_font = AssetsCache.load_font(FONT_PATH, 128)
+        self._prompt_font = AssetsCache.load_font(FONT_PATH, 32)
 
-    def on_enter(self):
-        """Appelé à chaque fois qu'on entre dans la scène"""
+    def on_enter(self) -> None:
         self._elapsed_time = 0.0
         AudioManager.play_bgm("welcome_theme", loops=-1, fadein_ms=1000)
 
-    def on_exit(self):
-        """Appelé à chaque fois qu'on quitte la scène"""
-        # Nettoyer, arrêter la musique, etc.
+    def on_exit(self) -> None:
         AudioManager.stop_bgm(fadeout_ms=500)
 
-    def handle_events(self):
-        """
-        Handle user inputs for the welcome scene.
-        """
-        keys = self.event_manager.get_keys()
+    def handle_events(self) -> None:
+        if self.event_manager.get_keys().get("ACTION") == KeyState.PRESSED:
+            AudioManager.play_menu("Decision")
+            self.scene_manager.change_scene("MainMenu", **light())
 
-        if keys.get("ACTION") == KeyState.PRESSED:
-            # Change scene to the main menu with fade transitions
-            AudioManager.play_se("cursor_select")
-            self.scene_manager.change_scene(
-                "MainMenu",
-                transition_in=IntegrateDown(1500, easing_func=ease_in_out_expo),
-                transition_out=DisintegrateUp(1500, easing_func=ease_in_out_expo)
-            )
-
-    def update(self, dt: float):
-        """
-        Update the Scene logic.
-        """
+    def update(self, dt: float) -> None:
         self.event_manager.update(dt)
         self._elapsed_time += dt
 
-    def render(self, surface: Surface):
-        """
-        Render Scene on given surface.
-        """
-        # Dessiner tout sur la surface
-        surface.fill((50, 0, 70))
-
-        # Render title
-        if self._title_font:
-            title_surf = self._title_font.render(self.title, True, (255, 255, 255))
-            title_rect = title_surf.get_rect(center=(surface.get_width() // 2,
-                                                     surface.get_height() // 3))
-            surface.blit(title_surf, title_rect)
-
-        # Render prompt with blinking effect
-        if self._prompt_font:
-            if self._elapsed_time % self._blink_interval < 0.7 * self._blink_interval:
-                prompt_surf = self._prompt_font.render(self.prompt, True, (255, 255, 255))
-                prompt_rect = prompt_surf.get_rect(center=(surface.get_width() // 2,
-                                                           surface.get_height() * 2 // 3))
-                surface.blit(prompt_surf, prompt_rect)
+    def render(self, gfx: Gfx) -> None:
+        middle, time = gfx.size[0] // 2, self._elapsed_time
+        draw_hall(gfx, time, CENTERED)
+        come = ease_out_cubic(min(1.0, time / self.COMING))
+        draw_title(gfx, self._title_font, self.title, middle, 230 - 90 * (1 - come) + 5 * sin(time * 1.3), come, center=True)
+        label = self.event_manager.label_of("ACTION", self.event_manager.pad_in_use)
+        seen = come * (0.65 - 0.35 * cos(2 * pi * time / self.BEAT))
+        gfx.draw_text(self._prompt_font, f"{label} pour commencer", middle + 3, 963, (*INK, 255 * seen), center=True)
+        gfx.draw_text(self._prompt_font, f"{label} pour commencer", middle, 960, (*AMBER, 255 * seen), center=True)

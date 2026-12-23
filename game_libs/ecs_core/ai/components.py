@@ -9,7 +9,7 @@ ________________________________________________________________________________
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Any, TYPE_CHECKING
+from typing import Any, Iterator, TYPE_CHECKING
 import re
 
 from .registry import AI_CMD_ARGS, AI_COND_ARGS
@@ -87,23 +87,60 @@ class AIPage:
         )
 
 
+def presses(kind: str, params: dict) -> Iterator[float]:
+    """Distances of the conditions about the Action key found in a condition."""
+    if kind == "action_pressed":
+        distance = params.get("distance")
+        yield distance if isinstance(distance, (int, float)) else 0
+    inner = params.get("condition")
+    for other in [*(params.get("conditions") or ()), *([inner] if inner else ())]:
+        yield from presses(other["type"], other.get("params", {}))
+
+
 class AIPageLogic(Logic):
-    """AI Page Logic."""
+    """
+    AI Page Logic. calls: for each page, whether its condition is about the Action key; reach: from
+    how far the player may call it, 0 when it never answers.
+    """
     def __init__(self: AIPageLogic, pages: list[AIPage], **kwargs: dict) -> None:
         super().__init__(**kwargs)
         self.pages = pages
         self.current_page = 0
         self.command_index = 0
+        self._jumped = False
+        asked = [list(presses(page.condition.type, page.condition.params)) for page in pages]
+        self.calls: list[bool] = [bool(distances) for distances in asked]
+        self.reach: float = max((distance for distances in asked for distance in distances), default=0)
+
+    def page_for(self: AIPageLogic, eid: int, engine: Engine, level: Level, runtime: AIRuntime) -> int:
+        """The first page whose condition is true, or -1."""
+        return next((i for i, page in enumerate(self.pages)
+                     if page.condition.resolve(runtime, eid, engine, level)), -1)
+
+    def goto(self: AIPageLogic, index: int) -> None:
+        """Continue the current page at command `index` (used by jump_to)."""
+        self.command_index = index
+        self._jumped = True
 
     def __call__(self: AIPageLogic, eid: int, engine: Engine, level: Level, dt: float, runtime: AIRuntime) -> None:
-        active_page = next(
-            (i for i, page in enumerate(self.pages)
-             if page.condition.resolve(runtime, eid, engine, level)), -1
-        )
+        active_page = self.page_for(eid, engine, level, runtime)
+        if self.reach:
+            called = active_page != -1 and self.calls[active_page]
+            if called and level.action.asked == eid:
+                level.action.answering.add(eid)
+            elif not called:
+                level.action.answering.discard(eid)
 
         if active_page != self.current_page:
             self.current_page = active_page
             self.command_index = 0
+            ai_comp = engine.get_component(eid, "AI")
+            if ai_comp is not None:
+                ai_comp._cmd_state.clear()
+            controlled = engine.get_component(eid, "Controlled")
+            if controlled is not None and controlled.source == "ai":
+                from ..ai_input import release_ai_keys
+                release_ai_keys(engine, eid)
 
         if self.current_page == -1:
             return
@@ -111,11 +148,14 @@ class AIPageLogic(Logic):
         page = self.pages[self.current_page]
         if self.command_index < len(page.commands):
             command = page.commands[self.command_index]
+            self._jumped = False
             result = command.run(runtime, eid, engine, level, dt)
-            if result == 1:
+            if result == 1 and not self._jumped:
                 self.command_index += 1
         else:
             self.command_index = 0
+            if self.reach:
+                level.action.answering.discard(eid)
 
     @classmethod
     def from_dict(cls, data: dict) -> "AIPageLogic":
@@ -126,6 +166,11 @@ class AIPageLogic(Logic):
 # ----- AI Script Parser ----- #
 class AIScriptParseError(Exception):
     pass
+
+
+def _code(line: str) -> str:
+    """A line without its comment: a # after a space, or at the start."""
+    return re.sub(r"(^|\s)#.*", "", line).rstrip()
 
 
 def parse_args_block(lines: list[str]) -> dict[str, dict[str, Any]]:
@@ -164,17 +209,41 @@ def _try_cast_literal(val):
     return _try_cast_number(val)
 
 
+def _split_top_level(params: str) -> list[str]:
+    """Split on commas that are not inside parentheses."""
+    parts, depth, current = [], 0, []
+    for char in params:
+        if char == ',' and depth == 0:
+            parts.append(''.join(current).strip())
+            current = []
+            continue
+        if char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+        current.append(char)
+    parts.append(''.join(current).strip())
+    return [p for p in parts if p]
+
+
 def parse_condition(line: str) -> dict[str, Any]:
     """Parse a condition line into a dict for runtime resolution."""
+    line = _code(line)
     m = re.match(r"([\w_]+)\((.*)\)", line.strip())
     if m:
         name, params = m.groups()
         params = params.strip()
         if not params:
             return {'type': name, 'params': {}}
+        if name in ('and', 'or'):
+            return {'type': name, 'params': {
+                'conditions': [parse_condition(p) for p in _split_top_level(params)]
+            }}
+        if name == 'not':
+            return {'type': name, 'params': {'condition': parse_condition(params)}}
         if name in AI_COND_ARGS:
             arg_names = AI_COND_ARGS[name]
-            param_list = [p.strip() for p in re.split(r',\s*', params) if p.strip()]
+            param_list = _split_top_level(params)
             kargs = {}
             if (
                 len(arg_names) >= 2
@@ -191,7 +260,7 @@ def parse_condition(line: str) -> dict[str, Any]:
                     kargs['distance'] = _try_cast_number(val)
                     return {'type': name, 'params': kargs}
             if len(arg_names) >= 3 and len(param_list) == 1:
-                inline = re.match(r"([\w$\.]+)\s*([<>!=]=?|==)\s*([\w$\.]+)", param_list[0])
+                inline = re.match(r"([\w$\.]+)\s*([<>!=]=?|==)\s*(-?[\w$\.]+)", param_list[0])
                 if inline:
                     left, op, right = inline.groups()
                     kargs[arg_names[0]] = left
@@ -201,7 +270,7 @@ def parse_condition(line: str) -> dict[str, Any]:
             for i, val in enumerate(param_list):
                 if i < len(arg_names):
                     key = arg_names[i]
-                    if key in ("value", "distance", "expected_value"):
+                    if key in ("value", "distance", "expected_value", "any"):
                         kargs[key] = _try_cast_literal(val)
                     else:
                         kargs[key] = val
@@ -223,7 +292,7 @@ def parse_condition(line: str) -> dict[str, Any]:
 
 def parse_command(line: str) -> dict[str, Any]:
     """Parse a single command line into a dict for runtime resolution."""
-    parts = line.strip().split()
+    parts = _code(line).split()
     if not parts:
         return None
     cmd = parts[0]
@@ -249,8 +318,8 @@ def parse_commands_block(lines: list[str], start: int = 0, indent: int = 8) -> t
     commands = []
     i = start
     while i < len(lines):
-        line = lines[i]
-        if not line.strip() or line.strip().startswith('#'):
+        line = _code(lines[i])
+        if not line:
             i += 1
             continue
         current_indent = len(line) - len(line.lstrip())
@@ -262,7 +331,8 @@ def parse_commands_block(lines: list[str], start: int = 0, indent: int = 8) -> t
             i += 1
             then_cmds, i = parse_commands_block(lines, i, indent + 4)
             else_cmds = []
-            if i < len(lines) and lines[i].strip().startswith('else:'):
+            # an else in another column belongs to an outer if
+            if i < len(lines) and re.match(rf"\s{{{current_indent}}}else:", lines[i]):
                 i += 1
                 else_cmds, i = parse_commands_block(lines, i, indent + 4)
             commands.append({
@@ -302,13 +372,13 @@ def parse_ai_script(script: str) -> dict[str, Any]:
         if lstr.startswith('page:'):
             page = {}
             i += 1
-            while i < len(lines) and lines[i].strip() == '':
+            while i < len(lines) and not _code(lines[i]):
                 i += 1
             if i < len(lines) and lines[i].strip().startswith('condition:'):
                 cond_line = lines[i].strip()[len('condition:'):].strip()
                 page['condition'] = parse_condition(cond_line)
                 i += 1
-            while i < len(lines) and lines[i].strip() == '':
+            while i < len(lines) and not _code(lines[i]):
                 i += 1
             if i < len(lines) and lines[i].strip().startswith('commands:'):
                 i += 1

@@ -1,0 +1,22 @@
+# Porte ouverte par une cle
+
+args:
+    couleur: look = rouge  # Couleur
+
+page:
+    condition: variable(ouverte==True)
+    commands:
+        slide True
+
+page:
+    condition: and(has_item(cle, $couleur), action_pressed(72))
+    commands:
+        if True:
+            take_item cle $couleur
+            play_sound Key_Unlock
+            set_variable ouverte True
+
+page:
+    condition: True
+    commands:
+        show_look $couleur

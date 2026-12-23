@@ -12,17 +12,27 @@ ________________________________________________________________________________
 """
 
 from .base import BaseScene
+from .studio import StudioScene
 from .welcome import WelcomeScene
 from .main_menu import MainMenuScene
 from .game_test import GameTestScene
+from .new_game import JoinedScene, NewGameScene
+from .duo import HostScene, JoinScene
 from .pause_menu import PauseMenuScene
 from .options import OptionScene
+from .notebook import NotebookScene
 
 __all__ = [
     "BaseScene",
+    "StudioScene",
     "WelcomeScene",
     "MainMenuScene",
     "GameTestScene",
+    "NewGameScene",
+    "JoinedScene",
+    "HostScene",
+    "JoinScene",
     "PauseMenuScene",
-    "OptionScene"
+    "OptionScene",
+    "NotebookScene"
 ]

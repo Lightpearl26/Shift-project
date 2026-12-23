@@ -14,9 +14,9 @@ ________________________________________________________________________________
 
 # import external modules
 from __future__ import annotations
-from typing import TYPE_CHECKING
-from math import cos, sin, radians
-from pygame import Vector2, Rect
+from typing import TYPE_CHECKING, NamedTuple
+import traceback
+from ..geometry import Rect, Vector2
 
 # import config
 from .. import config
@@ -24,11 +24,13 @@ from .. import logger
 
 # import Intflags from components
 from .components import EntityProperty
+from . import physics, pushes
+from .ai_input import release_ai_keys
+from .physics import Body
 
 # import header
 from ..header import ComponentTypes as C
-from ..managers.event import KeyState
-from ..managers.audio import AudioManager
+from ..level.components import clamp_camera
 
 if TYPE_CHECKING:
     from ..level.level import Level
@@ -68,56 +70,37 @@ def tile_animation_system(engine: Engine, level: Level, dt: float) -> None:
 # ----- AiSystem ----- #
 def ai_system(engine: Engine, level: Level, dt: float) -> None:
     """
-    System calling AI logics for entities
+    System calling AI logics for entities. One that fails is stopped, the others go on.
     """
-    for eid in engine.get_entities_with(C.AI):
+    nav = getattr(level, "nav", None)
+    if nav is not None:
+        nav.new_tick()
+    for eid in engine.active_with(C.AI):
         ai_comp = engine.get_component(eid, C.AI)
         logic: Logic = ai_comp.logic
-        logic(eid, engine, level, dt, ai_comp.runtime)
+        controlled = engine.get_component(eid, C.CONTROLLED)
+        if eid in level.ai_errors or controlled is not None and controlled.source == "partner":
+            continue
+        try:
+            logic(eid, engine, level, dt, ai_comp.runtime)
+        except Exception as e:      # whatever a script makes a command do
+            level.ai_errors[eid] = f"{type(e).__name__}: {e}"
+            logger.error(f"AI of entity {eid} stopped: " + traceback.format_exc())
+            controlled = engine.get_component(eid, C.CONTROLLED)
+            if controlled is not None and controlled.source == "ai":
+                release_ai_keys(engine, eid)
 
 
 # ----- PlayerControlSystem ----- #
 def player_control_system(engine: Engine, level: Level, dt: float) -> None:
     """
-    System handling user input to player
+    System turning controlled entities' input into movement
     """
-    for eid in engine.get_entities_with(C.CONTROLLED):
-        xdir: XDirection = engine.get_component(eid, C.XDIRECTION)
-        state: State = engine.get_component(eid, C.STATE)
-        jump: Jump = engine.get_component(eid, C.JUMP)
-        controlled: Controlled = engine.get_component(eid, C.CONTROLLED)
-        keys = controlled.key_state
-        if state.has_flag("CAN_JUMP"):
-            if keys.get("JUMP") == KeyState.PRESSED:
-                if state.has_flag("ON_GROUND"):
-                    jump.time_left = jump.duration
-                    jump.direction = 90.0
-                if state.has_flag("WALL_STICKING") or state.has_flag("WALL_SLIDING"):
-                    jump.time_left = jump.duration
-                    if xdir.value == 1.0:
-                        jump.direction = 120.0
-                        xdir.value = -1.0
-                    else:
-                        jump.direction = 60.0
-                        xdir.value = 1.0
-                AudioManager.play_se("JUMP")
-            else:
-                jump.time_left = 0.0
-
-        if state.has_flag("JUMPING") and not keys.get("JUMP") in (KeyState.HELD, KeyState.PRESSED):
-            jump.time_left = 0.0
-
-        if state.has_flag("CAN_MOVE"):
-            if keys.get("RIGHT") == KeyState.HELD:
-                xdir.value = 1.0
-                state.add_flag("RUNNING")
-
-            elif keys.get("LEFT") == KeyState.HELD:
-                xdir.value = -1.0
-                state.add_flag("RUNNING")
-
-            else:
-                state.remove_flag("RUNNING")
+    for eid in engine.active_with(C.CONTROLLED):
+        if not engine.has_component(eid, C.FLY):
+            physics.control(Body.view(engine, eid), sound=True)
+    for eid in engine.active_with(C.FLY, C.VELOCITY, C.STATE):
+        physics.fly(Body.view(engine, eid), dt)
 
 
 # ----- DragSystem ----- #
@@ -125,29 +108,8 @@ def drag_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply drag to the velocity
     """
-    for eid in engine.get_entities_with(C.MASS):
-        state: State = engine.get_component(eid, C.STATE)
-        props: Properties = engine.get_component(eid, C.PROPERTIES)
-        mass: Mass = engine.get_component(eid, C.MASS)
-        vel: Velocity = engine.get_component(eid, C.VELOCITY)
-
-        if state.has_flag("NO_DRAG") or props.has_all_flags(EntityProperty.FLOATING):
-            continue
-
-        if state.has_flag("ON_GROUND"):
-            coef = 10.0
-        elif state.has_flag("WALL_SLIDING"):
-            coef = 20.0
-        else:
-            coef = 5.0
-
-        drag_factor = 1.0 - coef * config.DRAG_BASE * dt * mass.value
-        drag_factor = max(0.0, min(1.0, drag_factor))  # Clamp pour éviter l'inversion
-
-        vel.value *= drag_factor
-
-        if vel.value.length() < 0.01:
-            vel.value = Vector2(0, 0)
+    for eid in engine.active_with(C.MASS):
+        physics.drag(Body.view(engine, eid), dt)
 
 
 # ----- GravitySystem ----- #
@@ -155,15 +117,8 @@ def gravity_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply gravity to entity velocity
     """
-    for eid in engine.get_entities_with(C.STATE): # get all entities
-        props: Properties = engine.get_component(eid, C.PROPERTIES)
-        state: State = engine.get_component(eid, C.STATE)
-
-        if props.has_all_flags(EntityProperty.FLOATING) or state.has_flag("IGNORE_GRAVITY"):
-            continue
-
-        vel: Velocity = engine.get_component(eid, C.VELOCITY)
-        vel.y += config.GRAVITY * dt
+    for eid in engine.active_with(C.STATE): # get all entities
+        physics.gravity(Body.view(engine, eid), dt)
 
 
 # ----- JumpSystem ----- #
@@ -171,25 +126,8 @@ def jump_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply jump if initiated to entity velocity
     """
-    for eid in engine.get_entities_with(C.JUMP, C.MASS):
-        jump: Jump = engine.get_component(eid, C.JUMP)
-        vel: Velocity = engine.get_component(eid, C.VELOCITY)
-        state: State = engine.get_component(eid, C.STATE)
-        mass: Mass = engine.get_component(eid, C.MASS)
-
-        if jump.time_left > 0:
-            state.remove_flag("CAN_JUMP")
-            state.add_flag("JUMPING")
-            jump.time_left -= dt
-            t = radians(jump.direction)
-            force = jump.strength * Vector2(cos(t), -sin(t))
-            vel.value += force / mass.value * dt
-        else:
-            state.remove_flag("JUMPING")
-            if not state.has_flag("CAN_JUMP"):
-                state.add_flag("FALLING")
-            else:
-                state.remove_flag("FALLING")
+    for eid in engine.active_with(C.JUMP, C.MASS):
+        physics.jump(Body.view(engine, eid), dt)
 
 
 # ----- MovementSystem ----- #
@@ -197,25 +135,8 @@ def movement_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Apply correctly walking or running initiated before
     """
-    for eid in engine.get_entities_with(C.WALK, C.XDIRECTION):
-        vel: Velocity = engine.get_component(eid, C.VELOCITY)
-        state: State = engine.get_component(eid, C.STATE)
-        xdir: XDirection = engine.get_component(eid, C.XDIRECTION)
-        walk: Walk = engine.get_component(eid, C.WALK)
-
-        if state.has_flag("ON_GROUND"):
-            coef = 1.0
-        else:
-            coef = 0.3
-
-        if state.has_flag("CAN_MOVE"):
-            speed = 0.0
-            if state.has_flag("WALKING"):
-                speed = walk.walk_speed
-            elif state.has_flag("RUNNING"):
-                speed = walk.run_speed
-
-            vel.x += xdir.value*coef*speed*dt
+    for eid in engine.active_with(C.WALK, C.XDIRECTION):
+        physics.move(Body.view(engine, eid), dt)
 
 
 # ----- MovePredictionSystem ----- #
@@ -223,12 +144,9 @@ def move_prediction_system(engine: Engine, level: Level, dt: float) -> None:
     """
     update NextPosition component of entity
     """
-    for eid in engine.get_entities_with(C.NEXTPOSITION):
-        vel: Velocity = engine.get_component(eid, C.VELOCITY)
-        hit: Hitbox = engine.get_component(eid, C.HITBOX)
-        next_pos: NextPosition = engine.get_component(eid, C.NEXTPOSITION)
-
-        next_pos.value = hit.pos + vel.value * dt
+    pushes.drive(engine, level, dt)
+    for eid in engine.active_with(C.NEXTPOSITION):
+        physics.predict(Body.view(engine, eid), dt)
 
 
 # ----- MapCollisionSystem ----- #
@@ -236,114 +154,65 @@ def map_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Resolve map collisions of the entity
     """
-    for eid in engine.get_entities_with(C.MAPCOLLISION, C.XDIRECTION):
-        hitbox: Hitbox = engine.get_component(eid, C.HITBOX)
-        next_pos: NextPosition = engine.get_component(eid, C.NEXTPOSITION)
-        vel: Velocity = engine.get_component(eid, C.VELOCITY)
-        col: MapCollision = engine.get_component(eid, C.MAPCOLLISION)
-        state: State = engine.get_component(eid, C.STATE)
-        xdir: XDirection = engine.get_component(eid, C.XDIRECTION)
+    for eid in engine.active_with(C.MAPCOLLISION, C.XDIRECTION):
+        physics.map_collide(Body.view(engine, eid), level.tilemap, dt)
 
-        # First we reset previous collisions
-        col.reset()
 
-        # Then we apply AABB collisions system
-        d = next_pos.value - hitbox.pos
-        test_rect = hitbox.rect.copy()
-        test_rect.center = hitbox.pos + d
-
-        if level.tilemap.colliderect(test_rect):
-            # On cherche la distance maximale sans collision sur chaque axe séparément
-            # Mouvement horizontal
-            temp_rect = hitbox.rect.copy()
-            temp_rect.center = hitbox.pos
-            dx = d.x
-            if dx != 0:
-                step_x = 1 if dx > 0 else -1
-                for _ in range(int(abs(dx))):
-                    temp_rect.centerx += step_x
-                    if level.tilemap.colliderect(temp_rect):
-                        temp_rect.centerx -= step_x
-                        break
-            # Mouvement vertical
-            dy = d.y
-            if dy != 0:
-                step_y = 1 if dy > 0 else -1
-                for _ in range(int(abs(dy))):
-                    temp_rect.centery += step_y
-                    if level.tilemap.colliderect(temp_rect):
-                        temp_rect.centery -= step_y
-                        break
-            test_rect = temp_rect
-
-        # Si toujours collision (cas extrême), on annule le mouvement
-        if level.tilemap.colliderect(test_rect):
-            test_rect = hitbox.rect.copy()
-
-        # Now that collisions are resolved we check for boundary collisions
-        for direction in ["left", "right", "top", "bottom"]:
-            setattr(col, direction, level.tilemap.touch(test_rect)[direction])
-
-        # We update next_pos with adjusted value
-        next_pos.value = Vector2(test_rect.center)
-
-        # We update entity state according to collisions
-        if col.right:
-            vel.x = 0
-            if xdir.value == 1.0 and not (col.top or col.bottom) and not state.has_flag("JUMPING"):
-                if engine.has_component(eid, C.WALLSTICKING):
-                    wstick: WallSticking = engine.get_component(eid, C.WALLSTICKING)
-                    if not state.has_any_flags("WALL_SLIDING", "WALL_STICKING"):
-                        state.add_flag("WALL_STICKING")
-                        wstick.time_left = wstick.duration
-                        vel.y = 0
-                    else:
-                        if wstick.time_left > 0:
-                            wstick.time_left -= dt
-                        else:
-                            state.remove_flag("WALL_STICKING")
-                            state.add_flag("WALL_SLIDING")
-
-        elif col.left:
-            vel.x = 0
-            if xdir.value == -1.0 and not (col.top or col.bottom) and not state.has_flag("JUMPING"):
-                if engine.has_component(eid, C.WALLSTICKING):
-                    wstick: WallSticking = engine.get_component(eid, C.WALLSTICKING)
-                    if not state.has_any_flags("WALL_SLIDING", "WALL_STICKING"):
-                        state.add_flag("WALL_STICKING")
-                        wstick.time_left = wstick.duration
-                        vel.y = 0
-                    else:
-                        if wstick.time_left > 0:
-                            wstick.time_left -= dt
-                        else:
-                            state.remove_flag("WALL_STICKING")
-                            state.add_flag("WALL_SLIDING")
-
-        else:
-            state.remove_flag("WALL_SLIDING", "WALL_STICKING")
-
-        if col.bottom:
-            vel.y = 0
-            state.add_flag("ON_GROUND")
-        else:
-            state.remove_flag("ON_GROUND")
-
-        if col.top:
-            vel.y = 60.0
+def _stop_at_side(before: Rect, after: Rect, wall: Rect, next_pos: NextPosition, vel: Velocity) -> None:
+    """
+    What slides is thin: one who runs into its side, however fast, stays on the side it comes from.
+    Changes after, next_pos and vel.
+    """
+    if after.bottom <= wall.top or after.top >= wall.bottom:
+        return
+    if before.right <= wall.left < after.right:
+        after.x = wall.left - after.w
+    elif before.left >= wall.right > after.left:
+        after.x = wall.right
+    else:
+        return
+    next_pos.value, vel.x = Vector2(after.center), 0
 
 
 # ---- EntityCollisionSystem ----- #
+FAR: int = 480      # px around the way of an entity where nothing it meets can be missed
+
+
+class Obstacle(NamedTuple):
+    """Something solid, where it is for a whole tick."""
+    eid: int
+    rect: Rect
+    edges: tuple[int, int, int, int]    # left, top, right, bottom
+    near: Rect                          # it touches what is in there
+    slides: bool
+    alive: bool
+    whole: bool                         # it stops even what goes through the others
+
+
+def _obstacles(engine: Engine) -> list[Obstacle]:
+    """What stops the entities; nothing of it moves while they are."""
+    found = []
+    for eid in engine.get_entities_with(C.HITBOX):
+        if not pushes.is_solid(engine, eid):
+            continue
+        rect, slides = engine.get_component(eid, C.HITBOX).rect, engine.has_component(eid, C.SLIDE)
+        found.append(Obstacle(eid, rect, (rect.left, rect.top, rect.right, rect.bottom), rect.inflate(2, 2), slides,
+                              pushes.is_alive(engine, eid), slides or engine.has_component(eid, C.CRACKED)))
+    return found
+
+
 def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Resolve entity collisions of the entity
     """
-    entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION))
-    logger.debug(f"[entity_collision_system] Début, entités à tester: {entity_ids}")
+    entity_ids = list(engine.active_with(C.ENTITYCOLLISION))
+    if config.LOG_DEBUG:
+        logger.debug(f"[entity_collision_system] Debut, entites a tester: {entity_ids}")
+    obstacles = _obstacles(engine)
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
-        if props.has_all_flags(EntityProperty.PHASABLE):
-            continue
+        ghost = props.has_all_flags(EntityProperty.PHASABLE)        # only what stops everybody stops it
+        heavy = engine.has_component(eid, C.CRUSHER)                # it pushes the living instead: see shove()
         hitbox: Hitbox = engine.get_component(eid, C.HITBOX)
         next_pos: NextPosition = engine.get_component(eid, C.NEXTPOSITION)
         vel: Velocity = engine.get_component(eid, C.VELOCITY)
@@ -359,20 +228,24 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
         test_rect = hitbox.rect.copy()
         test_rect.center = next_pos.value
 
-        for other_eid in engine.get_entities_with(C.HITBOX):
-            if other_eid == eid:
+        first = hitbox.rect
+        west, north = min(first.left, test_rect.left) - FAR, min(first.top, test_rect.top) - FAR
+        east, south = max(first.right, test_rect.right) + FAR, max(first.bottom, test_rect.bottom) + FAR
+        for other_eid, other, (left, top, right, bottom), near, slides, alive, whole in obstacles:
+            if left > east or right < west or top > south or bottom < north or other_eid == eid:
                 continue
-            other_props: Properties = engine.get_component(other_eid, C.PROPERTIES)
-            if other_props.has_all_flags(EntityProperty.PHASABLE):
+            if heavy and alive or ghost and not whole:
                 continue
-            other_hitbox: Hitbox = engine.get_component(other_eid, C.HITBOX)
-            if test_rect.colliderect(other_hitbox.rect.inflate(2, 2)):
-                logger.debug(f"[entity_collision_system] Collision détectée entre entité {eid} et entité {other_eid}")
+            if slides:
+                _stop_at_side(first, test_rect, other, next_pos, vel)
+            if test_rect.colliderect(near):
+                if config.LOG_DEBUG:
+                    logger.debug(f"[entity_collision_system] Collision detectee entre entite {eid} et entite {other_eid}")
                 # Correction stricte AABB pour chaque collision
-                dx = (other_hitbox.rect.centerx - test_rect.centerx)
-                dy = (other_hitbox.rect.centery - test_rect.centery)
-                overlap_x = (other_hitbox.rect.width + test_rect.width) // 2 - abs(dx)
-                overlap_y = (other_hitbox.rect.height + test_rect.height) // 2 - abs(dy)
+                dx = (other.centerx - test_rect.centerx)
+                dy = (other.centery - test_rect.centery)
+                overlap_x = (other.width + test_rect.width) // 2 - abs(dx)
+                overlap_y = (other.height + test_rect.height) // 2 - abs(dy)
                 if overlap_x > 0 and overlap_y > 0:
                     if overlap_x < overlap_y:
                         # Correction horizontale
@@ -388,15 +261,15 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
                         else:
                             test_rect.centery += overlap_y
                         vel.y = 0
-                    # Met à jour la position corrigée
+                    # Met a jour la position corrigee
                     next_pos.value = Vector2(test_rect.center)
-                # Enregistre la collision à partir de la position corrigée (next_pos)
+                # Enregistre la collision a partir de la position corrigee (next_pos)
                 entity_rect = hitbox.rect.copy()
                 entity_rect.center = next_pos.value
-                bottom = entity_rect.bottom <= other_hitbox.rect.top
-                top = entity_rect.top >= other_hitbox.rect.bottom
-                left = entity_rect.left >= other_hitbox.rect.right
-                right = entity_rect.right <= other_hitbox.rect.left
+                bottom = entity_rect.bottom <= other.top
+                top = entity_rect.top >= other.bottom
+                left = entity_rect.left >= other.right
+                right = entity_rect.right <= other.left
                 col.collided_entities.append(
                     (
                         other_eid,
@@ -408,10 +281,12 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
                 col.left = col.left or left
                 col.right = col.right or right
 
-        # Mise à jour des états après toutes les collisions
+        # Mise a jour des etats apres toutes les collisions
         state: State = engine.get_component(eid, C.STATE)
         if col.bottom:
             state.add_flag("ON_GROUND")
+    pushes.settle(engine, level)
+    pushes.shove(engine, level)
 
 
 # ----- EntityActionSystem ----- #
@@ -419,12 +294,14 @@ def entity_action_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Handle entities actions on collision with other entities
     """
-    entity_ids = list(engine.get_entities_with(C.ENTITYCOLLISION, C.ENTITYACTION))
-    logger.debug(f"[entity_action_system] Entités à tester: {entity_ids}")
+    entity_ids = list(engine.active_with(C.ENTITYCOLLISION, C.ENTITYACTION))
+    if config.LOG_DEBUG:
+        logger.debug(f"[entity_action_system] Entites a tester: {entity_ids}")
     for eid in entity_ids:
         col: EntityCollision = engine.get_component(eid, C.ENTITYCOLLISION)
         action: EntityAction = engine.get_component(eid, C.ENTITYACTION)
-        logger.debug(f"[entity_action_system] eid={eid} collided_entities={col.collided_entities}")
+        if config.LOG_DEBUG:
+            logger.debug(f"[entity_action_system] eid={eid} collided_entities={col.collided_entities}")
         action(eid, engine, level, dt)
 
 
@@ -433,11 +310,8 @@ def sync_hitbox_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Update hitbox if movement made
     """
-    for eid in engine.get_entities_with(C.NEXTPOSITION):
-        hitbox: Hitbox = engine.get_component(eid, C.HITBOX)
-        next_pos: NextPosition = engine.get_component(eid, C.NEXTPOSITION)
-
-        hitbox.pos = next_pos.value
+    for eid in engine.active_with(C.NEXTPOSITION):
+        physics.sync(Body.view(engine, eid))
 
 
 # ----- CameraSystem ----- #
@@ -447,17 +321,15 @@ def camera_system(engine: Engine, level: Level, dt: float) -> None:
     """
     eid = next(engine.get_entities_with(C.CAMERAFOLLOW), None)
 
-    if eid is None:
+    if eid is None or getattr(level, "camera_held", False):
         return
 
-    rect: Rect = engine.get_component(eid, C.HITBOX).rect
+    watched = getattr(level, "watched", None)
+    rect: Rect = engine.get_component(eid if watched is None else watched, C.HITBOX).rect
     follow: CameraFollow = engine.get_component(eid, C.CAMERAFOLLOW)
 
     cam = level.camera
     follow.deadzone.center = cam.pos
-    cam_w, cam_h = cam.size
-    map_w = level.tilemap.width * level.tilemap.tileset.tile_size
-    map_h = level.tilemap.height * level.tilemap.tileset.tile_size
 
     new_cam = cam.pos
 
@@ -473,19 +345,7 @@ def camera_system(engine: Engine, level: Level, dt: float) -> None:
 
     # Smooth follow
     t = min(dt * follow.damping, 1.0)
-    cam_pos = cam.pos.lerp(new_cam, t)
-
-    if map_w > cam_w:
-        cam_pos.x = max(cam_w / 2, min(cam_pos.x, map_w - cam_w / 2))
-    else:
-        cam_pos.x = map_w / 2
-
-    if map_h > cam_h:
-        cam_pos.y = max(cam_h / 2, min(cam_pos.y, map_h - cam_h / 2))
-    else:
-        cam_pos.y = map_h / 2
-
-    cam.pos = cam_pos
+    cam.pos = clamp_camera(cam.pos.lerp(new_cam, t), cam.size, level.tilemap)
 
 
 # ----- AnimationSystem ----- #

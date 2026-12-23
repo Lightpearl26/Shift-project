@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shift-project"
+version = "0.1a0"
+description = "Two-player platformer game and its level editor"
+requires-python = ">=3.13,<3.14"        # numpy 2.2.1 has no build for the next ones
+dependencies = [
+    "miniupnpc==2.3.3",
+    "numpy==2.2.1",
+    "opencv-python==4.10.0.84",
+    "pyaudiogame==0.1.0",               # our two libraries: already built for Windows in libs/
+    "pyvkgame==0.4.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools]
+packages = []                           # the game runs from its folder: only its libraries are installed

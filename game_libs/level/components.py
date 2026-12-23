@@ -1,17 +1,28 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from pygame import Rect, Vector2
+from typing import TYPE_CHECKING
+from ..geometry import Rect, Vector2
 
 from .. import config
+
+if TYPE_CHECKING:
+    from .tilemap import TilemapData
+
+
+SHAKE: float = 24           # pixels of the screen a shaking camera moves away, at most
 
 
 @dataclass
 class Camera:
     """
-    Camera of the Level
+    Camera of the Level. zoom: how much larger than usual things are; shake: from 0 to 1; wave:
+    where the shake has taken it, from -1 to 1 along each axis.
     """
     pos: Vector2
     size: tuple[int, int]
+    zoom: float = 1.0
+    shake: float = 0.0
+    wave: tuple[float, float] = (0.0, 0.0)
 
     @classmethod
     def from_dict(cls, data: dict[str, float | int]) -> Camera:
@@ -27,7 +38,7 @@ class Camera:
     @property
     def rect(self: Camera) -> Rect:
         """
-        Get the pygame Rect of the Camera
+        Get the Rect of the Camera
         """
         topleft = self.pos - Vector2(self.size[0]/2, self.size[1]/2)
         return Rect(topleft, self.size)
@@ -36,6 +47,19 @@ class Camera:
     def rect(self: Camera, value: Rect) -> None:
         self.pos = Vector2(value.center)
         self.size = value.size
+
+    def view_size(self) -> tuple[float, float]:
+        """Size of the part of the level it sees."""
+        return self.size[0] / self.zoom, self.size[1] / self.zoom
+
+    def shown(self) -> tuple[Vector2, float]:
+        """
+        Centre and enlargement of the picture. A shake enlarges it just enough to stay inside
+        what the camera would see without moving.
+        """
+        away = SHAKE * self.shake
+        return (self.pos + Vector2(self.wave) * (away / self.zoom),
+                self.zoom / (1 - 2 * away / self.size[1]))
 
     def _get_prop(self: Camera, prop: str) -> float | Vector2:
         """
@@ -102,3 +126,17 @@ class Camera:
     height = property(lambda obj, p="height": Camera._get_prop(obj, p),
                       lambda obj, value, p="height": Camera._set_prop(obj, p, value),
                       doc="Camera Rect height property")
+
+
+def clamp_camera(pos: Vector2, size: tuple[float, float], tilemap: TilemapData) -> Vector2:
+    """
+    Camera centre kept inside the map, or centred on it along an axis where the map is smaller
+    than the view.
+    """
+    ts = tilemap.tileset.tile_size
+
+    def clamp(value: float, view: float, length: float) -> float:
+        return max(view / 2, min(value, length - view / 2)) if length > view else length / 2
+
+    return Vector2(clamp(pos.x, size[0], tilemap.width * ts),
+                   clamp(pos.y, size[1], tilemap.height * ts))

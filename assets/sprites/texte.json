@@ -1,0 +1,13 @@
+{
+    "name": "texte",
+    "image": "texte.png",
+    "frame_width": 48,
+    "frame_height": 48,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2,
+    "looks": [
+        "livre",
+        "affiche",
+        "gravure"
+    ]
+}

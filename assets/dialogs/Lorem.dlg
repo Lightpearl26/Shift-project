@@ -1,9 +1,9 @@
 <dialog "Lorem">
     <paragraph>
-        la j'écrit juste du texte pour voir
-        si c'est assez simple a lire à cette vitesse.
+        la j'ecrit juste du texte pour voir
+        si c'est assez simple a lire a cette vitesse.
         Mais j'ai l'impression que c'est trop long.
-        (On s'ennuie quand le texte a fini de défiler)
+        (On s'ennuie quand le texte a fini de defiler)
     </paragraph>
     <paragraph>
         Ut enim ad minim veniam,

@@ -1,0 +1,14 @@
+{
+    "name": "porte_a_cle",
+    "image": "porte_a_cle.png",
+    "frame_width": 24,
+    "frame_height": 96,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2,
+    "looks": [
+        "rouge",
+        "bleu",
+        "vert",
+        "jaune"
+    ]
+}

@@ -1,0 +1,23 @@
+{
+    "label": "Cle",
+    "sprite": "cle",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 32,
+            "height": 32
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/cle",
+            "args": {}
+        }
+    }
+}

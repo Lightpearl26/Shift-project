@@ -1,0 +1,8 @@
+{
+    "name": "porte",
+    "image": "porte.png",
+    "frame_width": 24,
+    "frame_height": 96,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2
+}

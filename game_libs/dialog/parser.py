@@ -19,7 +19,7 @@ from game_libs.dialog.component import Dialog, DialogParagraph, DialogOption, Di
 
 DIALOG_OPEN_RE = re.compile(r"<dialog\s+\"([^\"]+)\">\s*")
 DIALOG_CLOSE = "</dialog>"
-PARAGRAPH_OPEN = "<paragraph>"
+PARAGRAPH_OPEN_RE = re.compile(r"<paragraph(?:\s+\"([^\"]+)\")?>$")       # with who speaks, or not
 PARAGRAPH_CLOSE = "</paragraph>"
 CHOICE_OPEN = "<choice>"
 CHOICE_CLOSE = "</choice>"
@@ -28,9 +28,18 @@ OPTION_CLOSE = "</option>"
 GOTO_RE = re.compile(r"<goto\s+\"([^\"]+)\"\s*/>\s*")
 
 
+class DialogError(ValueError):
+    """A file of dialogs that cannot be read; line is counted from 1."""
+
+    def __init__(self, message: str, line: int) -> None:
+        super().__init__(f"line {line}: {message}")
+        self.line: int = line
+
+
 @dataclass
 class ParagraphBlock:
     lines: list[str]
+    speaker: str = ""
 
 
 @dataclass
@@ -53,18 +62,16 @@ class ChoiceBlock:
 Block: TypeAlias = ParagraphBlock | ChoiceBlock | GotoBlock
 
 
-def parse_dialog_file(file_path: str) -> dict[str, Dialog]:
-    """
-    Parse dialogs from a file and return a dict of dialog name to Dialog tree.
-    """
-    with open(file_path, "r", encoding="utf-8") as file:
-        content = file.read()
-    return parse_dialogs(content)
-
-
 def parse_dialogs(content: str) -> dict[str, Dialog]:
     """
     Parse dialogs from a string and return a dict of dialog name to Dialog tree.
+    """
+    return _build_dialogs(parse_dialog_blocks(content))
+
+
+def parse_dialog_blocks(content: str) -> dict[str, list[Block]]:
+    """
+    Parse dialogs from a string and return a dict of dialog name to its blocks.
     """
     lines = content.splitlines()
     dialog_blocks: dict[str, list[Block]] = {}
@@ -78,13 +85,15 @@ def parse_dialogs(content: str) -> dict[str, Dialog]:
         match = DIALOG_OPEN_RE.match(line)
         if match:
             name = match.group(1)
+            if name in dialog_blocks:
+                raise DialogError(f"Dialog declared twice: {name}", index + 1)
             index += 1
             blocks, index = _parse_blocks(lines, index, DIALOG_CLOSE)
             dialog_blocks[name] = blocks
             continue
-        raise ValueError(f"Unexpected line outside dialog: {line}")
+        raise DialogError(f"Unexpected line outside dialog: {line}", index + 1)
 
-    return _build_dialogs(dialog_blocks)
+    return dialog_blocks
 
 
 def _parse_blocks(lines: list[str], start_index: int, end_tag: str) -> tuple[list[Block], int]:
@@ -98,8 +107,9 @@ def _parse_blocks(lines: list[str], start_index: int, end_tag: str) -> tuple[lis
             continue
         if line == end_tag:
             return blocks, index + 1
-        if line == PARAGRAPH_OPEN:
-            paragraph, index = _parse_paragraph(lines, index + 1)
+        paragraph_match = PARAGRAPH_OPEN_RE.match(line)
+        if paragraph_match:
+            paragraph, index = _parse_paragraph(lines, index + 1, paragraph_match.group(1) or "")
             blocks.append(paragraph)
             continue
         if line == CHOICE_OPEN:
@@ -111,12 +121,12 @@ def _parse_blocks(lines: list[str], start_index: int, end_tag: str) -> tuple[lis
             blocks.append(GotoBlock(goto_match.group(1)))
             index += 1
             continue
-        raise ValueError(f"Unexpected line: {line}")
+        raise DialogError(f"Unexpected line: {line}", index + 1)
 
-    raise ValueError(f"Missing end tag: {end_tag}")
+    raise DialogError(f"Missing end tag: {end_tag}", len(lines))
 
 
-def _parse_paragraph(lines: list[str], start_index: int) -> tuple[ParagraphBlock, int]:
+def _parse_paragraph(lines: list[str], start_index: int, speaker: str) -> tuple[ParagraphBlock, int]:
     paragraph_lines: list[str] = []
     index = start_index
 
@@ -124,11 +134,11 @@ def _parse_paragraph(lines: list[str], start_index: int) -> tuple[ParagraphBlock
         line = lines[index]
         stripped = line.strip()
         if stripped == PARAGRAPH_CLOSE:
-            return ParagraphBlock(paragraph_lines), index + 1
+            return ParagraphBlock(paragraph_lines, speaker), index + 1
         paragraph_lines.append(stripped)
         index += 1
 
-    raise ValueError("Missing </paragraph> tag")
+    raise DialogError("Missing </paragraph> tag", len(lines))
 
 
 def _parse_choice(lines: list[str], start_index: int) -> tuple[ChoiceBlock, int]:
@@ -143,10 +153,11 @@ def _parse_choice(lines: list[str], start_index: int) -> tuple[ChoiceBlock, int]
             continue
         if line == CHOICE_CLOSE:
             return ChoiceBlock(prompt, options), index + 1
-        if line == PARAGRAPH_OPEN:
+        paragraph_match = PARAGRAPH_OPEN_RE.match(line)
+        if paragraph_match:
             if prompt is not None:
-                raise ValueError("Choice block cannot contain more than one paragraph.")
-            prompt, index = _parse_paragraph(lines, index + 1)
+                raise DialogError("Choice block cannot contain more than one paragraph.", index + 1)
+            prompt, index = _parse_paragraph(lines, index + 1, paragraph_match.group(1) or "")
             continue
         option_match = OPTION_OPEN_RE.match(line)
         if option_match:
@@ -154,9 +165,9 @@ def _parse_choice(lines: list[str], start_index: int) -> tuple[ChoiceBlock, int]
             blocks, index = _parse_blocks(lines, index + 1, OPTION_CLOSE)
             options.append(OptionBlock(name, blocks))
             continue
-        raise ValueError(f"Unexpected line in choice: {line}")
+        raise DialogError(f"Unexpected line in choice: {line}", index + 1)
 
-    raise ValueError("Missing </choice> tag")
+    raise DialogError("Missing </choice> tag", len(lines))
 
 
 def _build_dialogs(dialog_blocks: dict[str, list[Block]]) -> dict[str, Dialog]:
@@ -195,11 +206,12 @@ def _build_sequence(blocks: list[Block]) -> Dialog:
 
 def _build_block(block: Block) -> Dialog:
     if isinstance(block, ParagraphBlock):
-        return Dialog(DialogParagraph(block.lines), [])
+        return Dialog(DialogParagraph(block.lines, block.speaker), [])
     if isinstance(block, ChoiceBlock):
         prompt_lines = block.prompt.lines if block.prompt else []
         option_names = [option.name for option in block.options]
-        option_node = DialogParagraph(prompt_lines) @ option_names
+        speaker = block.prompt.speaker if block.prompt else ""
+        option_node = DialogParagraph(prompt_lines, speaker) @ option_names
         branches: list[Dialog] = []
         for option in block.options:
             if not option.blocks:

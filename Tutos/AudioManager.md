@@ -2,13 +2,13 @@
 
 ## 📖 Description
 
-Le **AudioManager** est responsable de la gestion complète du système audio du jeu. Il gère 4 types de sons différents :
+Le **AudioManager** est responsable de la gestion complete du systeme audio du jeu. Il gere 4 types de sons differents :
 
 **Voir aussi :**
 - [📚 Managers.md](Managers.md) - Vue d'ensemble des managers
 - [⚙️ OptionsManager.md](OptionsManager.md) - Gestion des volumes
-- [📖 Scenes.md](Scenes.md) - Utilisation dans les scènes
-- [README.md](README.md) - Plan de navigation générale
+- [📖 Scenes.md](Scenes.md) - Utilisation dans les scenes
+- [README.md](README.md) - Plan de navigation generale
 
 ---
 
@@ -17,15 +17,15 @@ Le **AudioManager** est responsable de la gestion complète du système audio du
 - **ME** (Music Effects) : Effets musicaux courts
 - **SE** (Sound Effects) : Effets sonores
 
-## 🎯 Caractéristiques principales
+## 🎯 Caracteristiques principales
 
-- Gestion hiérarchique du volume (Master + volumes individuels)
+- Gestion hierarchique du volume (Master + volumes individuels)
 - Chargement automatique depuis `config.AUDIO_FOLDER` (bgm/bgs/me/se)
 - Fonctions `load_*` pour enregistrer dynamiquement des sons
-- Support du fade-in/fade-out et des canaux simultanés
-- Pause/Reprise/Arrêt global (`pause_all`, `resume_all`, `stop_all`)
-- Méthode `update()` pour nettoyer les canaux terminés
-- Propriété `busy()` pour savoir si un son joue
+- Support du fade-in/fade-out et des canaux simultanes
+- Pause/Reprise/Arret global (`pause_all`, `resume_all`, `stop_all`)
+- Methode `update()` pour nettoyer les canaux termines
+- Propriete `busy()` pour savoir si un son joue
 
 ---
 
@@ -33,24 +33,24 @@ Le **AudioManager** est responsable de la gestion complète du système audio du
 
 ### init()
 
-Initialise le système audio avec les paramètres souhaités.
+Initialise le systeme audio avec les parametres souhaites.
 
 ```python
 from game_libs.managers.audio import AudioManager
 
-# Initialisation avec paramètres par défaut
+# Initialisation avec parametres par defaut
 AudioManager.init()
 
-# Initialisation personnalisée
+# Initialisation personnalisee
 AudioManager.init(
-    frequency=44100,  # Taux d'échantillonnage (Hz)
+    frequency=44100,  # Taux d'echantillonnage (Hz)
     size=-16,         # Taille en bits (-16 pour signed 16-bit)
-    channels=2,       # Stéréo (1 = mono, 2 = stéréo)
+    channels=2,       # Stereo (1 = mono, 2 = stereo)
     buffer=512        # Taille du buffer (plus petit = moins de latence)
 )
 ```
 
-**Note :** L'initialisation charge automatiquement tous les fichiers audio (extensions supportées : mp3, ogg, wav, flac, mod, it, xm, s3m) depuis `config.AUDIO_FOLDER` :
+**Note :** L'initialisation charge automatiquement tous les fichiers audio (extensions supportees : mp3, ogg, wav, flac, mod, it, xm, s3m) depuis `config.AUDIO_FOLDER` :
 
 - `.../bgm/` pour les BGM
 - `.../bgs/` pour les BGS
@@ -59,7 +59,7 @@ AudioManager.init(
 
 ### Chargement manuel
 
-Ajoutez ou remplacez des sons à chaud :
+Ajoutez ou remplacez des sons a chaud :
 
 ```python
 AudioManager.load_bgm("boss", "assets/audio/bgm/boss_theme.ogg")
@@ -73,7 +73,7 @@ AudioManager.load_se("click", "assets/audio/se/ui_click.wav")
 ### Getters de volumes
 
 ```python
-master = AudioManager.get_master_volume()  # 0.0 à 1.0
+master = AudioManager.get_master_volume()  # 0.0 a 1.0
 bgm = AudioManager.get_bgm_volume()
 bgs = AudioManager.get_bgs_volume()
 me = AudioManager.get_me_volume()
@@ -83,17 +83,17 @@ se = AudioManager.get_se_volume()
 ### Setters de volumes
 
 ```python
-# Définir le volume master (affecte tous les sons)
+# Definir le volume master (affecte tous les sons)
 AudioManager.set_master_volume(0.8)
 
-# Définir les volumes individuels par catégorie
+# Definir les volumes individuels par categorie
 AudioManager.set_bgm_volume(1.0)
 AudioManager.set_bgs_volume(0.7)
 AudioManager.set_me_volume(0.9)
 AudioManager.set_se_volume(0.85)
 ```
 
-**Important :** Le volume final d'un son est calculé comme : `master_volume × category_volume`
+**Important :** Le volume final d'un son est calcule comme : `master_volume × category_volume`
 
 ---
 
@@ -107,16 +107,16 @@ Joue une musique de fond.
 # Lecture simple en boucle infinie
 AudioManager.play_bgm("menu_theme")
 
-# Avec paramètres personnalisés
+# Avec parametres personnalises
 AudioManager.play_bgm(
     name="battle_theme",
-    loops=3,           # Nombre de répétitions (-1 = infini)
-    start=5.0,        # Démarrer à 5 secondes
+    loops=3,           # Nombre de repetitions (-1 = infini)
+    start=5.0,        # Demarrer a 5 secondes
     fadein_ms=2000    # Fade-in de 2 secondes
 )
 ```
 
-### Contrôles de lecture
+### Controles de lecture
 
 ```python
 # Mettre en pause
@@ -125,13 +125,13 @@ AudioManager.pause_bgm()
 # Reprendre la lecture
 AudioManager.resume_bgm()
 
-# Arrêter
+# Arreter
 AudioManager.stop_bgm()
 
-# Arrêter avec fade-out
+# Arreter avec fade-out
 AudioManager.stop_bgm(fadeout_ms=3000)  # Fade-out de 3 secondes
 
-# Vérifier si une BGM est en cours
+# Verifier si une BGM est en cours
 is_playing = AudioManager.is_bgm_playing()
 ```
 
@@ -150,7 +150,7 @@ AudioManager.play_bgm("level_1", fadein_ms=1000)
 
 ## 🌊 Background Sounds (BGS)
 
-Les BGS sont des sons d'ambiance qui peuvent se jouer en parallèle de la BGM.
+Les BGS sont des sons d'ambiance qui peuvent se jouer en parallele de la BGM.
 
 ### play_bgs()
 
@@ -166,16 +166,16 @@ channel = AudioManager.play_bgs(
 )
 ```
 
-### Arrêt des BGS
+### Arret des BGS
 
 ```python
-# Arrêter un BGS spécifique
+# Arreter un BGS specifique
 AudioManager.stop_bgs("rain")
 
 # Avec fade-out
 AudioManager.stop_bgs("wind", fadeout_ms=2000)
 
-# Arrêter tous les BGS
+# Arreter tous les BGS
 AudioManager.stop_all_bgs()
 AudioManager.stop_all_bgs(fadeout_ms=1000)
 ```
@@ -183,11 +183,11 @@ AudioManager.stop_all_bgs(fadeout_ms=1000)
 **Exemple d'utilisation :**
 
 ```python
-# Entrer dans une forêt
+# Entrer dans une foret
 AudioManager.play_bgs("forest_ambience", fadein_ms=2000)
 AudioManager.play_bgs("birds_chirping")
 
-# Quitter la forêt
+# Quitter la foret
 AudioManager.stop_all_bgs(fadeout_ms=1500)
 ```
 
@@ -206,19 +206,19 @@ channel = AudioManager.play_me("victory_fanfare")
 # Sans mettre en pause la BGM
 channel = AudioManager.play_me(
     name="level_up",
-    pause_bgm=False  # Par défaut = True
+    pause_bgm=False  # Par defaut = True
 )
 ```
 
-**Comportement par défaut :** Si `pause_bgm=True`, la BGM est mise en pause pendant le ME **mais ne reprend pas automatiquement**. Reprenez-la explicitement si besoin : `AudioManager.resume_bgm()` ou `AudioManager.resume_all()`.
+**Comportement par defaut :** Si `pause_bgm=True`, la BGM est mise en pause pendant le ME **mais ne reprend pas automatiquement**. Reprenez-la explicitement si besoin : `AudioManager.resume_bgm()` ou `AudioManager.resume_all()`.
 
-### Arrêt des ME
+### Arret des ME
 
 ```python
-# Arrêter un ME spécifique
+# Arreter un ME specifique
 AudioManager.stop_me("victory_fanfare")
 
-# Arrêter tous les ME
+# Arreter tous les ME
 AudioManager.stop_all_me()
 ```
 
@@ -247,7 +247,7 @@ channel = AudioManager.play_se("jump")
 # Avec modificateur de volume
 channel = AudioManager.play_se(
     name="explosion",
-    volume_modifier=1.5  # 150% du volume normal (plafonné à 1.0)
+    volume_modifier=1.5  # 150% du volume normal (plafonne a 1.0)
 )
 
 # Son plus faible
@@ -257,13 +257,13 @@ channel = AudioManager.play_se(
 )
 ```
 
-### Arrêt des SE
+### Arret des SE
 
 ```python
-# Arrêter un SE spécifique
+# Arreter un SE specifique
 AudioManager.stop_se("explosion")
 
-# Arrêter tous les SE
+# Arreter tous les SE
 AudioManager.stop_all_se()
 ```
 
@@ -285,7 +285,7 @@ def on_explosion():
 
 ## 🧹 Utilitaires
 
-### Pause / reprise / arrêt global
+### Pause / reprise / arret global
 
 ```python
 AudioManager.pause_all()          # Pause BGM + tous les canaux
@@ -297,11 +297,11 @@ AudioManager.busy()               # True si quelque chose joue
 ### Nettoyage des canaux
 
 ```python
-# Nettoyer automatiquement les canaux terminés
+# Nettoyer automatiquement les canaux termines
 AudioManager.update()
 ```
 
-**Conseil :** Appelez `AudioManager.update()` dans votre boucle principale (ou à intervalle régulier) pour libérer les canaux terminés.
+**Conseil :** Appelez `AudioManager.update()` dans votre boucle principale (ou a intervalle regulier) pour liberer les canaux termines.
 
 ---
 
@@ -310,7 +310,7 @@ AudioManager.update()
 ```python
 from game_libs.managers.audio import AudioManager
 
-# Initialisation au démarrage du jeu
+# Initialisation au demarrage du jeu
 AudioManager.init()
 
 # Configuration des volumes
@@ -336,7 +336,7 @@ def on_player_action():
 def on_level_complete():
     AudioManager.stop_all_bgs(fadeout_ms=1000)
     AudioManager.play_me("victory")  # BGM mise en pause auto (ne reprend pas seule)
-    AudioManager.resume_bgm()        # Reprise manuelle si nécessaire
+    AudioManager.resume_bgm()        # Reprise manuelle si necessaire
 
 # Nettoyage en fin de jeu
 AudioManager.stop_all(fadeout_ms=2000)
@@ -346,25 +346,25 @@ AudioManager.stop_all(fadeout_ms=2000)
 
 ## ⚠️ Notes importantes
 
-1. **Noms de fichiers** : Les noms utilisés dans les méthodes correspondent aux noms de fichiers sans extension
+1. **Noms de fichiers** : Les noms utilises dans les methodes correspondent aux noms de fichiers sans extension
    - Fichier : `assets/audio/bgm/menu_theme.ogg`
    - Utilisation : `AudioManager.play_bgm("menu_theme")`
 
-2. **Formats supportés** : Le manager supporte les formats audio compatibles avec Pygame (MP3, OGG, WAV, FLAC, MOD, IT, XM, S3M)
+2. **Formats supportes** : Le manager supporte les formats audio compatibles avec Pygame (MP3, OGG, WAV, FLAC, MOD, IT, XM, S3M)
 
-3. **Limitations de canaux** : Par défaut, 32 canaux simultanés sont disponibles pour les sons (BGS, ME, SE)
+3. **Limitations de canaux** : Par defaut, 32 canaux simultanes sont disponibles pour les sons (BGS, ME, SE)
 
-4. **BGM vs BGS** : Une seule BGM peut jouer à la fois, mais plusieurs BGS peuvent être actifs simultanément
+4. **BGM vs BGS** : Une seule BGM peut jouer a la fois, mais plusieurs BGS peuvent etre actifs simultanement
 
 5. **ME & BGM** : `play_me(pause_bgm=True)` met la BGM en pause mais ne la reprend pas. Reprenez-la explicitement (`resume_bgm` ou `resume_all`).
 
-6. **Nettoyage** : Appelez `AudioManager.update()` régulièrement pour libérer les canaux terminés.
+6. **Nettoyage** : Appelez `AudioManager.update()` regulierement pour liberer les canaux termines.
 
 ---
 
-## 🔧 Débogage
+## 🔧 Debogage
 
-Le AudioManager utilise le système de logging du jeu. Activez les logs de debug pour voir les détails :
+Le AudioManager utilise le systeme de logging du jeu. Activez les logs de debug pour voir les details :
 
 ```python
 from game_libs import config

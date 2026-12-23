@@ -2,76 +2,76 @@
 
 ## 📖 Description
 
-Le **EventManager** gère tous les événements d'entrée utilisateur du jeu : clavier, manette (gamepad), et système de timers. Il traduit les entrées physiques en actions de jeu et permet de détecter les états de touches (pressée, maintenue, relâchée).
+Le **EventManager** gere tous les evenements d'entree utilisateur du jeu : clavier, manette (gamepad), et systeme de timers. Il traduit les entrees physiques en actions de jeu et permet de detecter les etats de touches (pressee, maintenue, relachee).
 
 **Voir aussi :**
 - [📚 Managers.md](Managers.md) - Vue d'ensemble des managers
-- [📖 Scenes.md](Scenes.md) - Utilisation dans les scènes
-- [SceneManager.md](SceneManager.md) - Gestion des scènes
-- [README.md](README.md) - Plan de navigation générale
+- [📖 Scenes.md](Scenes.md) - Utilisation dans les scenes
+- [SceneManager.md](SceneManager.md) - Gestion des scenes
+- [README.md](README.md) - Plan de navigation generale
 
 ---
 
-## 🎯 Caractéristiques principales
+## 🎯 Caracteristiques principales
 
 - Mapping des touches clavier configurables
 - Support des manettes de jeu (gamepads)
-- Détection d'états : PRESSED, HELD, RELEASED (fusion clavier + manette)
-- Système de timers intégré avec pause/reprise
+- Detection d'etats : PRESSED, HELD, RELEASED (fusion clavier + manette)
+- Systeme de timers integre avec pause/reprise
 - Validation des mappings (codes >= 0)
 
 ---
 
-## 🎮 États des touches (KeyState)
+## 🎮 Etats des touches (KeyState)
 
-Le système utilise un enum `KeyState` pour représenter l'état des touches :
+Le systeme utilise un enum `KeyState` pour representer l'etat des touches :
 
 ```python
 from game_libs.managers.event import KeyState
 
-# États possibles
-KeyState.RELEASED  # Touche relâchée (non pressée)
-KeyState.PRESSED   # Touche vient d'être pressée (ce frame)
+# Etats possibles
+KeyState.RELEASED  # Touche relachee (non pressee)
+KeyState.PRESSED   # Touche vient d'etre pressee (ce frame)
 KeyState.HELD      # Touche maintenue (plusieurs frames)
 ```
 
-**Différence importante :**
+**Difference importante :**
 
-- `PRESSED` : Ne se déclenche qu'une seule frame (frame d'appui)
-- `HELD` : Se déclenche tant que la touche reste enfoncée après le premier frame
-- `RELEASED` : Touche non pressée
+- `PRESSED` : Ne se declenche qu'une seule frame (frame d'appui)
+- `HELD` : Se declenche tant que la touche reste enfoncee apres le premier frame
+- `RELEASED` : Touche non pressee
 
 ---
 
 ## ⌨️ Configuration des touches
 
-### Actions disponibles par défaut
+### Actions disponibles par defaut
 
-Le système définit 7 actions standard :
+Le systeme definit 7 actions standard :
 
-- `UP` : Déplacement vers le haut
-- `DOWN` : Déplacement vers le bas
-- `LEFT` : Déplacement vers la gauche
-- `RIGHT` : Déplacement vers la droite
+- `UP` : Deplacement vers le haut
+- `DOWN` : Deplacement vers le bas
+- `LEFT` : Deplacement vers la gauche
+- `RIGHT` : Deplacement vers la droite
 - `JUMP` : Saut
 - `SPRINT` : Course/Sprint
 - `PAUSE` : Pause
 
 ### Mapping clavier
 
-Les touches sont définies dans le fichier `config.py` avec des scancodes pygame :
+Les touches sont definies dans le fichier `config.py` avec des scancodes pygame :
 
 ```python
 # Dans config.py
 from pygame import K_UP, K_DOWN, K_LEFT, K_RIGHT, K_z, K_w, K_SPACE, K_LSHIFT, K_ESCAPE
 
-KEYS_UP = {K_UP, K_z}           # Flèche haut ou Z
-KEYS_DOWN = {K_DOWN}            # Flèche bas
-KEYS_LEFT = {K_LEFT}            # Flèche gauche
-KEYS_RIGHT = {K_RIGHT}          # Flèche droite
+KEYS_UP = {K_UP, K_z}           # Fleche haut ou Z
+KEYS_DOWN = {K_DOWN}            # Fleche bas
+KEYS_LEFT = {K_LEFT}            # Fleche gauche
+KEYS_RIGHT = {K_RIGHT}          # Fleche droite
 KEYS_JUMP = {K_SPACE, K_w}      # Espace ou W
 KEYS_SPRINT = {K_LSHIFT}        # Shift gauche
-KEYS_PAUSE = {K_ESCAPE}         # Échap
+KEYS_PAUSE = {K_ESCAPE}         # Echap
 ```
 
 ### Changer le mapping en cours de jeu
@@ -79,7 +79,7 @@ KEYS_PAUSE = {K_ESCAPE}         # Échap
 ```python
 from game_libs.managers.event import EventManager
 
-# Définir un nouveau mapping complet
+# Definir un nouveau mapping complet
 new_mapping = {
     "UP": [273, 119],      # K_UP, K_w
     "DOWN": [274, 115],    # K_DOWN, K_s
@@ -99,10 +99,10 @@ EventManager.set_key_mapping(new_mapping)
 
 ### Mapping des boutons
 
-Par défaut, le gamepad utilise une disposition standard (Xbox/PlayStation) :
+Par defaut, le gamepad utilise une disposition standard (Xbox/PlayStation) :
 
 ```python
-# Boutons par défaut
+# Boutons par defaut
 JUMP   = bouton 0   # A / Croix
 SPRINT = bouton 10  # LB / L1
 PAUSE  = boutons 5 ou 1  # Start / Options / (selon pad)
@@ -110,10 +110,10 @@ PAUSE  = boutons 5 ou 1  # Start / Options / (selon pad)
 
 ### Directions
 
-Le gamepad gère les directions via :
+Le gamepad gere les directions via :
 
 1. **D-Pad** (prioritaire) : Boutons directionnels
-2. **Stick analogique gauche** (fallback) : Avec seuil de détection
+2. **Stick analogique gauche** (fallback) : Avec seuil de detection
 
 ### Personnaliser le mapping gamepad
 
@@ -128,28 +128,28 @@ gamepad_mapping = {
 EventManager.set_gamepad_mapping(gamepad_mapping)
 ```
 
-**Note :** Les directions (UP, DOWN, LEFT, RIGHT) sont gérées automatiquement par le D-Pad/stick et ne nécessitent pas de configuration.
+**Note :** Les directions (UP, DOWN, LEFT, RIGHT) sont gerees automatiquement par le D-Pad/stick et ne necessitent pas de configuration.
 
 ---
 
-## 🔄 Mise à jour et lecture des entrées
+## 🔄 Mise a jour et lecture des entrees
 
 ### update()
 
-**⚠️ IMPORTANT :** Appelez cette méthode une fois par frame avant de lire les états (après avoir pompé les événements pygame via `pygame.event.get()` ou `pygame.event.pump()`).
+**⚠️ IMPORTANT :** Appelez cette methode une fois par frame avant de lire les etats (apres avoir pompe les evenements pygame via `pygame.event.get()` ou `pygame.event.pump()`).
 
 ```python
 # Dans la boucle de jeu
 while running:
-    # Pomper les événements pygame pour mettre à jour l'état des entrées
+    # Pomper les evenements pygame pour mettre a jour l'etat des entrees
     pygame.event.pump()
 
     dt = DisplayManager.get_delta_time()
     
-    # Mettre à jour les entrées (fusion clavier + manette)
+    # Mettre a jour les entrees (fusion clavier + manette)
     EventManager.update(dt)
     
-    # Lire les états
+    # Lire les etats
     keys = EventManager.get_keys()
     
     # Logique du jeu...
@@ -157,16 +157,16 @@ while running:
 
 ### get_keys()
 
-Retourne un dictionnaire avec les états de toutes les actions.
+Retourne un dictionnaire avec les etats de toutes les actions.
 
 ```python
 keys = EventManager.get_keys()
 
-# Accès aux états
+# Acces aux etats
 if keys["JUMP"] == KeyState.PRESSED:
     player_jump()  # Saut une seule fois
 
-# Déplacements continus : PRESSED ou HELD
+# Deplacements continus : PRESSED ou HELD
 if keys["RIGHT"] & (KeyState.PRESSED | KeyState.HELD):
     player_move_right()
 
@@ -178,13 +178,13 @@ if keys["LEFT"] & (KeyState.PRESSED | KeyState.HELD):
 
 ## 🎯 Utilisation pratique
 
-### Déplacement du joueur
+### Deplacement du joueur
 
 ```python
 def update_player_movement(dt):
     keys = EventManager.get_keys()
     
-    # Déplacement horizontal (maintenu)
+    # Deplacement horizontal (maintenu)
     if keys["RIGHT"] & (KeyState.PRESSED | KeyState.HELD):
         player.move_right(dt)
     elif keys["LEFT"] & (KeyState.PRESSED | KeyState.HELD):
@@ -205,7 +205,7 @@ def update_player_movement(dt):
 def handle_actions():
     keys = EventManager.get_keys()
     
-    # Saut : une seule fois à l'appui
+    # Saut : une seule fois a l'appui
     if keys["JUMP"] == KeyState.PRESSED:
         if player.is_on_ground():
             player.jump()
@@ -233,9 +233,9 @@ def update_game():
 
 ---
 
-## ⏲️ Système de Timers
+## ⏲️ Systeme de Timers
 
-Le EventManager inclut un système de timers très pratique pour gérer des événements temporisés.
+Le EventManager inclut un systeme de timers tres pratique pour gerer des evenements temporises.
 
 ### Ajouter un timer
 
@@ -244,25 +244,25 @@ Le EventManager inclut un système de timers très pratique pour gérer des év�
 EventManager.add_timer(
     name="explosion_delay",
     duration=3.0,        # 3 secondes
-    repeat=False         # Ne se répète pas
+    repeat=False         # Ne se repete pas
 )
 
-# Timer répétitif
+# Timer repetitif
 EventManager.add_timer(
     name="spawn_enemy",
     duration=5.0,        # Toutes les 5 secondes
-    repeat=True          # Se répète indéfiniment
+    repeat=True          # Se repete indefiniment
 )
 ```
 
-### Vérifier si un timer est déclenché
+### Verifier si un timer est declenche
 
 ```python
 # Dans la boucle de jeu
 def update():
-    # Les timers sont mis à jour automatiquement dans EventManager.update(dt)
+    # Les timers sont mis a jour automatiquement dans EventManager.update(dt)
     
-    # Vérifier si le timer s'est déclenché ce frame
+    # Verifier si le timer s'est declenche ce frame
     if EventManager.get_timer("explosion_delay"):
         create_explosion()
     
@@ -270,10 +270,10 @@ def update():
         spawn_random_enemy()
 ```
 
-### Gérer les timers
+### Gerer les timers
 
 ```python
-# Vérifier si un timer existe
+# Verifier si un timer existe
 if EventManager.has_timer("my_timer"):
     print("Timer existe")
 
@@ -294,16 +294,16 @@ EventManager.pause_timers()
 # Reprendre tous les timers
 EventManager.resume_timers()
 
-# Pause d'un timer spécifique
+# Pause d'un timer specifique
 EventManager.pause_timer("spawn_enemy")
 
-# Reprendre un timer spécifique
+# Reprendre un timer specifique
 EventManager.resume_timer("spawn_enemy")
 ```
 
 ### Exemples d'utilisation des timers
 
-**Cooldown de compétence :**
+**Cooldown de competence :**
 
 ```python
 def use_special_attack():
@@ -311,7 +311,7 @@ def use_special_attack():
         # Effectuer l'attaque
         perform_special_attack()
         
-        # Démarrer le cooldown
+        # Demarrer le cooldown
         EventManager.add_timer("special_attack_cooldown", duration=2.0)
     else:
         # Afficher le temps restant
@@ -319,7 +319,7 @@ def use_special_attack():
         show_message(f"Cooldown: {remaining:.1f}s")
 ```
 
-**Spawn d'ennemis périodique :**
+**Spawn d'ennemis periodique :**
 
 ```python
 def init_wave_system():
@@ -343,7 +343,7 @@ def update_power_ups():
     if EventManager.get_timer("power_up_duration"):
         # Fin du power-up
         player.speed /= 2
-        show_message("Power-up terminé!")
+        show_message("Power-up termine!")
 ```
 
 ---
@@ -352,12 +352,12 @@ def update_power_ups():
 
 ### reset()
 
-Réinitialise complètement l'EventManager (utile lors des changements de scène).
+Reinitialise completement l'EventManager (utile lors des changements de scene).
 
 ```python
 # Au changement de niveau
 def load_new_level():
-    EventManager.reset()  # Efface tous les timers et états
+    EventManager.reset()  # Efface tous les timers et etats
     # ... charger le niveau ...
 ```
 
@@ -374,7 +374,7 @@ from game_libs.managers.event import EventManager, KeyState
 pygame.init()
 DisplayManager.init(width=1280, height=720)
 
-# Classe joueur simplifiée
+# Classe joueur simplifiee
 class Player:
     def __init__(self):
         self.x = 640
@@ -385,7 +385,7 @@ class Player:
     def update(self, dt):
         keys = EventManager.get_keys()
         
-        # Déplacement de base
+        # Deplacement de base
         dx = 0
         dy = 0
         
@@ -409,7 +409,7 @@ class Player:
             self.can_dash = False
             EventManager.add_timer("dash_cooldown", duration=1.0)
         
-        # Vérifier le cooldown
+        # Verifier le cooldown
         if EventManager.get_timer("dash_cooldown"):
             self.can_dash = True
         
@@ -430,7 +430,7 @@ while running:
         if event.type == pygame.QUIT:
             running = False
     
-    # Mise à jour
+    # Mise a jour
     DisplayManager.tick()
     dt = DisplayManager.get_delta_time()
     
@@ -459,14 +459,14 @@ pygame.quit()
 
 ---
 
-## 🔧 Intégration avec OptionsManager
+## 🔧 Integration avec OptionsManager
 
-Les mappings de touches peuvent être sauvegardés et chargés via l'OptionsManager :
+Les mappings de touches peuvent etre sauvegardes et charges via l'OptionsManager :
 
 ```python
 from game_libs.managers.options import OptionsManager
 
-# Charger les mappings sauvegardés
+# Charger les mappings sauvegardes
 OptionsManager.init()  # Charge et applique automatiquement les mappings
 
 # Changer un mapping
@@ -480,21 +480,21 @@ OptionsManager.save()
 
 ## ⚠️ Notes importantes
 
-1. **update() obligatoire** : Appelez `EventManager.update(dt)` une fois par frame, après avoir pompé les événements pygame.
+1. **update() obligatoire** : Appelez `EventManager.update(dt)` une fois par frame, apres avoir pompe les evenements pygame.
 
-2. **Fusion clavier/manette** : Précedence `PRESSED` > `HELD` > `RELEASED` pour chaque action.
+2. **Fusion clavier/manette** : Precedence `PRESSED` > `HELD` > `RELEASED` pour chaque action.
 
-3. **Manette** : La détection du premier gamepad est automatique lors du premier `update()`.
+3. **Manette** : La detection du premier gamepad est automatique lors du premier `update()`.
 
-4. **Timers** : Les timers stockent `time_left`, `duration`, `repeat`, `paused`. Ils respectent les pauses globales ou ciblées.
+4. **Timers** : Les timers stockent `time_left`, `duration`, `repeat`, `paused`. Ils respectent les pauses globales ou ciblees.
 
 5. **Scancodes** : Utilisez les constantes pygame (`pygame.K_*`). Les mappings acceptent tout code entier >= 0.
 
 ---
 
-## 🐛 Débogage
+## 🐛 Debogage
 
-Activez les logs pour voir les événements :
+Activez les logs pour voir les evenements :
 
 ```python
 from game_libs import config
@@ -516,12 +516,12 @@ Messages typiques :
 
 ## 💡 Conseils d'utilisation
 
-1. **PRESSED vs HELD** : Utilisez `PRESSED` pour les actions ponctuelles (saut, tir) et `PRESSED | HELD` pour les actions continues (déplacement)
+1. **PRESSED vs HELD** : Utilisez `PRESSED` pour les actions ponctuelles (saut, tir) et `PRESSED | HELD` pour les actions continues (deplacement)
 
 2. **Combinaisons** : Testez plusieurs touches ensemble pour des combos (ex: SPRINT + JUMP)
 
-3. **Feedback utilisateur** : Affichez les cooldowns et états des timers pour informer le joueur
+3. **Feedback utilisateur** : Affichez les cooldowns et etats des timers pour informer le joueur
 
 4. **Configuration** : Permettez aux joueurs de reconfigurer les touches via un menu d'options
 
-5. **Timers** : Préférez les timers du EventManager plutôt que de gérer le temps manuellement avec `dt`
+5. **Timers** : Preferez les timers du EventManager plutot que de gerer le temps manuellement avec `dt`

@@ -1,0 +1,452 @@
+{
+    "tilemap": "Mecaniques",
+    "systems": [
+        "tile_animation_system",
+        "ai_system",
+        "player_control_system",
+        "drag_system",
+        "gravity_system",
+        "jump_system",
+        "movement_system",
+        "move_prediction_system",
+        "map_collision_system",
+        "entity_collision_system",
+        "entity_action_system",
+        "sync_hitbox_system",
+        "camera_system",
+        "animation_system"
+    ],
+    "player": {
+        "Hitbox": {
+            "x": 216,
+            "y": 936
+        }
+    },
+    "camera": {
+        "x": 960,
+        "y": 708
+    },
+    "entities": [
+        {
+            "name": "Acolyte",
+            "id": "acolyte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 144,
+                    "y": 816
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 600,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 648,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1512,
+                    "y": 840
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1560,
+                    "y": 840
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1608,
+                    "y": 840
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1656,
+                    "y": 840
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1704,
+                    "y": 840
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 696,
+                    "y": 408
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 936,
+                    "y": 264
+                }
+            }
+        },
+        {
+            "name": "Pics_gauche",
+            "overrides": {
+                "Hitbox": {
+                    "x": 408,
+                    "y": 360
+                }
+            }
+        },
+        {
+            "name": "Pics_droite",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1272,
+                    "y": 312
+                }
+            }
+        },
+        {
+            "name": "Mur_fissure",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2328,
+                    "y": 912
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4728,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4776,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4824,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4872,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4920,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5112,
+                    "y": 1032
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4656,
+                    "y": 912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6360,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "id": "levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6744,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 7224,
+                    "y": 912
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "levier",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_minute",
+            "id": "minute",
+            "overrides": {
+                "Hitbox": {
+                    "x": 7368,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8040,
+                    "y": 912
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "minute",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "id": "levier_b",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8232,
+                    "y": 936
+                }
+            }
+        },
+        {
+            "name": "Plaque",
+            "id": "plaque",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8616,
+                    "y": 954
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8496,
+                    "y": 912
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 8952,
+                    "y": 912
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "levier_b plaque",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 9384,
+                    "y": 840
+                }
+            }
+        },
+        {
+            "name": "Porte_a_cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 9816,
+                    "y": 912
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10056,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Registre des gardes\n\nTrois rondes par nuit. La troisieme passe par la grille du fond, jamais avant la cloche.",
+                        "indice": "La cloche ne sonne plus depuis longtemps.",
+                        "apparence": "livre",
+                        "distance": 96
+                    }
+                }
+            }
+        },
+        {
+            "name": "Objet_histoire",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10296,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "titre": "Lettre froissee",
+                        "texte": "Kael,\n\nSi tu lis ces mots, c'est que la porte s'est ouverte. Ne reviens pas en arriere. Suis la lumiere, meme quand elle ne dit rien.",
+                        "apparence": "lettre"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10536,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Reglement de la prison\n\n1. Le silence est la regle.\n2. Les leviers sont reserves aux gardes.\n3. Une porte ouverte doit etre refermee.\n4. Rien ne se ramasse, rien ne se garde.\n5. Aucune lumiere apres la derniere ronde.\n6. Ce qui vole sera attrape.\n7. Ce qui brille sera eteint.\n8. Nul ne lit les murs.\n9. Nul ne parle aux murs.\n10. Les murs ne repondent pas.\n\nSigne : le gardien",
+                        "indice": "",
+                        "apparence": "affiche",
+                        "distance": 96
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10824,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Ici s'est arretee la premiere lumiere.",
+                        "indice": "Elle a laisse quelque chose, juste au-dessus. Il faut le lancer tres haut.",
+                        "apparence": "gravure",
+                        "distance": 96
+                    }
+                }
+            }
+        },
+        {
+            "name": "Objet_histoire",
+            "overrides": {
+                "Hitbox": {
+                    "x": 10824,
+                    "y": 624
+                },
+                "AI": {
+                    "args": {
+                        "titre": "Medaillon terni",
+                        "texte": "Au dos, deux noms. Le premier est efface. Le second est le tien.",
+                        "apparence": "medaillon"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Sortie",
+            "overrides": {
+                "Hitbox": {
+                    "x": 11544,
+                    "y": 912
+                }
+            }
+        }
+    ]
+}

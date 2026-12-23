@@ -1,0 +1,58 @@
+{
+    "level": "Introduction",
+    "replay": false,
+    "passages": [
+        {
+            "name": "Grille",
+            "length": 4.8,
+            "tracks": [
+                {
+                    "kind": "screen",
+                    "keys": [
+                        {"t": 0, "bars": 0},
+                        {"t": 0.8, "bars": 1, "ease": "smooth"},
+                        {"t": 3.8, "bars": 1},
+                        {"t": 4.8, "bars": 0, "ease": "smooth"}
+                    ]
+                },
+                {
+                    "kind": "camera",
+                    "keys": [
+                        {"t": 0, "pos": null, "zoom": 1},
+                        {"t": 1, "pos": [3290, 970], "zoom": 2.2, "ease": "smooth"},
+                        {"t": 1.9, "shake": 0},
+                        {"t": 2.1, "shake": 0.2},
+                        {"t": 3, "shake": 0.2},
+                        {"t": 3.3, "shake": 0},
+                        {"t": 3.6, "pos": [3290, 970], "zoom": 2.2},
+                        {"t": 4.8, "pos": null, "zoom": 1, "ease": "smooth"}
+                    ]
+                },
+                {
+                    "kind": "tiles",
+                    "name": "Levier",
+                    "keys": [
+                        {"t": 1.2, "cells": [[67, 21, 8]]}
+                    ]
+                },
+                {
+                    "kind": "tiles",
+                    "name": "Barreaux",
+                    "keys": [
+                        {"t": 2, "cells": [[70, 22, 2]]},
+                        {"t": 2.25, "cells": [[70, 21, 2]]},
+                        {"t": 2.5, "cells": [[70, 20, 2]]},
+                        {"t": 2.75, "cells": [[70, 19, 2]]}
+                    ]
+                },
+                {
+                    "kind": "sound",
+                    "keys": [
+                        {"t": 1.2, "se": "Lever_Pull"},
+                        {"t": 2, "se": "Bars_Raise"}
+                    ]
+                }
+            ]
+        }
+    ]
+}

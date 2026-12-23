@@ -15,8 +15,8 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import Any, Optional
 from enum import IntFlag, auto
-from dataclasses import dataclass
-from pygame import Rect, Vector2
+from dataclasses import dataclass, field
+from ..geometry import Rect, Vector2
 
 # import configs
 from .. import config
@@ -157,7 +157,7 @@ class Hitbox(Component):
     @property
     def rect(self: Hitbox) -> Rect:
         """
-        Get the pygame Rect of the hitbox
+        Get the Rect of the hitbox
         """
         topleft = self.pos - Vector2(self.size[0]/2, self.size[1]/2)
         return Rect(topleft, self.size)
@@ -265,44 +265,65 @@ class NextPosition(Component):
 
 
 # ----- Flags Components ----- #
+# flag name -> int value (plain int operations are far cheaper than IntFlag ones)
+_STATE_VALUES: dict[str, int] = {name: member.value for name, member in EntityState.__members__.items()}
+
+
+
+def _state_value(flag: str) -> int:
+    try:
+        return _STATE_VALUES[flag]
+    except KeyError:
+        raise AttributeError(f"Unknown entity state {flag!r}") from None
+
 @dataclass
 class State(Component):
     """
-    Current State of the Entity
+    Current State of the Entity (flags stored as a plain int of EntityState values)
     """
-    flags: EntityState = EntityState.NONE
+    flags: int = 0
+
+    def __post_init__(self: State) -> None:
+        self.flags = int(self.flags)
 
     def add_flag(self: State, *flags: str) -> None:
         """
         Add states to the current flags
         """
         for flag in flags:
-            self.flags |= getattr(EntityState, flag)
+            self.flags |= _state_value(flag)
 
     def remove_flag(self: State, *flags: str) -> None:
         """
         Remove states from the current flags
         """
         for flag in flags:
-            self.flags &= ~getattr(EntityState, flag)
+            self.flags &= ~_state_value(flag)
 
     def has_flag(self: State, *flags: str) -> bool:
         """
         Do same as has_all_flags but with str reference of flags
         """
-        return self.has_all_flags(*(getattr(EntityState, flag) for flag in flags))
+        current = self.flags
+        try:
+            for flag in flags:
+                if not current & _STATE_VALUES[flag]:
+                    return False
+        except KeyError:
+            _state_value(flag)      # raises the AttributeError
+        return True
 
     def has_all_flags(self: State, *flags: EntityState) -> bool:
         """
         Test if Entity has all states listed
         """
-        return all(self.flags & flag for flag in flags)
+        return all(self.flags & int(flag) for flag in flags)
 
     def has_any_flags(self: State, *flags: str) -> bool:
         """
         Test if Entity has any of the states listed
         """
-        return any(self.flags & getattr(EntityState, flag) for flag in flags)
+        return any(self.flags & _state_value(flag) for flag in flags)
 
 
 @dataclass
@@ -310,33 +331,36 @@ class Properties(Component):
     """
     Current Properties of the Entity
     """
-    flags: EntityProperty = EntityProperty.NONE
+    flags: int = 0
+
+    def __post_init__(self: Properties) -> None:
+        self.flags = int(self.flags)
 
     def add_flag(self: Properties, *flags: EntityProperty) -> None:
         """
         Add properties to the current flags
         """
         for flag in flags:
-            self.flags |= flag
+            self.flags |= int(flag)
 
     def remove_flag(self: Properties, *flags: EntityProperty) -> None:
         """
         Remove properties from the current flags
         """
         for flag in flags:
-            self.flags &= ~flag
+            self.flags &= ~int(flag)
 
     def has_all_flags(self: Properties, *flags: EntityProperty) -> bool:
         """
         Test if Entity has all properties listed
         """
-        return all(self.flags & flag for flag in flags)
+        return all(self.flags & int(flag) for flag in flags)
 
     def has_any_flags(self: Properties, *flags: EntityProperty) -> bool:
         """
         Test if Entity has any of the properties listed
         """
-        return any(self.flags & flag for flag in flags)
+        return any(self.flags & int(flag) for flag in flags)
 
 
 # ----- Control Components ----- #
@@ -346,11 +370,13 @@ class Controlled(Component):
     Entity is controlled by a player
     """
     key_state: dict[str, dict[str, bool]]
+    source: str = "player"                      # "player" (input devices), "partner" (second player) or "ai"
+    prev_held: frozenset = frozenset()          # keys the AI held on the previous tick
 
     @classmethod
     def from_dict(cls, data: dict) -> Controlled:
         key_state = data.get("key_state", {})
-        return cls(key_state)
+        return cls(key_state, data.get("source", "player"))
 
 
 @dataclass
@@ -361,6 +387,8 @@ class AI(Component):
     _ai_state: dict[str, any]
     logic: ai.Logic = ai.Idle()
     runtime: any = None
+    # progress of running commands (timers, latched targets); cleared on page change
+    _cmd_state: dict[Any, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict) -> AI:
@@ -375,12 +403,12 @@ class AI(Component):
             script_name = data["script"]
             # Charge le script depuis l'assets_registry
             parsed_script = AssetsRegistry.load_ai_script(script_name)
-            # Décode en AIPageLogic avec substitution des arguments
+            # Decode en AIPageLogic avec substitution des arguments
             pages = ai.decode_ai_script_dict(parsed_script, args)
             logic = ai.AIPageLogic(pages=pages)
             return cls(logic=logic, _ai_state={}, runtime=runtime)
         
-        # Fallback: méthode originale (pour AIPageLogic direct ou autres Logic)
+        # Fallback: methode originale (pour AIPageLogic direct ou autres Logic)
         logic_cls = getattr(ai, logic_name)
         logic = logic_cls(**args)
         return cls(logic=logic, _ai_state={}, runtime=runtime)
@@ -396,6 +424,7 @@ class Jump(Component):
     strength: float = config.JUMP_STRENGTH
     duration: float = config.JUMP_DURATION
     time_left: float = 0.0
+    forced: bool = False    # started by a script command: full jump, not cut by the jump key
 
 
 @dataclass
@@ -414,6 +443,90 @@ class Walk(Component):
     """
     walk_speed: float = config.WALK_SPEED
     run_speed: float = config.RUN_SPEED
+
+
+@dataclass
+class Fly(Component):
+    """
+    Entity that flies: no gravity, and the four directions instead of walking and jumping
+    """
+    speed: float = 420.0            # px/s
+    response: float = 8.0           # how fast it takes the speed asked: part of the way in 1 / response s
+    rejoin: bool = False            # following the player, it comes back beside them when left behind
+    aim: Optional[Vector2] = None   # asked by a script for the next tick, 1 being the full speed
+
+
+# ----- Place Components ----- #
+@dataclass
+class Danger(Component):
+    """
+    Entity that hurts who touches it, except along its edges: pixels where it does not
+    """
+    left: int = 0
+    top: int = 0
+    right: int = 0
+    bottom: int = 0
+
+
+@dataclass
+class Exit(Component):
+    """
+    Way out of the level. level: the next one; empty when the game ends there
+    """
+    level: str = ""
+
+
+@dataclass
+class Water(Component):
+    """
+    Puddle, only seen: it shows what is above it
+    """
+
+
+@dataclass
+class Leak(Component):
+    """
+    Crack that lets a drop fall from time to time, only seen
+    """
+    every: float = 2.2              # s
+
+
+# ----- Block Components ----- #
+@dataclass
+class Pulsed(Component):
+    """
+    Block that the impulse of Sora sends away: it slides, or is thrown when that comes from below
+    """
+    distance: float = 192.0         # px
+    left: float = 0.0               # still to go, to the left when negative
+    goal: Optional[int] = None      # where it should be after the last tick: elsewhere, something stopped it
+    flying: bool = False            # thrown, and not back on the ground yet
+
+
+@dataclass
+class Cracked(Component):
+    """
+    Entity that stops everybody, even those that go through the others, until the impulse breaks it
+    """
+
+
+@dataclass
+class Crusher(Component):
+    """
+    Heavy entity: moving, it pushes the living, and crushes them against what is behind them
+    """
+
+
+@dataclass
+class Slide(Component):
+    """
+    Solid body that goes into its ceiling and comes down again, for doors: it stops everybody, a block
+    holds it, and it crushes. Something else, a script, says when it opens.
+    """
+    open: bool = False
+    full: int = 0                   # px it is high once closed, and where its top is: known from the first tick
+    top: int = 0
+    moving: bool = False
 
 
 # ----- Collision box Components ----- #
@@ -552,7 +665,7 @@ class MapCollision(Component):
 @dataclass
 class EntityAction(Component):
     """
-    Composant d'action d'entité, stocke le nom de l'action et ses paramètres
+    Composant d'action d'entite, stocke le nom de l'action et ses parametres
     """
     action_name: str
     params: Optional[dict[str, Any]] = None

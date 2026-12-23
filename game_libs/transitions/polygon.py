@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 
 """
-game_libs.transition.base
+game_libs.transitions.polygon
 ___________________________________________________________________________________________________
 File infos:
 
     - Author: Franck Lafiteau
-    - Version: 1.0
+    - Version: 2.0
 ___________________________________________________________________________________________________
 Description:
-    This module defines polygons related transitions.
+    Polygon transitions: hexagons pave the screen from the left as the transition progresses.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -19,65 +19,38 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 import math
 
-# import pygame modules
-from pygame.draw import polygon
-
-# import logger
-from .. import logger
-
-# import config
-from .. import config
-
 # import transition base class
 from .base import BaseTransition
 
 if TYPE_CHECKING:
-    from pygame import Surface
-    
+    from ..rendering.gfx import Gfx
 
-# ----- LeftHexagonTransition ----- #
+
+# ----- LeftHexagonTransition class ----- #
 class LeftHexagonTransition(BaseTransition):
     """
     Transition effect using hexagon shapes to fill screen starting by left.
     """
+    RADIUS: int = 50
+
     def __init__(self, duration: float = 1000.0, color: tuple[int, ...] = (175, 175, 175)) -> None:
         """
         Initialize the LeftHexagonTransition.
 
-        args:
-            duration (float): Duration of the transition in milliseconds.
-            color (tuple[int, ...]): Color of the hexagons.
+        Args:
+            - duration (float): Duration of the transition in milliseconds.
+            - color (tuple[int, ...]): Color of the hexagons.
         """
         super().__init__(duration)
         self.color = color
-        self._hexagon_radius = 50
-        logger.info(f"[{self.__class__.__name__}] Initialized with duration: {self._duration}s")
-        
-    def _blit_hexagon(self, surface: Surface, center: tuple[int, int]) -> None:
-        """
-        Blit a hexagon on the surface at the given center.
-        """
-        points = [
-            (center[0] + self._hexagon_radius * math.cos(math.radians(angle)), 
-             center[1] + self._hexagon_radius * math.sin(math.radians(angle)))
-            for angle in [30, 90, 150, 210, 270, 330]
-        ]
-        polygon(surface, self.color, points)
-        polygon(surface, (0, 0, 0), points, 2)  # draw border
-        
-    def render(self, surface: Surface) -> None:
-        """
-        Render transition on surface.
-        """
-        width, height = surface.get_size()
-        nb_hex_x = math.ceil(width / (self._hexagon_radius * math.sqrt(3))*self.progress) + 1
-        nb_hex_y = math.ceil(height / (self._hexagon_radius * 1.5)) + 1
-        
-        for x in range(nb_hex_x):
-            for y in range(nb_hex_y):
-                if y % 2 == 0:
-                    center_x = x * self._hexagon_radius * math.sqrt(3)
-                else:
-                    center_x = x * self._hexagon_radius * math.sqrt(3) + (self._hexagon_radius * math.sqrt(3)) / 2
-                center_y = y * self._hexagon_radius * 1.5
-                self._blit_hexagon(surface, (int(center_x), int(center_y)))
+        self._points = [(self.RADIUS * math.cos(math.radians(a)),
+                         self.RADIUS * math.sin(math.radians(a))) for a in range(30, 360, 60)]
+
+    def render(self, gfx: Gfx) -> None:
+        texture, (ox, oy) = gfx.polygon_texture(self._points, self.color, border=2)
+        width, height = gfx.size
+        step_x, step_y = self.RADIUS * math.sqrt(3), self.RADIUS * 1.5
+        for x in range(math.ceil(width / step_x * self.progress) + 1):
+            for y in range(math.ceil(height / step_y) + 1):
+                cx = x * step_x + (step_x / 2 if y % 2 else 0)
+                gfx.draw_image(texture, cx + ox, y * step_y + oy)

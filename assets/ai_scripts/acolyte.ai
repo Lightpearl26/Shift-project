@@ -1,0 +1,5 @@
+# Flotte pres de l'epaule du heros, et le suit en volant
+page:
+    condition: True
+    commands:
+        move_to player

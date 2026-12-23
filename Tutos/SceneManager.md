@@ -2,36 +2,36 @@
 
 ## 📖 Description
 
-Le **SceneManager** gère l'ensemble des scènes du jeu et leurs transitions. Il permet de passer d'une scène à l'autre (menu, jeu, options, etc.) de manière fluide avec des effets de transition optionnels.
+Le **SceneManager** gere l'ensemble des scenes du jeu et leurs transitions. Il permet de passer d'une scene a l'autre (menu, jeu, options, etc.) de maniere fluide avec des effets de transition optionnels.
 
 **Voir aussi :**
-- [📖 Tutoriel des scènes](Scenes.md) - Architecture complète et création
+- [📖 Tutoriel des scenes](Scenes.md) - Architecture complete et creation
 - [🎬 Tutoriel des transitions](Transitions.md) - Effets de transition
-- [README.md](README.md) - Plan de navigation générale
+- [README.md](README.md) - Plan de navigation generale
 
-## 🎯 Caractéristiques principales
+## 🎯 Caracteristiques principales
 
-- Gestion centralisée de toutes les scènes
-- Système de transitions (fade-in, fade-out, particules, vidéo)
-- Cycle de vie des scènes (init, enter, exit, update, render)
-- Historique des scènes (scène précédente)
-- États de transition (normal, transition_in, transition_out)
+- Gestion centralisee de toutes les scenes
+- Systeme de transitions (fade-in, fade-out, particules, video)
+- Cycle de vie des scenes (init, enter, exit, update, render)
+- Historique des scenes (scene precedente)
+- Etats de transition (normal, transition_in, transition_out)
 
 ---
 
 ## 🏗️ Architecture
 
-**Pour une description complète de l'architecture des scènes, consultez [Scenes.md](Scenes.md).**
+**Pour une description complete de l'architecture des scenes, consultez [Scenes.md](Scenes.md).**
 
-Le SceneManager gère le cycle de vie complet des scènes :
-- **Initialisation** (`init()`) : Une seule fois au démarrage
-- **Entrée** (`on_enter()`) : À chaque activation de la scène
-- **Mise à jour** (`update(dt)`) : À chaque frame
-- **Gestion des événements** (`handle_events()`) : À chaque frame
-- **Rendu** (`render(surface)`) : À chaque frame
-- **Sortie** (`on_exit()`) : À chaque désactivation de la scène
+Le SceneManager gere le cycle de vie complet des scenes :
+- **Initialisation** (`init()`) : Une seule fois au demarrage
+- **Entree** (`on_enter()`) : A chaque activation de la scene
+- **Mise a jour** (`update(dt)`) : A chaque frame
+- **Gestion des evenements** (`handle_events()`) : A chaque frame
+- **Rendu** (`render(surface)`) : A chaque frame
+- **Sortie** (`on_exit()`) : A chaque desactivation de la scene
 
-**Pour créer une nouvelle scène, consultez [Scenes.md](Scenes.md) section "✨ Créer une nouvelle scène".**
+**Pour creer une nouvelle scene, consultez [Scenes.md](Scenes.md) section "✨ Creer une nouvelle scene".**
 
 ---
 
@@ -39,7 +39,7 @@ Le SceneManager gère le cycle de vie complet des scènes :
 
 ### init()
 
-Initialise le SceneManager et toutes les scènes disponibles. **À appeler une seule fois au démarrage.**
+Initialise le SceneManager et toutes les scenes disponibles. **A appeler une seule fois au demarrage.**
 
 ```python
 from game_libs.managers.scene import SceneManager
@@ -50,45 +50,45 @@ SceneManager.init()
 
 **Ce que fait init() :**
 
-1. Découvre automatiquement toutes les scènes dans `game_libs.scenes`
-2. Instancie chaque scène
-3. Configure les références aux managers
-4. Appelle `init()` sur chaque scène
+1. Decouvre automatiquement toutes les scenes dans `game_libs.scenes`
+2. Instancie chaque scene
+3. Configure les references aux managers
+4. Appelle `init()` sur chaque scene
 
-**Note :** Les scènes doivent être définies dans le module `game_libs.scenes` et listées dans `__all__`.
+**Note :** Les scenes doivent etre definies dans le module `game_libs.scenes` et listees dans `__all__`.
 
 ---
 
-## 🎬 États de transition
+## 🎬 Etats de transition
 
-Le SceneManager utilise un système d'états pour gérer les transitions :
+Le SceneManager utilise un systeme d'etats pour gerer les transitions :
 
 ```python
 from game_libs.managers.scene import SceneState
 
-SceneState.NORMAL          # Scène active normale
+SceneState.NORMAL          # Scene active normale
 SceneState.TRANSITION_OUT  # Transition de sortie en cours
-SceneState.TRANSITION_IN   # Transition d'entrée en cours
+SceneState.TRANSITION_IN   # Transition d'entree en cours
 ```
 
 **Flux de transition :**
 
-1. État NORMAL → L'utilisateur change de scène
-2. État TRANSITION_OUT → Fondu sortant de l'ancienne scène
-3. Changement effectif de scène (on_exit → on_enter)
-4. État TRANSITION_IN → Fondu entrant de la nouvelle scène
-5. État NORMAL → Scène active
+1. Etat NORMAL → L'utilisateur change de scene
+2. Etat TRANSITION_OUT → Fondu sortant de l'ancienne scene
+3. Changement effectif de scene (on_exit → on_enter)
+4. Etat TRANSITION_IN → Fondu entrant de la nouvelle scene
+5. Etat NORMAL → Scene active
 
 ---
 
-## 🔄 Changer de scène
+## 🔄 Changer de scene
 
 ### change_scene()
 
-Change la scène actuelle vers une nouvelle scène, avec transitions optionnelles.
+Change la scene actuelle vers une nouvelle scene, avec transitions optionnelles.
 
 ```python
-# Changement simple (instantané)
+# Changement simple (instantane)
 SceneManager.change_scene("game")
 
 # Avec transition de sortie uniquement
@@ -97,7 +97,7 @@ from game_libs.transitions import FadeTransition
 fade_out = FadeTransition(duration=0.5, fade_in=False)
 SceneManager.change_scene("menu", transition_out=fade_out)
 
-# Avec transition de sortie ET d'entrée
+# Avec transition de sortie ET d'entree
 fade_out = FadeTransition(duration=0.5, fade_in=False)
 fade_in = FadeTransition(duration=0.5, fade_in=True)
 SceneManager.change_scene(
@@ -107,52 +107,52 @@ SceneManager.change_scene(
 )
 ```
 
-**Paramètres :**
+**Parametres :**
 
-- `name` : Nom de la scène de destination
+- `name` : Nom de la scene de destination
 - `transition_out` : Transition lors de la sortie (optionnel)
-- `transition_in` : Transition lors de l'entrée (optionnel)
+- `transition_in` : Transition lors de l'entree (optionnel)
 
-**⚠️ Important :** Si la scène n'existe pas, un message d'erreur est loggué et rien ne se passe.
+**⚠️ Important :** Si la scene n'existe pas, un message d'erreur est loggue et rien ne se passe.
 
 ---
 
-## 📡 Accès aux scènes
+## 📡 Acces aux scenes
 
 ### get_scene()
 
-Récupère une scène par son nom.
+Recupere une scene par son nom.
 
 ```python
-# Obtenir une scène
+# Obtenir une scene
 menu_scene = SceneManager.get_scene("menu")
 
 if menu_scene:
-    print(f"Scène trouvée: {menu_scene.name}")
+    print(f"Scene trouvee: {menu_scene.name}")
 else:
-    print("Scène introuvable")
+    print("Scene introuvable")
 ```
 
 ### get_current_scene()
 
-Obtient la scène actuellement active.
+Obtient la scene actuellement active.
 
 ```python
 current = SceneManager.get_current_scene()
 
 if current:
-    print(f"Scène active: {current.name}")
+    print(f"Scene active: {current.name}")
 ```
 
 ### get_previous_scene()
 
-Obtient la scène précédente (avant le dernier changement).
+Obtient la scene precedente (avant le dernier changement).
 
 ```python
 previous = SceneManager.get_previous_scene()
 
 if previous:
-    print(f"Scène précédente: {previous.name}")
+    print(f"Scene precedente: {previous.name}")
     
 # Utile pour un bouton "Retour"
 def go_back():
@@ -166,7 +166,7 @@ def go_back():
 
 ### handle_events()
 
-Transmet les événements à la scène active (seulement en état NORMAL).
+Transmet les evenements a la scene active (seulement en etat NORMAL).
 
 ```python
 # Dans la boucle de jeu
@@ -174,20 +174,20 @@ while running:
     DisplayManager.tick()
     dt = DisplayManager.get_delta_time()
 
-    # Gérer les événements pygame
+    # Gerer les evenements pygame
     if pygame.event.peek(pygame.QUIT)
         running = False
     
-    # Mettre a jour le SceneManager AVANT de gérer les événements de la scene
+    # Mettre a jour le SceneManager AVANT de gerer les evenements de la scene
     SceneManager.update(dt)
     
-    # Transmettre à la scène active
+    # Transmettre a la scene active
     SceneManager.handle_events()
 ```
 
 ### update()
 
-Met à jour la scène active et les transitions.
+Met a jour la scene active et les transitions.
 
 ```python
 # Dans la boucle de jeu
@@ -195,27 +195,27 @@ while running:
     DisplayManager.tick()
     dt = DisplayManager.get_delta_time()
     
-    # Mettre à jour la scène et transitions
+    # Mettre a jour la scene et transitions
     SceneManager.update(dt)
 ```
 
 **Ce que fait update(dt) :**
 
-- Met à jour la transition de sortie si en cours
-- Change effectivement de scène quand la transition de sortie est terminée
-- Met à jour la transition d'entrée si en cours
-- Met à jour la scène active
+- Met a jour la transition de sortie si en cours
+- Change effectivement de scene quand la transition de sortie est terminee
+- Met a jour la transition d'entree si en cours
+- Met a jour la scene active
 
 ### render()
 
-Rend la scène active avec les transitions éventuelles.
+Rend la scene active avec les transitions eventuelles.
 
 ```python
 # Dans la boucle de jeu
 def render():
     surface = DisplayManager.get_surface()
     
-    # Rendre la scène avec transitions
+    # Rendre la scene avec transitions
     SceneManager.render(surface)
     
     DisplayManager.flip()
@@ -223,19 +223,19 @@ def render():
 
 **Ce que fait render() :**
 
-- Rend la scène active
+- Rend la scene active
 - Applique la transition de sortie par-dessus (si active)
-- Applique la transition d'entrée par-dessus (si active)
+- Applique la transition d'entree par-dessus (si active)
 
 ---
 
 ## 📋 Exemples
 
-**Pour des exemples complets de scènes, consultez [Scenes.md](Scenes.md) section "💡 Exemples complets".**
+**Pour des exemples complets de scenes, consultez [Scenes.md](Scenes.md) section "💡 Exemples complets".**
 
 **Pour la boucle principale du jeu, consultez [README.md](README.md) section "🚀 Initialisation rapide".**
 
-### Exemple rapide : Changer de scène
+### Exemple rapide : Changer de scene
 
 ```python
 from game_libs.managers.scene import SceneManager
@@ -258,7 +258,7 @@ class MyScene(BaseScene):
 
 ## 🎨 Utilisation avec des transitions
 
-**Pour créer des transitions personnalisées, consultez [Transitions.md](Transitions.md) section "✨ Créer une transition personnalisée".**
+**Pour creer des transitions personnalisees, consultez [Transitions.md](Transitions.md) section "✨ Creer une transition personnalisee".**
 
 ### Exemples d'utilisation
 
@@ -270,7 +270,7 @@ from game_libs.transitions import FadeIn, FadeOut, DisintegrateRight
 fade_out = FadeOut(duration=800)
 SceneManager.change_scene("menu", transition_out=fade_out)
 
-# Transition entrée + sortie
+# Transition entree + sortie
 fade_out = FadeOut(duration=800)
 fade_in = FadeIn(duration=800)
 SceneManager.change_scene("game", transition_out=fade_out, transition_in=fade_in)
@@ -287,20 +287,20 @@ SceneManager.change_scene("next_level", transition_out=disintegrate)
 ## ⚠️ Notes importantes
 
 1. **init() vs on_enter()** :
-   - `init()` : Appelé une seule fois au démarrage, charger les ressources lourdes
-   - `on_enter()` : Appelé à chaque entrée dans la scène, réinitialiser l'état
+   - `init()` : Appele une seule fois au demarrage, charger les ressources lourdes
+   - `on_enter()` : Appele a chaque entree dans la scene, reinitialiser l'etat
 
-2. **Transitions bloquantes** : Pendant une transition, `handle_events()` n'est pas appelé sur la scène
+2. **Transitions bloquantes** : Pendant une transition, `handle_events()` n'est pas appele sur la scene
 
-3. **Références circulaires** : Les scènes ont accès à `self.scene_manager` et `self.event_manager` automatiquement
+3. **References circulaires** : Les scenes ont acces a `self.scene_manager` et `self.event_manager` automatiquement
 
-4. **Nom unique** : Chaque scène doit avoir un `name` unique pour être accessible
+4. **Nom unique** : Chaque scene doit avoir un `name` unique pour etre accessible
 
-5. **Module \_\_all\_\_** : N'oubliez pas d'ajouter vos nouvelles scènes dans `game_libs/scenes/__init__.py`
+5. **Module \_\_all\_\_** : N'oubliez pas d'ajouter vos nouvelles scenes dans `game_libs/scenes/__init__.py`
 
 ---
 
-## 🐛 Débogage
+## 🐛 Debogage
 
 Activez les logs :
 
@@ -323,12 +323,12 @@ Messages typiques :
 
 ## 💡 Conseils d'utilisation
 
-1. **Scènes légères** : Chargez les ressources dans `init()`, pas dans `__init__()`
+1. **Scenes legeres** : Chargez les ressources dans `init()`, pas dans `__init__()`
 
-2. **Nettoyage** : Libérez les ressources dans `on_exit()` si nécessaire
+2. **Nettoyage** : Liberez les ressources dans `on_exit()` si necessaire
 
-3. **Transitions** : Utilisez des transitions courtes (0.3-0.5s) pour une meilleure réactivité
+3. **Transitions** : Utilisez des transitions courtes (0.3-0.5s) pour une meilleure reactivite
 
-4. **État partagé** : Pour partager des données entre scènes, utilisez un singleton ou passez par les managers
+4. **Etat partage** : Pour partager des donnees entre scenes, utilisez un singleton ou passez par les managers
 
-5. **Scène de chargement** : Créez une scène dédiée pour charger les assets lourds avec une barre de progression
+5. **Scene de chargement** : Creez une scene dediee pour charger les assets lourds avec une barre de progression

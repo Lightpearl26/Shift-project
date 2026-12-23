@@ -15,7 +15,6 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from dataclasses import dataclass
-from pygame import Surface
 
 # import header
 from ..header import ComponentTypes as C
@@ -23,7 +22,8 @@ from ..header import ComponentTypes as C
 if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
     from ..ecs_core.components import Velocity, State, Jump, Walk, XDirection
-    from pygame import Vector2
+    from ..geometry import Vector2
+    from .sprite import SpriteSheet
 
 
 # ----- EntityBlueprint ----- #
@@ -35,6 +35,8 @@ class EntityBlueprint:
     name: str
     components: list[str]
     overrides: dict[str, dict]
+    sprite: str | None = None       # image of the entities that do not say theirs
+    label: str = ""                 # name shown in the editor
 
 
 # ----- EntityData ----- #
@@ -45,8 +47,10 @@ class EntityData:
     """
     eid: int
     engine: Engine
-    sprite: Surface
+    sprite: SpriteSheet | None
     overrides: dict[str, dict]
+    id: str = ""                    # how scenes name it, unique in its level
+    kind: str = ""                  # its blueprint
 
 
 # ----- PlayerData ----- #
@@ -57,9 +61,10 @@ class Player(EntityData):
     """
     eid: int
     engine: Engine
-    sprite: Surface
+    sprite: SpriteSheet | None
     overrides: dict[str, dict]
-    
+    id: str = "player"
+
     @property
     def pos(self) -> Vector2:
         """

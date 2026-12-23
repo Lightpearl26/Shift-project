@@ -1,0 +1,24 @@
+{
+    "label": "Joueur",
+    "components": [
+        "State",
+        "Properties",
+        "Hitbox",
+        "Velocity",
+        "NextPosition",
+        "XDirection",
+        "Mass",
+        "Controlled",
+        "Walk",
+        "Jump",
+        "WallSticking",
+        "CameraFollow",
+        "MapCollision",
+        "EntityCollision"
+    ],
+    "overrides": {
+        "Mass": {"value": 60.0},
+        "Hitbox": {"width": 48, "height": 48},
+        "CameraFollow": {"deadzone": [336, 192]}
+    }
+}

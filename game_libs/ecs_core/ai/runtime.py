@@ -10,10 +10,13 @@ ________________________________________________________________________________
 from __future__ import annotations
 from typing import Any, TYPE_CHECKING
 from operator import eq, ne, lt, le, gt, ge
-from pygame import Vector2
+from ... import logger
+from ...geometry import Vector2
 
 from .registry import AI_CMD_REGISTRY, AI_COND_REGISTRY, ai_command, ai_condition
+from .action import distance_to_player
 from .components import AICondition, AICommand
+from ...managers.cinematic import CinematicManager
 from ...managers.dialog import DialogManager
 from ...managers.audio import AudioManager
 
@@ -65,6 +68,14 @@ class AIRuntime:
 
 
 # ----- AI commands ----- #
+# ----- Flying ----- #
+SHOULDER: tuple[int, int] = (44, -36)   # px from the player, behind and above
+SLOWING: float = 60.0                   # px from the goal under which it slows down
+CATCH_UP: float = 1.6                   # times its speed, at most, to follow the player
+FAR: float = 120.0                      # px over which it may be left behind
+LEFT_BEHIND: float = 2.0                # seconds far from the goal without getting closer
+
+
 @ai_command("idle")
 def ai_idle(eid: int, engine: Engine, level: Level, dt: float, **kwargs: dict) -> int:
     """AI idle command."""
@@ -74,80 +85,147 @@ def ai_idle(eid: int, engine: Engine, level: Level, dt: float, **kwargs: dict) -
 @ai_command("wait")
 def ai_wait(eid: int, engine: Engine, level: Level, dt: float, duration: float = 1.0) -> int:
     """AI wait command."""
-    ai_comp = engine.get_component(eid, "AI")
-    timer = ai_comp._ai_state.setdefault("wait_timer", 0.0)
-    timer += dt
-    ai_comp._ai_state["wait_timer"] = timer
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    timer = cmd_state.get("wait_timer", 0.0) + dt
     if timer >= duration:
-        ai_comp._ai_state["wait_timer"] = 0.0
+        cmd_state.pop("wait_timer", None)
         return 1
+    cmd_state["wait_timer"] = timer
     return 0
 
 
 @ai_command("dialog")
 def ai_dialog(eid: int, engine: Engine, level: Level, dt: float, name: str, force: bool = False) -> int:
     """Request a dialog through the global manager and wait for completion."""
-    DialogManager.enqueue(name, force=force)
-    return 1 if DialogManager.is_done(name) else 0
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    name = str(name)                    # a name like 12 is read as a number
+    if "dialog" not in cmd_state:
+        cmd_state["dialog"] = DialogManager.finished(name)
+        DialogManager.enqueue(name, force=force)
+    if DialogManager.finished(name) == cmd_state["dialog"]:
+        return 0
+    del cmd_state["dialog"]
+    return 1
+
+
+@ai_command("cinematic")
+def ai_cinematic(eid: int, engine: Engine, level: Level, dt: float, name: str) -> int:
+    """Play a scene and wait for its end. One already played is over at once."""
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    name = str(name)
+    if "cinematic" not in cmd_state:
+        cmd_state["cinematic"] = CinematicManager.finished(name)
+        CinematicManager.request(name, eid)
+    if CinematicManager.finished(name) == cmd_state["cinematic"]:
+        return 0
+    del cmd_state["cinematic"]
+    return 1
 
 
 @ai_command("jump_to")
 def ai_jump_to(eid: int, engine: Engine, level: Level, dt: float, commandline: int) -> int:
     """AI jump to command."""
-    ai_comp = engine.get_component(eid, "AI")
-    ai_comp.page_logic.command_index = commandline
+    engine.get_component(eid, "AI").logic.goto(int(commandline))
     return 1
 
 
+def _nav_service(level: Level):
+    """The level's navigation service (created on first use for levels loaded without one)."""
+    if getattr(level, "nav", None) is None:
+        from ...navigation import nav_dt
+        from ...navigation.service import NavService
+        level.nav = NavService(level.tilemap, nav_dt())
+    return level.nav
+
+
 @ai_command("move_to")
-def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, x: int, y: int) -> int:
-    """Move the entity to (x, y) with acceleration/deceleration."""
-    hitbox: Hitbox = engine.get_component(eid, "Hitbox")
-    pos: Vector2 = hitbox.pos
-    vel = engine.get_component(eid, "Velocity")
-    walk = engine.get_component(eid, "Walk")
-    xdir = engine.get_component(eid, "XDirection")
-    state = engine.get_component(eid, "State")
+def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, target: Any,
+               y: Any = None, tolerance: float = 8.0) -> int:
+    """
+    Run (and jump) to a target with the game's physics: `move_to player` chases the player until
+    contact, `move_to x y` goes to a point. One that flies goes straight, and to the shoulder of the player. Ends when reached; when the target is unreachable it
+    ends too and sets the script variable move_failed to True.
+    """
+    from ...navigation.follower import PathFollower, Target
+    from ..ai_input import release_ai_keys
+    from ..physics import Body
 
-    target = Vector2(x, y)
-    delta = target - pos
-    tolerance = 2.0
-    max_speed = walk.walk_speed
-    accel = max_speed * 4
-    decel = max_speed * 6
-
-    if abs(delta.x) <= tolerance:
-        vel.x = 0
-        state.remove_flag("WALKING")
-        hitbox.pos.x = x
-        return 1
-
-    xdir.value = 1 if delta.x > 0 else -1
-    state.add_flag("WALKING")
-
-    stopping_dist = (vel.x ** 2) / (2 * decel) if decel > 0 else 0
-    if abs(delta.x) < abs(stopping_dist):
-        vel.x -= decel * dt * xdir.value
-        if xdir.value > 0:
-            vel.x = max(0, min(vel.x, max_speed))
+    if engine.has_component(eid, "Fly"):
+        return _fly_to(eid, engine, level, dt, target, y, float(tolerance))
+    ai_comp = engine.get_component(eid, "AI")
+    follower = ai_comp._cmd_state.get("follower")
+    if follower is None:
+        ai_comp._ai_state["move_failed"] = False
+        nav = _nav_service(level)
+        follower = PathFollower(nav.graph_for(Body.from_engine(engine, eid)), nav, float(tolerance))
+        if y is None and str(target) == "player":
+            goal = Target("player", Vector2(0, 0), level.player.eid)
         else:
-            vel.x = min(0, max(vel.x, -max_speed))
+            try:
+                goal = Target("point", Vector2(float(target), float(y)))
+            except (TypeError, ValueError):
+                logger.error(f"move_to: expected `player` or `x y`, got {target!r} {y!r}")
+                ai_comp._ai_state["move_failed"] = True
+                return 1
+        ai_comp._cmd_state["follower"] = follower
+        ai_comp._cmd_state["follower_target"] = goal
+
+    status = follower.update(engine, eid, level, ai_comp._cmd_state["follower_target"], dt)
+    if status == "running":
+        return 0
+    if status == "failed":
+        ai_comp._ai_state["move_failed"] = True
+    release_ai_keys(engine, eid)
+    ai_comp._cmd_state.pop("follower", None)
+    ai_comp._cmd_state.pop("follower_target", None)
+    return 1
+
+
+def _fly_to(eid: int, engine: Engine, level: Level, dt: float, target: Any, y: Any, tolerance: float) -> int:
+    """move_to for one that flies: straight, slowing down on arrival."""
+    fly, ai_comp = engine.get_component(eid, "Fly"), engine.get_component(eid, "AI")
+    chasing = y is None and str(target) == "player"
+    if chasing:
+        hero = level.player.eid
+        xdir = engine.get_component(hero, "XDirection")
+        side = -1 if xdir is None or xdir.value >= 0 else 1
+        goal = engine.get_component(hero, "Hitbox").pos + Vector2(side * SHOULDER[0], SHOULDER[1])
     else:
-        vel.x += accel * dt * xdir.value
-        if xdir.value > 0:
-            vel.x = min(vel.x, max_speed)
-        else:
-            vel.x = max(vel.x, -max_speed)
-
-    return 0
+        try:
+            goal = Vector2(float(target), float(y))
+        except (TypeError, ValueError):
+            logger.error(f"move_to: expected `player` or `x y`, got {target!r} {y!r}")
+            ai_comp._ai_state["move_failed"] = True
+            return 1
+    way = goal - engine.get_component(eid, "Hitbox").pos
+    distance = way.length()
+    ai_comp._ai_state["move_failed"] = False
+    if distance <= tolerance:
+        ai_comp._cmd_state.pop("behind", None)
+        return 1
+    fly.aim = way * (min(distance / SLOWING, CATCH_UP if chasing else 1.0) / distance)
+    if distance <= FAR:
+        ai_comp._cmd_state.pop("behind", None)
+        return 0
+    best, since = ai_comp._cmd_state.get("behind", (distance, 0.0))
+    since = 0.0 if distance < best - 1 else since + dt
+    ai_comp._cmd_state["behind"] = min(best, distance), since
+    if since < LEFT_BEHIND:
+        return 0
+    ai_comp._cmd_state.pop("behind")
+    if chasing:
+        if fly.rejoin:
+            from ...partner import rejoin       # the partner imports this package
+            rejoin(level, eid)
+        return 0
+    ai_comp._ai_state["move_failed"] = True     # a wall is in the way
+    return 1
 
 
 @ai_command("move_to_player")
 def ai_move_to_player(eid: int, engine: Engine, level: Level, dt: float) -> int:
-    """Move the entity to the player."""
-    pos = engine.get_component(level.player.eid, "Hitbox").pos
-    x, y = pos.x, pos.y
-    return ai_move_to(eid, engine, level, dt, x, y)
+    """Chase the player until contact (alias of `move_to player`)."""
+    return ai_move_to(eid, engine, level, dt, "player")
 
 
 @ai_command("if")
@@ -160,16 +238,31 @@ def ai_if(
     then: list,
     otherwise: list = None
 ) -> int:
-    """Conditional command for AI scripts."""
+    """
+    Conditional command for AI scripts.
+    The condition is evaluated once when the command starts; the chosen branch then runs
+    in sequence (each command once) until its end, even if the condition changes meanwhile.
+    """
     ai_comp = engine.get_component(eid, "AI")
     runtime = ai_comp.runtime
-    cond = AICondition.from_dict(condition)
-    cmds = then if cond.resolve(runtime, eid, engine, level) else (otherwise or [])
-    for cmd_dict in cmds:
-        cmd = AICommand.from_dict(cmd_dict)
-        result = cmd.run(runtime, eid, engine, level, dt)
-        if result == 0:
+    key = ("if", id(condition))
+    progress = ai_comp._cmd_state.get(key)
+    if progress is None:
+        action = getattr(level, "action", None)
+        asked = action.asked if action is not None else None
+        if action is not None:
+            action.asked = None         # Action starts a whole page, never a branch alone
+        branch = AICondition.from_dict(condition).resolve(runtime, eid, engine, level)
+        if action is not None:
+            action.asked = asked
+        progress = ai_comp._cmd_state[key] = {"branch": branch, "index": 0}
+    cmds = then if progress["branch"] else (otherwise or [])
+    while progress["index"] < len(cmds):
+        cmd = AICommand.from_dict(cmds[progress["index"]])
+        if cmd.run(runtime, eid, engine, level, dt) == 0:
             return 0
+        progress["index"] += 1
+    del ai_comp._cmd_state[key]
     return 1
 
 
@@ -178,38 +271,45 @@ def ai_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     """Initialize a jump and wait until landing."""
     jump = engine.get_component(eid, "Jump")
     state = engine.get_component(eid, "State")
-    ai_state = engine.get_component(eid, "AI")._ai_state
+    if engine.has_component(eid, "Fly"):    # it does not jump
+        return 1
+    ai_state = engine.get_component(eid, "AI")._cmd_state
     jumping = ai_state.get("jump", False)
     if not jumping:
         if state.has_flag("CAN_JUMP"):
             jump.direction = 90.0
             jump.time_left = jump.duration
+            jump.forced = True
             ai_state["jump"] = True
-            player_distance = engine.get_component(eid, "Hitbox").pos.distance_to(
-                engine.get_component(level.player.eid, "Hitbox").pos
-            )
-            max_distance = 1000.0 # 10m (1m = 100px)
-            volume = max(0.0, min(1.0, 1 - (player_distance / max_distance)))
-            AudioManager.play_se("JUMP", volume_modifier=volume)
+            AudioManager.play_se("JUMP", position=tuple(engine.get_component(eid, "Hitbox").pos))
         return 0
     if state.has_flag("ON_GROUND"):
-        ai_state["jump"] = False
+        ai_state.pop("jump", None)
         return 1
     return 0
 
 
+def _move_by(eid: int, engine: Engine, level: Level, dt: float, dx: float) -> int:
+    """Move `dx` pixels from where the entity stood when the command started."""
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    pos = engine.get_component(eid, "Hitbox").pos
+    target = cmd_state.setdefault("move_by_target", (pos.x + dx, pos.y))
+    result = ai_move_to(eid, engine, level, dt, *target)
+    if result == 1:
+        cmd_state.pop("move_by_target", None)
+    return result
+
+
 @ai_command("move_left")
-def ai_move_left(eid: int, engine: Engine, level: Level, dt: float) -> int:
-    """Move the entity to the left."""
-    pos = engine.get_component(level.player.eid, "Hitbox").pos
-    return ai_move_to(eid, engine, level, dt, pos.x - 48, pos.y)
+def ai_move_left(eid: int, engine: Engine, level: Level, dt: float, distance: float = 48) -> int:
+    """Move the entity `distance` pixels to the left."""
+    return _move_by(eid, engine, level, dt, -float(distance))
 
 
 @ai_command("move_right")
-def ai_move_right(eid: int, engine: Engine, level: Level, dt: float) -> int:
-    """Move the entity to the right."""
-    pos = engine.get_component(level.player.eid, "Hitbox").pos
-    return ai_move_to(eid, engine, level, dt, pos.x + 48, pos.y)
+def ai_move_right(eid: int, engine: Engine, level: Level, dt: float, distance: float = 48) -> int:
+    """Move the entity `distance` pixels to the right."""
+    return _move_by(eid, engine, level, dt, float(distance))
 
 
 @ai_command("change_state")
@@ -241,20 +341,129 @@ def ai_initiate_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     if state and state.has_flag("CAN_JUMP") and jump:
         jump.direction = 90.0
         jump.time_left = jump.duration
-        # adjust channel sound with player distance
-        player_distance = engine.get_component(eid, "Hitbox").pos.distance_to(
-            engine.get_component(level.player.eid, "Hitbox").pos
-        )
-        max_distance = 1000.0 # 10m (1m = 100px)
-        volume = max(0.0, min(1.0, 1 - (player_distance / max_distance)))
-        AudioManager.play_se("JUMP", volume_modifier=volume)
+        jump.forced = True
+        AudioManager.play_se("JUMP", position=tuple(engine.get_component(eid, "Hitbox").pos))
     return 1
 
 
 @ai_command("play_sound")
 def ai_play_sound(eid: int, engine: Engine, level: Level, dt: float, name: str) -> int:
-    """Play a sound effect."""
-    AudioManager.play_se(name)
+    """Play a sound effect at the entity's position."""
+    AudioManager.play_se(name, position=tuple(engine.get_component(eid, "Hitbox").pos))
+    return 1
+
+
+@ai_command("set_active")
+def ai_set_active(eid: int, engine: Engine, level: Level, dt: float, value: bool = True) -> int:
+    """Become active or not: other entities know it (device_active), and the image shows it."""
+    (engine.switched.add if _cast_literal(value) is True else engine.switched.discard)(eid)
+    return 1
+
+
+@ai_command("countdown")
+def ai_countdown(eid: int, engine: Engine, level: Level, dt: float, duration: float = 5.0) -> int:
+    """Wait, showing the time left, with a sound that goes faster and faster."""
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    if "counting" not in cmd_state:
+        cmd_state["counting"] = True
+        engine.timers[eid] = [float(duration), float(duration), min(1.0, float(duration) / 5)]
+    if engine.timers.get(eid, (0,))[0] > 0:
+        return 0
+    engine.timers.pop(eid, None)
+    del cmd_state["counting"]
+    return 1
+
+
+@ai_command("show_look")
+def ai_show_look(eid: int, engine: Engine, level: Level, dt: float, look: Any) -> int:
+    """Show a row of its image, by its name in the file of the image or its number."""
+    entity = next(one for one in (level.player, *level.entities) if one.eid == eid)
+    if entity.sprite is not None:
+        engine.looks[eid] = entity.sprite.row_of(look)
+    return 1
+
+
+@ai_command("vanish")
+def ai_vanish(eid: int, engine: Engine, level: Level, dt: float) -> int:
+    """Leave the level, until it starts again."""
+    engine.absent.add(eid)
+    return 1
+
+
+@ai_command("give_item")
+def ai_give_item(eid: int, engine: Engine, level: Level, dt: float, item: str, look: Any = 0) -> int:
+    """Give the player something, drawn with a look of an image."""
+    from ...assets_registry import AssetsRegistry           # it imports the engine
+    AssetsRegistry.load_spritesheet(str(item)).row_of(look)
+    level.items.append((str(item), str(look)))
+    return 1
+
+
+@ai_command("take_item")
+def ai_take_item(eid: int, engine: Engine, level: Level, dt: float, item: str, look: Any = 0) -> int:
+    """Take something from the player, if they have it."""
+    if (str(item), str(look)) in level.items:
+        level.items.remove((str(item), str(look)))
+    return 1
+
+
+@ai_command("read")
+def ai_read(eid: int, engine: Engine, level: Level, dt: float, text: Any, hint: Any = None) -> int:
+    """
+    Give the player something to read, and wait until they have finished. Sora only sees signs, and
+    the hint for her. Both come from settings (`read $texte $indice`): a script cannot hold spaces.
+    """
+    from ...reading import Reading                          # it imports the scripts
+    cmd_state = engine.get_component(eid, "AI")._cmd_state
+    if "read" not in cmd_state:
+        if not str(text or "").strip():
+            return 1
+        if level.reading is not None:                       # something else is being read
+            return 0
+        level.reading = cmd_state["read"] = Reading(eid, str(text), str(hint or ""))
+    if level.reading is cmd_state["read"]:
+        return 0
+    del cmd_state["read"]
+    return 1
+
+
+@ai_command("collect")
+def ai_collect(eid: int, engine: Engine, level: Level, dt: float, title: Any, text: Any) -> int:
+    """Put a story object in the notebook of the player, who keeps it once the level is finished."""
+    if str(title or "").strip():
+        level.found.append((str(title).strip(), str(text or "")))
+    return 1
+
+
+@ai_command("slide")
+def ai_slide(eid: int, engine: Engine, level: Level, dt: float, open: bool = True) -> int:
+    """Open or close what slides; the script goes on meanwhile."""
+    body = engine.get_component(eid, "Slide")
+    if body is None:
+        raise ValueError("this type of entity does not slide")
+    body.open = _cast_literal(open) is True
+    return 1
+
+
+@ai_command("teleport")
+def ai_teleport(eid: int, engine: Engine, level: Level, dt: float, who: str, to: str, x: Any = None,
+                y: Any = None) -> int:
+    """
+    `teleport player here 600 900`: put the player (or `me`) at a point of this level. With the name
+    of a level instead of `here`, the player goes there, at this point; `teleport player Name start`:
+    at its start.
+    """
+    from ... import teleport                                # it imports the managers
+    if who not in ("player", "me"):
+        raise ValueError(f"teleport: expected `player` or `me`, got {who!r}")
+    start, same = x == "start", str(to) in ("here", level.name)
+    point = None if start else (float(x), float(y))
+    if start or not same:
+        if who == "me":
+            raise ValueError("teleport: only the player goes to another level")
+        level.sent = level.name if str(to) == "here" else str(to), point
+        return 1
+    teleport.at_once(level, level.player.eid if who == "player" else eid, point)
     return 1
 
 
@@ -352,9 +561,9 @@ def ai_condition_variable(
 ) -> bool:
     """Check a variable stored in AI state."""
     ai_comp = engine.get_component(eid, "AI")
-    var_value = ai_comp._ai_state.get(name)
-    if not var_value:
+    if name not in ai_comp._ai_state:
         return False
+    var_value = ai_comp._ai_state[name]
 
     ops = {
         "=": eq, "==": eq,
@@ -367,11 +576,50 @@ def ai_condition_variable(
     op_func = ops.get(operator)
     if not op_func:
         raise ValueError(f"Unknown operator '{operator}' in variable condition.")
-    right = _cast_literal(value)
-    left = var_value
-    if operator in ("<", "<=", ">", ">="):
-        left = _cast_literal(left)
-    return op_func(left, right)
+    return op_func(_cast_literal(var_value), _cast_literal(value))
+
+
+@ai_condition("device_active")
+def ai_condition_device_active(eid: int, engine: Engine, level: Level, device: str) -> bool:
+    """The entity of this name is active."""
+    from ... import devices
+    return devices.is_on(level, str(device))
+
+
+@ai_condition("devices_active")
+def ai_condition_devices_active(eid: int, engine: Engine, level: Level, any: bool = False,
+                                devices: str = "") -> bool:
+    """These entities, whose names are separated by spaces, are active: all of them, or any of them."""
+    from ...devices import is_on
+    states = [is_on(level, name) for name in str(devices or "").split()]
+    return bool(states) and (True in states if _cast_literal(any) is True else all(states))
+
+
+@ai_condition("is_active")
+def ai_condition_is_active(eid: int, engine: Engine, level: Level) -> bool:
+    """The entity is active."""
+    return eid in engine.switched
+
+
+@ai_condition("weighed")
+def ai_condition_weighed(eid: int, engine: Engine, level: Level) -> bool:
+    """The player or a block is on the entity."""
+    from ...devices import weighed
+    return weighed(level, eid)
+
+
+@ai_condition("touches_player")
+def ai_condition_touches_player(eid: int, engine: Engine, level: Level) -> bool:
+    """The player touches the entity."""
+    hero = level.player.eid
+    return hero not in engine.absent and engine.get_component(eid, "Hitbox").rect.colliderect(
+        engine.get_component(hero, "Hitbox").rect)
+
+
+@ai_condition("has_item")
+def ai_condition_has_item(eid: int, engine: Engine, level: Level, item: str, look: Any = 0) -> bool:
+    """The player has something that give_item gave."""
+    return (str(item), str(look)) in level.items
 
 
 @ai_condition("distance_to_player")
@@ -425,10 +673,18 @@ def ai_condition_line_of_sight(
     level: Level,
     target_eid: int = None
 ) -> bool:
-    """Line of sight condition (not implemented yet)."""
-    if target_eid is None:
-        target_eid = level.player.eid
-    raise NotImplementedError
+    """True when no solid tile lies between the entity's center and the target's center."""
+    target_eid = level.player.eid if target_eid is None else int(target_eid)
+    start = engine.get_component(eid, "Hitbox").pos
+    end = engine.get_component(target_eid, "Hitbox").pos
+    return level.tilemap.line_is_clear(start, end)
+
+
+@ai_condition("action_pressed")
+def ai_condition_action_pressed(eid: int, engine: Engine, level: Level, distance: float) -> bool:
+    """The player has pressed Action near the entity; true until the end of the page it starts."""
+    action = level.action
+    return eid in action.answering or action.asked == eid and distance_to_player(level, eid) < float(distance)
 
 
 @ai_condition("collision_at")

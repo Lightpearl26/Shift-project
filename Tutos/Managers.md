@@ -2,11 +2,11 @@
 
 ## 📖 Description
 
-Les **Managers** sont des systèmes centralisés qui gèrent différents aspects du jeu. Ils fournissent une interface unique pour accéder aux fonctionnalités importantes et facilitent l'intégration entre les différentes parties du jeu.
+Les **Managers** sont des systemes centralises qui gerent differents aspects du jeu. Ils fournissent une interface unique pour acceder aux fonctionnalites importantes et facilitent l'integration entre les differentes parties du jeu.
 
 **Voir aussi :**
-- [README.md](README.md) - Plan de navigation générale
-- [SceneManager.md](SceneManager.md) - Gestion des scènes
+- [README.md](README.md) - Plan de navigation generale
+- [SceneManager.md](SceneManager.md) - Gestion des scenes
 
 ---
 
@@ -14,14 +14,14 @@ Les **Managers** sont des systèmes centralisés qui gèrent différents aspects
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│              Managers - Système centralisé                  │
+│              Managers - Systeme centralise                  │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │  ┌──────────────────┐    ┌──────────────────────┐           │
 │  │ DisplayManager   │    │  AudioManager        │           │
 │  ├──────────────────┤    ├──────────────────────┤           │
-│  │ • Fenêtre        │    │ • BGM (musique)      │           │
-│  │ • Plein écran    │    │ • BGS (ambiance)     │           │
+│  │ • Fenetre        │    │ • BGM (musique)      │           │
+│  │ • Plein ecran    │    │ • BGS (ambiance)     │           │
 │  │ • FPS            │    │ • ME (musicaux)      │           │
 │  │ • Delta time     │    │ • SE (effets)        │           │
 │  │ • Screenshots    │    │ • Volumes            │           │
@@ -30,9 +30,9 @@ Les **Managers** sont des systèmes centralisés qui gèrent différents aspects
 │  ┌──────────────────┐    ┌──────────────────────┐           │
 │  │ EventManager     │    │  OptionsManager      │           │
 │  ├──────────────────┤    ├──────────────────────┤           │
-│  │ • Clavier        │    │ • Paramètres         │           │
+│  │ • Clavier        │    │ • Parametres         │           │
 │  │ • Manette        │    │ • Volumes            │           │
-│  │ • États (P/H/R)  │    │ • Affichage          │           │
+│  │ • Etats (P/H/R)  │    │ • Affichage          │           │
 │  │ • Timers         │    │ • Sauvegarde JSON    │           │
 │  │ • Configurations │    │ • Chargement         │           │
 │  └──────────────────┘    └──────────────────────┘           │
@@ -40,8 +40,8 @@ Les **Managers** sont des systèmes centralisés qui gèrent différents aspects
 │  ┌───────────────────────────────────────────┐              │
 │  │    SceneManager + Transitions             │              │
 │  ├───────────────────────────────────────────┤              │
-│  │ • Gestion des scènes                      │              │
-│  │ • Changement de scène                     │              │
+│  │ • Gestion des scenes                      │              │
+│  │ • Changement de scene                     │              │
 │  │ • Transitions visuelles                   │              │
 │  │ • Historique                              │              │
 │  └───────────────────────────────────────────┘              │
@@ -66,19 +66,19 @@ def main():
     # 1. Initialisation pygame
     pygame.init()
     
-    # 2. OptionsManager en premier (charge les paramètres sauvegardés)
+    # 2. OptionsManager en premier (charge les parametres sauvegardes)
     OptionsManager.init()
     
-    # 3. DisplayManager (crée la fenêtre selon les options)
+    # 3. DisplayManager (cree la fenetre selon les options)
     DisplayManager.init()
     
     # 4. AudioManager (initialise le son)
     AudioManager.init()
     
-    # 5. SceneManager (charge les scènes)
+    # 5. SceneManager (charge les scenes)
     SceneManager.init()
     
-    # 6. Démarrer sur la première scène
+    # 6. Demarrer sur la premiere scene
     SceneManager.change_scene("welcome")
     
     # Boucle principale...
@@ -88,23 +88,23 @@ def main():
 
 ## 📡 DisplayManager
 
-**Responsabilités :**
-- Création et gestion de la fenêtre
+**Responsabilites :**
+- Creation et gestion de la fenetre
 - Gestion du fullscreen
 - Calcul du delta time
 - Limitation de FPS
 - Gestion de l'affichage
 
-**Accès :**
+**Acces :**
 ```python
 from game_libs.managers.display import DisplayManager
 
 DisplayManager.width          # Largeur en pixels
 DisplayManager.height         # Hauteur en pixels
 DisplayManager.get_surface()  # Surface pour dessiner
-DisplayManager.flip()         # Mettre à jour l'écran
+DisplayManager.flip()         # Mettre a jour l'ecran
 DisplayManager.tick()         # Avancer d'une frame
-DisplayManager.get_delta_time()  # Temps écoulé (secondes)
+DisplayManager.get_delta_time()  # Temps ecoule (secondes)
 ```
 
 **Voir aussi :** [DisplayManager.md](DisplayManager.md)
@@ -113,14 +113,14 @@ DisplayManager.get_delta_time()  # Temps écoulé (secondes)
 
 ## 🔊 AudioManager
 
-**Responsabilités :**
+**Responsabilites :**
 - Gestion de la musique (BGM)
 - Gestion des sons d'ambiance (BGS)
 - Gestion des effets musicaux (ME)
 - Gestion des effets sonores (SE)
-- Contrôle des volumes
+- Controle des volumes
 
-**Accès :**
+**Acces :**
 ```python
 from game_libs.managers.audio import AudioManager
 
@@ -142,21 +142,21 @@ AudioManager.get_master_volume()
 
 ## 🎮 EventManager
 
-**Responsabilités :**
-- Gestion des entrées clavier
+**Responsabilites :**
+- Gestion des entrees clavier
 - Gestion des manettes
-- Détection d'états (PRESSED, HELD, RELEASED)
+- Detection d'etats (PRESSED, HELD, RELEASED)
 - Gestion des timers
-- Configuration des contrôles
+- Configuration des controles
 
-**Accès :**
+**Acces :**
 ```python
 from game_libs.managers.event import EventManager, KeyState
 
-# Obtenir les états des touches
+# Obtenir les etats des touches
 keys = EventManager.get_keys()
 
-# Vérifier une touche
+# Verifier une touche
 if keys.get("JUMP") == KeyState.PRESSED:  # Une seule fois
     player.jump()
 
@@ -166,7 +166,7 @@ if keys.get("RIGHT") == KeyState.HELD:    # Continu
 # Timers
 EventManager.set_timer("cooldown", 1.0)  # 1 seconde
 if EventManager.is_timer_done("cooldown"):
-    print("Cooldown terminé !")
+    print("Cooldown termine !")
 ```
 
 **Voir aussi :** [EventManager.md](EventManager.md)
@@ -175,14 +175,14 @@ if EventManager.is_timer_done("cooldown"):
 
 ## ⚙️ OptionsManager
 
-**Responsabilités :**
-- Gestion des paramètres du jeu
+**Responsabilites :**
+- Gestion des parametres du jeu
 - Sauvegarde/chargement (JSON)
 - Synchronisation avec les autres managers
 - Gestion des volumes
-- Gestion des paramètres d'affichage
+- Gestion des parametres d'affichage
 
-**Accès :**
+**Acces :**
 ```python
 from game_libs.managers.options import OptionsManager
 
@@ -196,7 +196,7 @@ OptionsManager.get_fullscreen()
 
 # Sauvegarde
 OptionsManager.set_option("custom_setting", "value")
-OptionsManager.save()  # Écrire dans cache/settings.json
+OptionsManager.save()  # Ecrire dans cache/settings.json
 ```
 
 **Voir aussi :** [OptionsManager.md](OptionsManager.md)
@@ -205,19 +205,19 @@ OptionsManager.save()  # Écrire dans cache/settings.json
 
 ## 📡 SceneManager
 
-**Responsabilités :**
-- Gestion des scènes
-- Changement de scène
+**Responsabilites :**
+- Gestion des scenes
+- Changement de scene
 - Gestion des transitions
-- Cycle de vie des scènes
-- Historique des scènes
+- Cycle de vie des scenes
+- Historique des scenes
 
-**Accès :**
+**Acces :**
 ```python
 from game_libs.managers.scene import SceneManager
 from game_libs.transitions import FadeIn, FadeOut
 
-# Changer de scène
+# Changer de scene
 SceneManager.change_scene("game")
 
 # Avec transitions
@@ -227,7 +227,7 @@ SceneManager.change_scene(
     transition_in=FadeIn(800)
 )
 
-# Accès aux scènes
+# Acces aux scenes
 current = SceneManager.get_current_scene()
 previous = SceneManager.get_previous_scene()
 ```
@@ -239,9 +239,9 @@ previous = SceneManager.get_previous_scene()
 
 ---
 
-## 🔗 Accès depuis une scène
+## 🔗 Acces depuis une scene
 
-Depuis n'importe quelle scène, vous avez accès aux managers :
+Depuis n'importe quelle scene, vous avez acces aux managers :
 
 ```python
 from game_libs.scenes import BaseScene
@@ -267,10 +267,10 @@ class MyScene(BaseScene):
 
 ## 💡 Conseils d'utilisation
 
-### 1. Utiliser les managers dès que possible
+### 1. Utiliser les managers des que possible
 
 ```python
-# ❌ MAUVAIS - Code spécialisé pour chaque cas
+# ❌ MAUVAIS - Code specialise pour chaque cas
 if keyboard.is_pressed("space"):
     player.jump()
 
@@ -294,7 +294,7 @@ AudioManager.init()
 SceneManager.init()
 ```
 
-### 3. Appeler les mises à jour
+### 3. Appeler les mises a jour
 
 ```python
 # ❌ MAUVAIS - Oublier les updates
@@ -326,55 +326,55 @@ pygame.quit()
 
 ---
 
-## 🐛 Dépannage
+## 🐛 Depannage
 
-### "Manager non initialisé"
+### "Manager non initialise"
 
 ```
 AttributeError: NoneType object has no attribute...
 ```
 
 **Solutions :**
-1. Vérifier que `Manager.init()` est appelé
-2. Vérifier l'ordre d'initialisation
-3. Vérifier que les dépendances sont initialisées
+1. Verifier que `Manager.init()` est appele
+2. Verifier l'ordre d'initialisation
+3. Verifier que les dependances sont initialisees
 
-### Les paramètres ne se sauvegardent pas
+### Les parametres ne se sauvegardent pas
 
 **Solutions :**
-1. Appeler `OptionsManager.save()` après les modifications
-2. Vérifier les permissions du dossier `cache`
-3. Vérifier que les paramètres sont correctement définis
+1. Appeler `OptionsManager.save()` apres les modifications
+2. Verifier les permissions du dossier `cache`
+3. Verifier que les parametres sont correctement definis
 
-### Les entrées ne fonctionnent pas
+### Les entrees ne fonctionnent pas
 
 **Solutions :**
 1. Appeler `EventManager.update(dt)` dans `Scene.update()`
-2. Vérifier que `SceneManager.handle_events()` est appelé
-3. Vérifier la configuration des touches
+2. Verifier que `SceneManager.handle_events()` est appele
+3. Verifier la configuration des touches
 
 ### Pas de son
 
 **Solutions :**
-1. Vérifier que `AudioManager.init()` est appelé
-2. Vérifier que les fichiers audio existent
-3. Vérifier les volumes (Master et catégories)
-4. Vérifier que `AudioManager.cleanup()` est appelé dans la boucle
+1. Verifier que `AudioManager.init()` est appele
+2. Verifier que les fichiers audio existent
+3. Verifier les volumes (Master et categories)
+4. Verifier que `AudioManager.cleanup()` est appele dans la boucle
 
 ---
 
-## 📚 Références complètes
+## 📚 References completes
 
-| Manager        | Responsabilité         | Fichier                                    |
+| Manager        | Responsabilite         | Fichier                                    |
 |----------------|------------------------|--------------------------------------------|
-| DisplayManager | Fenêtre et affichage   | [DisplayManager.md](DisplayManager.md)     |
+| DisplayManager | Fenetre et affichage   | [DisplayManager.md](DisplayManager.md)     |
 | AudioManager   | Son et musique         | [AudioManager.md](AudioManager.md)         |
-| EventManager   | Entrées et timers      | [EventManager.md](EventManager.md)         |
-| OptionsManager | Paramètres             | [OptionsManager.md](OptionsManager.md)     |
-| SceneManager   | Scènes et transitions  | [SceneManager.md](SceneManager.md)         |
+| EventManager   | Entrees et timers      | [EventManager.md](EventManager.md)         |
+| OptionsManager | Parametres             | [OptionsManager.md](OptionsManager.md)     |
+| SceneManager   | Scenes et transitions  | [SceneManager.md](SceneManager.md)         |
 
 ---
 
 **Version** : 1.0  
-**Dernière mise à jour** : 20 janvier 2026  
+**Derniere mise a jour** : 20 janvier 2026  
 **Auteur** : Franck Lafiteau

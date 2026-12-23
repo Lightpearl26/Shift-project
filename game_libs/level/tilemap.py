@@ -13,18 +13,12 @@ ________________________________________________________________________________
 
 # import  external modules
 from __future__ import annotations
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 from dataclasses import dataclass
-from pygame import Surface, Rect
+from ..geometry import Rect
 
-# create constants of the module
-SHAPES: dict[str, tuple[int, int]] = {
-    "field": (2, 3),
-    "wall": (2, 2),
-    "fall": (2, 1),
-    "unique": (1, 1)
-}
-
+if TYPE_CHECKING:
+    from pyvkgame import Region, Texture
 
 # ----- TileData ----- #
 @dataclass
@@ -32,7 +26,7 @@ class TileData:
     """
     Data of a tile
     """
-    graphics: tuple[Surface, ...]
+    graphics: tuple[Region, ...]
     autotilebitmask: str = "unique"
     hitbox: int = 0
     size: int = 48
@@ -40,6 +34,8 @@ class TileData:
     animation_frame: int = 0
     animation_time_left: float = 0.0 #s
     blueprint: Optional[dict] = None
+    light: Optional[dict] = None    # see rendering.scenery
+    see_through: bool = False       # solid, but the light goes through
 
 # ----- TilesetData ----- #
 @dataclass
@@ -69,7 +65,7 @@ class FixedParallaxData:
     """
     Data of a Parallax
     """
-    img: Surface
+    img: Texture
     blueprint: Optional[dict] = None
 
 
@@ -81,17 +77,6 @@ class TilemapParallaxData:
     tm: TilemapData
     blueprint: Optional[dict] = None
 
-    @property
-    def animated(self) -> bool:
-        """
-        Return if the parallax is animated
-        """
-        return any(
-            len(self.tm.tileset.tiles[tile_id].graphics) > 1
-            for row in self.tm.grid
-            for tile_id in row
-            if tile_id != -1
-        )
 
 
 # ----- TilemapData ----- #
@@ -143,36 +128,106 @@ class TilemapData:
         """
         Check if a Rect overlap a colliding tile
         """
+        if rect.w <= 0 or rect.h <= 0:
+            return False
         tile_size = self.tileset.tile_size
-        range_x = range(max(0, rect.left//tile_size-1), min(rect.right//tile_size+1, self.width))
-        range_y = range(max(0, rect.top//tile_size-1), min(rect.bottom//tile_size+1, self.height))
-        for x in range_x:
-            for y in range_y:
-                tid = self.grid[y][x]
-                if tid != -1 and self.tileset.tiles[tid].hitbox:
-                    tile_rect = Rect(x * tile_size, y * tile_size, tile_size, tile_size)
-                    if tile_rect.colliderect(rect):
-                        return True
+        tiles, grid = self.tileset.tiles, self.grid
+        # tiles overlapping the rect (touching edges do not count)
+        x0, x1 = max(0, rect.left // tile_size), min((rect.right - 1) // tile_size, self.width - 1)
+        y0, y1 = max(0, rect.top // tile_size), min((rect.bottom - 1) // tile_size, self.height - 1)
+        for y in range(y0, y1 + 1):
+            row = grid[y]
+            for x in range(x0, x1 + 1):
+                tid = row[x]
+                if tid != -1 and tiles[tid].hitbox:
+                    return True
         return False
+
+    def free_steps(self, rect: Rect, axis: str, sign: int, n: int) -> int:
+        """
+        How many 1 px steps (at most n) rect can move along axis ("x" or "y", sign +1 or -1)
+        before overlapping a colliding tile: the same as stepping pixel by pixel.
+        """
+        if n <= 0 or rect.w <= 0 or rect.h <= 0:
+            return 0 if n <= 0 else n
+        ts = self.tileset.tile_size
+        if axis == "x":
+            lo, hi, a0, a1 = rect.top, rect.bottom, rect.left, rect.right
+        else:
+            lo, hi, a0, a1 = rect.left, rect.right, rect.top, rect.bottom
+        # tiles across the moving direction that the rect spans
+        c0, c1 = lo // ts, (hi - 1) // ts
+        # tiles along the moving direction that the swept rect can reach
+        if sign > 0:
+            t0, t1 = (a0 + 1) // ts, (a1 + n - 1) // ts
+        else:
+            t0, t1 = (a0 - n) // ts, (a1 - 2) // ts
+        first = n + 1
+        for t in range(t0, t1 + 1):
+            # smallest step k >= 1 at which the rect overlaps tile index t along the axis
+            k = (t * ts - a1 + 1) if sign > 0 else (a0 - (t + 1) * ts + 1)
+            k = max(1, k)
+            if k >= first:
+                continue
+            # the tile still overlaps at step k (the rect has not passed it)
+            if sign > 0 and not (a0 + k < (t + 1) * ts):
+                continue
+            if sign < 0 and not (a1 - k > t * ts):
+                continue
+            if any(self._hitbox_at(t, c) if axis == "x" else self._hitbox_at(c, t)
+                   for c in range(c0, c1 + 1)):
+                first = k
+        return min(n, first - 1)
+
+    def line_is_clear(self, start: tuple[float, float], end: tuple[float, float]) -> bool:
+        """
+        Test if the segment start -> end (pixels) crosses no colliding tile
+        (sampled every quarter tile)
+        """
+        tile_size = self.tileset.tile_size
+        (x0, y0), (x1, y1) = start, end
+        steps = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) / (tile_size / 4)))
+        for i in range(steps + 1):
+            t = i / steps
+            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            if self._hitbox_at(int(x // tile_size), int(y // tile_size)):
+                return False
+        return True
 
     def touch(self, rect: Rect) -> dict[str, bool]:
         """
         Test if a rect is touching a colliding tile in all 4 directions
         """
-        tile_size = self.tileset.tile_size
-        touching = dict.fromkeys(["top", "bottom", "left", "right"], False)
+        ts = self.tileset.tile_size
+        width, height, grid, tiles = self.width, self.height, self.grid, self.tileset.tiles
 
-        tile_range_x = range(max(0, rect.left // tile_size),
-                            min((rect.right-1) // tile_size + 1, self.width))
-        tile_range_y = range(max(0, rect.top // tile_size),
-                            min((rect.bottom-1) // tile_size + 1, self.height))
+        def solid(x: int, y: int) -> bool:
+            if 0 <= x < width and 0 <= y < height:
+                tid = grid[y][x]
+                return tid != -1 and bool(tiles[tid].hitbox)
+            return False
 
-        touching["left"] = any(self._hitbox_at((rect.left-1) // tile_size, y) for y in tile_range_y)
-        touching["right"] = any(self._hitbox_at((rect.right) // tile_size, y) for y in tile_range_y)
-        touching["top"] = any(self._hitbox_at(x, (rect.top-1) // tile_size) for x in tile_range_x)
-        touching["bottom"] = any(self._hitbox_at(x, (rect.bottom) // tile_size)
-                                 for x in tile_range_x)
-
+        xs = range(max(0, rect.left // ts), min((rect.right - 1) // ts + 1, width))
+        ys = range(max(0, rect.top // ts), min((rect.bottom - 1) // ts + 1, height))
+        left, right = (rect.left - 1) // ts, rect.right // ts
+        top, bottom = (rect.top - 1) // ts, rect.bottom // ts
+        touching = {"top": False, "bottom": False, "left": False, "right": False}
+        for y in ys:
+            if solid(left, y):
+                touching["left"] = True
+                break
+        for y in ys:
+            if solid(right, y):
+                touching["right"] = True
+                break
+        for x in xs:
+            if solid(x, top):
+                touching["top"] = True
+                break
+        for x in xs:
+            if solid(x, bottom):
+                touching["bottom"] = True
+                break
         return touching
 
 

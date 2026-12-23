@@ -1,0 +1,10 @@
+{
+  "name": "acolyte",
+  "image": "acolyte.png",
+  "frame_width": 48,
+  "frame_height": 48,
+  "animation_nb_frames": 4,
+  "frame_duration": 0.15,
+  "centered": true,
+  "light": {"reach": 300, "color": [70, 235, 175], "power": 0.8, "halo": 44}
+}

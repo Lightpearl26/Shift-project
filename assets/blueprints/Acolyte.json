@@ -1,0 +1,24 @@
+{
+    "label": "Acolyte",
+    "sprite": "acolyte",
+    "components": [
+        "Hitbox",
+        "Velocity",
+        "XDirection",
+        "Fly",
+        "AI",
+        "State",
+        "Properties",
+        "NextPosition",
+        "MapCollision",
+        "EntityCollision"
+    ],
+    "overrides": {
+        "Hitbox": {"width": 24, "height": 24},
+        "Velocity": {"x": 0, "y": 0},
+        "XDirection": {"value": 1},
+        "Fly": {"speed": 420, "rejoin": true},
+        "AI": {"name": "AIPageLogic", "script": "acolyte", "args": {}},
+        "Properties": {"flags": 1}
+    }
+}

@@ -1,8 +1,21 @@
 {
   "name": "player",
-  "image": "player_test.png",
+  "image": "heros.png",
   "frame_width": 48,
   "frame_height": 48,
   "animation_nb_frames": 4,
-  "frame_duration": 0.15
+  "frame_duration": 0.15,
+  "standing": true,
+  "touching": [6],
+  "light_boxes": [
+    [16, 1, 14, 47],
+    [17, 1, 14, 47],
+    [16, 1, 16, 47],
+    [16, 1, 16, 47],
+    [18, 10, 16, 38],
+    [17, 2, 13, 46],
+    [21, 1, 22, 47],
+    [21, 1, 17, 47],
+    [12, 7, 28, 41]
+  ]
 }

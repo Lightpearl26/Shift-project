@@ -1,0 +1,21 @@
+{
+    "label": "Porte",
+    "sprite": "porte",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "AI",
+        "Slide"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 24,
+            "height": 96
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/porte",
+            "args": {}
+        }
+    }
+}

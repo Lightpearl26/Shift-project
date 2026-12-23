@@ -1,0 +1,10 @@
+# Saute sur place
+
+args:
+    pause: float = 1.0  # Pause
+
+page:
+    condition: True
+    commands:
+        jump
+        wait $pause
