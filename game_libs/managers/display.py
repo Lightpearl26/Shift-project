@@ -93,8 +93,9 @@ class DisplayManager:
         """Wait for the FPS cap (vsync off only), measure the delta time and poll input."""
         if cls._fps_cap and not cls._vsync:
             target = cls._last + 1.0 / cls._fps_cap
-            if target - perf_counter() > 0.002:
-                sleep(target - perf_counter() - 0.002)
+            spare = target - perf_counter() - 0.002     # read once: time goes on between two readings
+            if spare > 0:
+                sleep(spare)
             while perf_counter() < target:
                 pass
         now = perf_counter()
