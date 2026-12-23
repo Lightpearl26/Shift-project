@@ -26,7 +26,7 @@ TPS_MAX: int = 20 # max ticks per second
 UDP_LISTENING_PORT: int = 2802
 SERVER_LOG_FOLDER: str = join("cache", "server", "logs")
 PLAYER_TIMEOUT: float = 60.0 # seconds
-LEVEL_TEST_NAME: str = "Mecaniques"
+LEVEL_TEST_NAME: str = "Limites"
 
 # ----- Window constants ----- #
 WINDOW_WIDTH: int = 1920
