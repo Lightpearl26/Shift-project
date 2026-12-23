@@ -100,8 +100,8 @@ SYSTEM_PRIORITY: list[str] = [
 ]
 
 # ----- Impulse of Sora ----- #
-PULSE_RECHARGE: float = 8.0  # s
-PULSE_REACH: int = 144       # px from the centre of Sora: 3 tiles
+PULSE_RECHARGE: float = 2.0  # s
+PULSE_REACH: int = 196       # px from the centre of Sora: 3 tiles
 PULSE_RING: float = 0.6      # s the ring is seen
 
 # ----- Key constants ----- #
