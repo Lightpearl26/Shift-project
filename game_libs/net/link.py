@@ -32,6 +32,7 @@ from typing import Callable
 
 # import game_libs
 from .. import logger
+from .addresses import own_address, steady
 from .protocol import PORT, VERSION, ProtocolError, fingerprint, read, write
 from .session import HEADER, MAGIC, Session
 from .share import WIDE, clean, prove
@@ -364,7 +365,7 @@ class Listener:
     Attributes:
         - port (int): Where it listens.
         - files (str): Fingerprint of the files of this game.
-        - six (bool): It listens to IPv6 too.
+        - six (str | None): IPv6 address where it listens; empty: all of them, None: nowhere.
         - code (str | None): What the other player must have; empty: anybody comes, None: nobody.
     """
 
@@ -372,15 +373,19 @@ class Listener:
         """local: from this computer only, without a code. OSError when the port is taken."""
         self.files: str = fingerprint()
         self.code: str | None = "" if local else None
-        self.six: bool = False
+        self.six: str | None = None
         sockets = [self._bind(socket.AF_INET, "127.0.0.1" if local else ANYWHERE[0], port)]
         self.port: int = sockets[0].getsockname()[1]
         if not local and socket.has_ipv6:
-            try:
-                sockets.append(self._bind(socket.AF_INET6, ANYWHERE[1], self.port))
-                self.six = True
-            except OSError as e:
-                logger.info(f"[Listener] without IPv6: {e}")
+            # answers have to leave from the address that was called: Windows would choose the one of the day
+            lasting = steady(own_address(socket.AF_INET6)) if ANYWHERE[1] == "::" else None
+            for address in filter(None, (lasting, ANYWHERE[1])):
+                try:
+                    sockets.append(self._bind(socket.AF_INET6, address, self.port))
+                    self.six = lasting if address == lasting else ""
+                    break
+                except OSError as e:
+                    logger.info(f"[Listener] not on IPv6 {'(lasting)' if address == lasting else ''}: {e}")
         self._wire: Wire = Wire(sockets)
         self._secret: bytes = token_bytes(16)       # makes the questions
         self._used: set[bytes] = set()              # sessions that have begun

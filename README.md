@@ -42,8 +42,8 @@ game. The code holds the address of the first computer, scrambled:
 
 - 10 letters when the router lets the game open a way in (UPnP): it works from anywhere;
 - 26 letters when the operator shares the address between several customers (CGNAT): it goes through
-  IPv6, which the other player needs too;
-- 6 or 8 letters otherwise: it only works in the same house. Open UDP port 50505 by hand, or use a VPN.
+  IPv6, which the other player needs too. The game asks the router to let it in there as well;
+- 6 or 8 letters otherwise: it only works in the same house. Allow UPnP in the router, then launch the game again.
 
 In the game, F3 shows or hides the number of frames per second.
 

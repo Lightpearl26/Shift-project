@@ -28,9 +28,11 @@ from xml.sax.saxutils import escape
 
 # import game_libs
 from .. import logger
+from .addresses import card, own_address
 from .share import PORTS, make
 
 SSDP: tuple[str, int] = ("239.255.255.250", 1900)
+SSDP6: tuple[str, int] = ("ff02::c", 1900)
 WAIT: float = 2.5           # seconds given to the router to show itself
 ANSWER: float = 4.0         # seconds given to each of its answers
 TRIES: int = 3              # times it is asked to shut a way, without an answer
@@ -41,7 +43,6 @@ SEARCHED: tuple[str, ...] = ("urn:schemas-upnp-org:device:InternetGatewayDevice:
                              "urn:schemas-upnp-org:device:InternetGatewayDevice:2")
 V4: tuple[str, ...] = ("WANIPConnection", "WANPPPConnection")
 V6: str = "WANIPv6FirewallControl"
-OUTSIDE: dict[int, str] = {socket.AF_INET: "192.0.2.1", socket.AF_INET6: "2001:db8::1"}    # nobody: nothing is sent
 
 
 class RouterError(OSError):
@@ -53,16 +54,6 @@ class RouterError(OSError):
 
 
 # ----- This computer ----- #
-def own_address(family: int = socket.AF_INET) -> str | None:
-    """The address this computer goes out with, or None."""
-    try:
-        with socket.socket(family, socket.SOCK_DGRAM) as sock:
-            sock.connect((OUTSIDE[family], 9))
-            return sock.getsockname()[0].partition("%")[0]
-    except OSError:
-        return None
-
-
 def _is_public(address: str | None) -> bool:
     try:
         return ip_address(address or "").is_global
@@ -74,10 +65,14 @@ def _is_public(address: str | None) -> bool:
 class Router:
     """Router object: the services of the box of the house that open a way in."""
 
-    def __init__(self, location: str) -> None:
-        """location: where it describes itself. RouterError when it makes no sense."""
+    def __init__(self, location: str, source: str | None = None) -> None:
+        """
+        location: where it describes itself. source: the address of this computer to ask from. RouterError
+        when it makes no sense.
+        """
+        self._source: str | None = source
         self.services: dict[str, tuple[str, str]] = {}      # short name -> (type, address)
-        root = self._parse(self._request(location, "GET"))
+        root = self._parse(self._request(location, "GET", source=source))
         base = root.findtext(".//{*}URLBase") or location
         for service in root.iter():
             if service.tag.rpartition("}")[2] != "service":
@@ -90,34 +85,61 @@ class Router:
         self.host: str = urlsplit(location).hostname or ""
 
     @classmethod
-    def find(cls, stop: Event | None = None) -> Router | None:
-        """The router of the house, or None; stop: gives up once it is set."""
+    def find(cls, stop: Event | None = None, home: str | None = None) -> Router | None:
+        """
+        The router of the house, or None. stop: gives up once it is set. home: the address of this computer
+        there, else a private network such as Tailscale may be asked instead.
+        """
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             try:
-                for kind in SEARCHED:
-                    sock.sendto(f'M-SEARCH * HTTP/1.1\r\nHOST: {SSDP[0]}:{SSDP[1]}\r\nMAN: "ssdp:discover"\r\n'
-                                f"MX: 1\r\nST: {kind}\r\n\r\n".encode("ascii"), SSDP)
+                if home is not None:
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(home))
+            except OSError as e:
+                logger.info(f"[doorway] {home} cannot be chosen: {e}")
+            return cls._search(sock, SSDP, f"{SSDP[0]}:{SSDP[1]}", stop, lambda host, sender: host == sender)
+
+    @classmethod
+    def find_six(cls, address: str, stop: Event | None = None) -> Router | None:
+        """The router again, asked by IPv6 from an address: some only open a way to who asks for it."""
+        network = int(ip_address(address)) >> 64
+
+        def is_near(host: str, sender: str) -> bool:
+            return host == sender or int(ip_address(host)) >> 64 == network
+        try:
+            with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as sock:
+                return cls._search(sock, (*SSDP6, 0, card(address)), f"[{SSDP6[0]}]:{SSDP6[1]}", stop, is_near, address)
+        except OSError:                         # no IPv6 here
+            return None
+
+    @classmethod
+    def _search(cls, sock: socket.socket, place: tuple, name: str, stop: Event | None,
+                is_its: Callable[[str, str], bool], source: str | None = None) -> Router | None:
+        """Call the routers and take the first that is understood. is_its(host, sender): it speaks for itself only."""
+        try:
+            for kind in SEARCHED:
+                sock.sendto(f'M-SEARCH * HTTP/1.1\r\nHOST: {name}\r\nMAN: "ssdp:discover"\r\n'
+                            f"MX: 1\r\nST: {kind}\r\n\r\n".encode("ascii"), place)
+        except OSError:
+            return None
+        end, seen = monotonic() + WAIT, set()
+        while (left := end - monotonic()) > 0 and not (stop is not None and stop.is_set()):
+            sock.settimeout(min(left, 0.2))
+            try:
+                data, sender = sock.recvfrom(4096)
             except OSError:
-                return None
-            end, seen = monotonic() + WAIT, set()
-            while (left := end - monotonic()) > 0 and not (stop is not None and stop.is_set()):
-                sock.settimeout(min(left, 0.2))
-                try:
-                    data, sender = sock.recvfrom(4096)
-                except OSError:
+                continue
+            found = re.search(rb"^location:\s*(\S+)", data, re.I | re.M)
+            location = found.group(1).decode("latin-1") if found else ""
+            try:
+                if location in seen or not is_its(urlsplit(location).hostname or "", sender[0].partition("%")[0]):
                     continue
-                found = re.search(rb"^location:\s*(\S+)", data, re.I | re.M)
-                location = found.group(1).decode("latin-1") if found else ""
-                try:
-                    if location in seen or urlsplit(location).hostname != sender[0]:    # it speaks for itself only
-                        continue
-                    seen.add(location)
-                    router = cls(location)
-                except (OSError, ValueError, http.client.HTTPException) as e:
-                    logger.warning(f"[doorway] router not understood: {type(e).__name__}")
-                    continue
-                if router.services:
-                    return router
+                seen.add(location)
+                router = cls(location, source)
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                logger.warning(f"[doorway] router not understood: {type(e).__name__}")
+                continue
+            if router.services:
+                return router
         return None
 
     def call(self, service: str, action: str, **values: object) -> dict[str, str]:
@@ -128,15 +150,17 @@ class Router:
                 's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>'
                 f'<u:{action} xmlns:u="{escape(kind)}">{arguments}</u:{action}></s:Body></s:Envelope>')
         answer = self._parse(self._request(url, "POST", body.encode("utf-8"), {
-            "Content-Type": 'text/xml; charset="utf-8"', "SOAPAction": f'"{kind}#{action}"'}))
+            "Content-Type": 'text/xml; charset="utf-8"', "SOAPAction": f'"{kind}#{action}"'}, self._source))
         return {one.tag.rpartition("}")[2]: (one.text or "").strip() for one in answer.iter()}
 
     @classmethod
-    def _request(cls, url: str, method: str, body: bytes | None = None, headers: dict | None = None) -> bytes:
+    def _request(cls, url: str, method: str, body: bytes | None = None, headers: dict | None = None,
+                 source: str | None = None) -> bytes:
         parts = urlsplit(url)
         if parts.scheme != "http" or not parts.hostname:
             raise RouterError("not an address")
-        link = http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=ANSWER)
+        link = http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=ANSWER,
+                                          source_address=(source, 0) if source else None)
         try:
             link.request(method, (parts.path or "/") + (f"?{parts.query}" if parts.query else ""), body, headers or {})
             answer = link.getresponse()
@@ -180,17 +204,17 @@ class Doorway:
 
     _all: list[Thread] = []             # those that may still have something to shut
 
-    def __init__(self, port: int, on_code: Callable[[str], None] = lambda code: None, six: bool = True) -> None:
+    def __init__(self, port: int, on_code: Callable[[str], None] = lambda code: None, six: str | None = "") -> None:
         """
         Args:
             - port (int): Where the game listens on this computer.
             - on_code (Callable): Called with the code as soon as it is known, in another thread.
-            - six (bool): The game listens to IPv6 too.
+            - six (str | None): IPv6 address where the game listens; empty: all of them, None: nowhere.
         """
         self.code: str | None = None
         self.outside: bool = False
         self.nowhere: bool = False
-        self._six: bool = six
+        self._six: str | None = six
         self.sure: bool = True
         self._port: int = port
         self._on_code: Callable[[str], None] = on_code
@@ -271,7 +295,7 @@ class Doorway:
     def _open(self) -> str | None:
         """The shortest code that crosses the Internet, else one for this house; None without a network."""
         home = self._home()
-        self._router = Router.find(self._stop)
+        self._router = Router.find(self._stop, home)
         if self._stop.is_set():
             raise _Stopped
         if _is_public(home):                    # no router in between
@@ -281,7 +305,7 @@ class Doorway:
         if outside is not None:
             self.outside = True
             return make(*outside)
-        six = own_address(socket.AF_INET6) if self._six else None
+        six = own_address(socket.AF_INET6) if self._six == "" else self._six
         if _is_public(six):
             self.outside, self.sure = True, self._open_v6(six)
             return make(six)
@@ -331,6 +355,12 @@ class Doorway:
 
     def _open_v6(self, address: str) -> bool:
         """Have the router let others reach this computer. False when it does not say so."""
+        if self._pierce(address):
+            return True
+        self._router = Router.find_six(address, self._stop)
+        return self._pierce(address)
+
+    def _pierce(self, address: str) -> bool:
         router = self._router
         if router is None or V6 not in router.services:
             return False

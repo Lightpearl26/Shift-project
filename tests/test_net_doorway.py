@@ -21,7 +21,7 @@ from time import sleep
 import pytest
 
 # import game_libs
-from game_libs.net import doorway
+from game_libs.net import addresses, doorway
 from game_libs.net.doorway import Doorway, Router
 from game_libs.net.share import read
 
@@ -36,6 +36,7 @@ class Box:
     def __init__(self) -> None:
         self.outside, self.refused, self.lasting, self.services = "82.64.12.9", set(), False, ["WANIPConnection"]
         self.ways, self.asked, self.page, self.location = {}, [], None, None
+        self.picky = False                  # opens a way by IPv6 only to who asks for it from there
         box = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -85,6 +86,8 @@ class Box:
                 self.ways[port] = (values["NewInternalClient"], int(values["NewInternalPort"]))
         elif action == "DeletePortMapping":
             self.ways.pop(int(values["NewExternalPort"]), None)      # may be asked twice
+        elif action == "AddPinhole" and self.picky:
+            error = 606
         elif action == "AddPinhole":
             self.ways[6] = (values["InternalClient"], int(values["InternalPort"]))
         elif action == "DeletePinhole":
@@ -161,6 +164,47 @@ def test_a_shared_address_goes_through_ipv6(box, shared) -> None:
     assert box.ways == {}
 
 
+def test_the_way_leads_where_the_game_listens(box) -> None:
+    lasting = "2a01:e0a:1:2::7"
+    box.outside, box.addresses[socket.AF_INET6] = "100.64.3.2", SIX         # that of the day
+    box.services.append("WANIPv6FirewallControl")
+    way = opened(six=lasting)
+    assert read(way.code) == (lasting, 50505) and box.ways == {6: (lasting, 50505)} and way.sure
+    way.close()
+
+
+def test_a_router_that_only_obeys_the_address_itself(box, monkeypatch) -> None:
+    box.outside, box.addresses[socket.AF_INET6], box.picky = "100.64.3.2", SIX, True
+    box.services.append("WANIPv6FirewallControl")
+    asked = []
+
+    def find_six(address, stop=None):
+        asked.append(address)
+        box.picky = False                       # it sees now who asks
+        return Router(f"http://127.0.0.1:{box.web.server_port}/box.xml", "127.0.0.1")
+    monkeypatch.setattr(Router, "find_six", find_six)
+    way = opened()
+    assert asked == [SIX] and way.sure and box.ways == {6: (SIX, 50505)}
+    way.close()
+    way.wait(20)
+    assert box.ways == {}
+
+
+def test_the_router_is_asked_on_the_network_of_the_house(box, monkeypatch) -> None:
+    asked = []
+    monkeypatch.setattr(Router, "find", classmethod(lambda cls, stop=None, home=None: asked.append(home)))
+    opened().close()
+    assert asked == [HOME]
+
+
+@pytest.mark.parametrize("known, given", [
+    (["fe80::1", "2a01:e0a:1:3::7", "2a01:e0a:1:2::7"], "2a01:e0a:1:2::7"), (["fe80::1"], SIX), ([], SIX)])
+def test_the_lasting_address(monkeypatch, known, given) -> None:
+    monkeypatch.setattr(addresses.sys, "platform", "win32")
+    monkeypatch.setattr(addresses, "_known", lambda: [(SIX, 4, False), *((one, 4, True) for one in known)])
+    assert addresses.steady(SIX) == given and addresses.steady(None) is None
+
+
 def test_ipv6_without_a_word_from_the_router(box) -> None:
     box.outside, box.addresses[socket.AF_INET6] = "100.64.3.2", SIX
     way = opened()
@@ -200,7 +244,7 @@ def test_the_address_of_an_operator_is_not_the_internet(box) -> None:
 
 def test_ipv6_only_when_the_game_listens_to_it(box) -> None:
     box.outside, box.addresses[socket.AF_INET6] = "100.64.3.2", SIX
-    way = opened(six=False)
+    way = opened(six=None)
     assert read(way.code)[0] == HOME
     way.close()
 
