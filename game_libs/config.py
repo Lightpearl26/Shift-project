@@ -27,6 +27,8 @@ UDP_LISTENING_PORT: int = 2802
 SERVER_LOG_FOLDER: str = join("cache", "server", "logs")
 PLAYER_TIMEOUT: float = 60.0 # seconds
 LEVEL_TEST_NAME: str = "Limites"
+RELAY_ADDRESS: str = "srv2154208.hstgr.cloud" # name or address of the server of server/relay.py; empty: none
+RELAY_PORT: int = 50506 # UDP
 
 # ----- Window constants ----- #
 WINDOW_WIDTH: int = 1920

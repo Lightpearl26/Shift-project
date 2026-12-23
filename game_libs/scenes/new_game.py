@@ -56,7 +56,7 @@ class NewGameScene(GameTestScene):
             logger.error(f"[NewGameScene] port {port}: {e}")
             return TAKEN
         if not local:
-            self._doorway = Doorway(self._listener.port, self._listener.allow, self._listener.six)
+            self._doorway = Doorway(self._listener.port, self._listener.allow, self._listener.six, self._listener.add)
         self.session = HostedSession(level, self._listener, Notebook(FILE))
         return ""
 
@@ -69,6 +69,11 @@ class NewGameScene(GameTestScene):
     def outside(self) -> bool:
         """The code works from the Internet."""
         return self._doorway is not None and self._doorway.outside
+
+    @property
+    def relayed(self) -> bool:
+        """The code leads to our server: the player has nothing to open."""
+        return self._doorway is not None and self._doorway.relayed
 
     @property
     def nowhere(self) -> bool:

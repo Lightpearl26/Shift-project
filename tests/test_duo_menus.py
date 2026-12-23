@@ -25,11 +25,12 @@ from game_libs.managers.options import OptionsManager
 from game_libs.managers.scene import SceneManager, SceneState
 from game_libs.net import doorway, link
 from game_libs.net.hosted import HostedSession
-from game_libs.net.link import Listener, connect
+from game_libs.net.link import Listener, connect, join
 from game_libs.net.share import make, pretty
 from game_libs.scenes import new_game
 
 from .test_net_link import soon
+from .test_net_relay import relay            # noqa: F401 (fixture)
 from .test_scenes_smoke import game_ready, loop, run         # noqa: F401 (fixtures)
 
 pytestmark = pytest.mark.gpu
@@ -89,6 +90,18 @@ def test_launching_gives_a_code_and_starts_when_sora_comes(menu) -> None:
     run(menu, 3)
     soon(lambda: guest.reason)
     assert guest.reason == "La partie est terminee" and played.session is None
+
+
+def test_through_our_server_nothing_is_asked_of_the_player(menu, relay, monkeypatch) -> None:   # noqa: F811
+    code = host_menu(menu)
+    assert len(code) == 9 and SceneManager.get_scene("Host").notes() == ["Donnez ce code a l'autre joueur"]
+    guest = join(code)
+    soon(lambda: guest.alive)
+    arrive(menu, "Game")
+    assert SceneManager.get_scene("Game").session.joined
+    run(menu, 30)
+    assert soon(guest.poll)
+    guest.close()
 
 
 def test_the_code_is_in_the_pause_menu(menu) -> None:

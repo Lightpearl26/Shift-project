@@ -38,7 +38,15 @@ No compiler is needed: the two libraries of the game, PyVkGame (graphics, input)
 « Lancer la partie » gives a code, waits for the other player and starts the game as Kael, with its
 introduction: the level « Introduction », which can be opened and changed in the editor like any
 other. « Rejoindre la partie » asks for that code, and plays Sora. Both need the same version of the
-game. The code holds the address of the first computer, scrambled:
+game.
+
+With our server (`RELAY_ADDRESS` in `game_libs/config.py`), the code has 9 letters and works from anywhere:
+both games call the server, which hands to one what the other says, and nobody has anything to open. The
+server is `server/relay.py`, alone in its container: `docker compose up -d --build` in `server/`, on a machine
+that has a public IPv4 address and lets UDP port 50506 in. `python server/relay.py --check <address>` tells
+whether it answers.
+
+Without it, or when it does not answer, the code holds the address of the first computer, scrambled:
 
 - 10 letters when the router lets the game open a way in (UPnP): it works from anywhere;
 - 26 letters when the operator shares the address between several customers (CGNAT): it goes through

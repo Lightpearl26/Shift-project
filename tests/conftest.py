@@ -39,15 +39,6 @@ def pytest_collection_modifyitems(config, items) -> None:
             item.add_marker(skip)
 
 
-@pytest.fixture(autouse=True)
-def no_real_router(monkeypatch):
-    """No test ever talks to the router of the house, which would open a way in."""
-    from game_libs.net import doorway, link
-    monkeypatch.setattr(doorway, "SSDP", ("127.0.0.1", 9))
-    monkeypatch.setattr(doorway, "SSDP6", ("::1", 9))
-    monkeypatch.setattr(link, "steady", lambda address: None)
-
-
 @pytest.fixture(scope="session", autouse=True)
 def old_levels():
     """The levels and maps the game no longer has are read from the data of the tests."""
@@ -85,9 +76,12 @@ def own_settings(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def stay_home(monkeypatch):
-    """No test asks the real router anything, nor listens to other computers."""
-    from game_libs.net import doorway, link
+    """No test asks anything of the real router, nor of our server, nor listens to other computers."""
+    from game_libs.net import doorway, link, relay
     monkeypatch.setattr(doorway, "SSDP", ("127.0.0.1", 9))
+    monkeypatch.setattr(doorway, "SSDP6", ("::1", 9))
+    monkeypatch.setattr(relay, "RELAY_ADDRESS", "")
+    monkeypatch.setattr(link, "steady", lambda address: None)
     monkeypatch.setattr(doorway, "WAIT", 0.1)
     monkeypatch.setattr(link, "ANYWHERE", ("127.0.0.1", "::1"))
     monkeypatch.setattr(link, "EVERYONE", "127.0.0.1")

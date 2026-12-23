@@ -25,7 +25,7 @@ import re
 import select
 from secrets import token_bytes, token_hex
 import socket
-from threading import Event, RLock, Thread
+from threading import Event, Lock, RLock, Thread
 from time import monotonic
 import traceback
 from typing import Callable
@@ -34,8 +34,9 @@ from typing import Callable
 from .. import logger
 from .addresses import own_address, steady
 from .protocol import PORT, VERSION, ProtocolError, fingerprint, read, write
+from .relay import GuestTunnel, Tunnel
 from .session import HEADER, MAGIC, Session
-from .share import WIDE, clean, prove
+from .share import WIDE, clean, prove, read_room
 from .share import read as read_code
 
 SILENCE: float = 5.0        # seconds without news after which the other game is lost
@@ -56,8 +57,9 @@ LOST: str = "La connexion est perdue"
 OVER: str = "La partie est terminee"
 NOBODY: str = "Aucune partie ne repond"
 WRONG_CODE: str = "Ce code n'est plus valable"
+NO_RELAY: str = "Le serveur du jeu ne repond pas"
 
-Place = tuple[socket.socket, tuple]         # the socket to use, and the address of the other game
+Place = tuple[socket.socket | Tunnel, tuple]         # the socket to use, and the address of the other game
 
 
 # ----- Wire class ----- #
@@ -73,9 +75,20 @@ class Wire:
         """
         self._sockets, self._delay, self._loss = sockets, delay, loss
         self._late: deque[tuple[float, bool, bytes, Place]] = deque()       # (when, it leaves, data, place)
+        self._closed, self._door = False, Lock()
         self._bell, self._ear = socket.socketpair()
         for one in (*sockets, self._bell, self._ear):
             one.setblocking(False)
+
+    def add(self, one: Tunnel) -> None:
+        """Listen to one more, from any thread; it is closed with the others, at once when they already are."""
+        one.setblocking(False)
+        with self._door:
+            if not self._closed:
+                self._sockets.append(one)
+                self.ring()
+                return
+        one.close()
 
     def ring(self) -> None:
         """Have receive() return at once, from any thread."""
@@ -136,6 +149,8 @@ class Wire:
             _, leaves, data, place = self._late.popleft()
             if leaves:
                 self._leave(data, place)
+        with self._door:
+            self._closed = True
         for one in (*self._sockets, self._bell, self._ear):
             one.close()
 
@@ -270,7 +285,7 @@ class Link:
 class _Guest(Link):
     """The link on the side of who joins."""
 
-    def __init__(self, target: tuple[str, int], code: str, delay: float, loss: float, patience: float | None) -> None:
+    def __init__(self, target: tuple[str, int] | int, code: str, delay: float, loss: float, patience: float | None) -> None:
         super().__init__()
         self._target, self._code, self._bad = target, code, (delay, loss)
         self._patience: float = ARRIVAL if patience is None else patience
@@ -279,16 +294,23 @@ class _Guest(Link):
     def _live(self) -> None:
         wire, reason = None, NOBODY
         try:
-            family, _, _, _, address = socket.getaddrinfo(*self._target, type=socket.SOCK_DGRAM)[0]
+            tunnel, family = None, socket.AF_INET
+            if isinstance(self._target, int):           # a room of the server
+                reason = NO_RELAY
+                tunnel = GuestTunnel(self._target)
+            else:
+                family, _, _, _, address = socket.getaddrinfo(*self._target, type=socket.SOCK_DGRAM)[0]
             sock = socket.socket(family, socket.SOCK_DGRAM)
-            wire = Wire([sock], *self._bad)
+            wire = Wire([sock] if tunnel is None else [tunnel, sock], *self._bad)
             self._ring = wire.ring
-            targets = [address]
-            if len(self._code) == WIDE and family == socket.AF_INET:
-                # the host may be in this house, whose router seldom lets its own computers in by the outside
+            targets: list[Place] = [(sock, address) if tunnel is None else (tunnel, tunnel.HOST)]
+            if tunnel is not None or len(self._code) == WIDE and family == socket.AF_INET:
+                # the host may be in this house: shorter, and its router seldom lets its own computers in by the outside
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-                targets.append((EVERYONE, PORT))        # not the one the router has given
-            reason = self._call(wire, sock, targets)
+                targets.append((sock, (EVERYONE, PORT)))        # not the one the router has given
+            reason = self._call(wire, targets)
+            if reason == NOBODY and tunnel is not None and (tunnel.missing or not tunnel.heard):
+                reason = WRONG_CODE if tunnel.missing else NO_RELAY
             while not reason and not self.reason:
                 for data, place in wire.receive(self._speak(wire)):
                     if not self.reason:
@@ -302,35 +324,35 @@ class _Guest(Link):
             if wire is not None:
                 wire.close()
 
-    def _call(self, wire: Wire, sock: socket.socket, targets: list[tuple]) -> str:
+    def _call(self, wire: Wire, targets: list[Place]) -> str:
         """Agree with the host; why it was not possible, or an empty text."""
         nonce, files, refused = token_hex(8), fingerprint(), ""
-        questions: dict[tuple, str] = {}        # who has answered -> its question
+        questions: dict[tuple, tuple[str, Place]] = {}      # who has answered -> its question, and where
         start = monotonic()
         end, again = start + self._patience, 0.0
         while (now := monotonic()) < end and self._bye is None:
             if now >= again:
                 again = now + RETRY
                 for target in targets:
-                    wire.send(_write(HELLO, nonce=nonce), (sock, target))
-                for host, question in questions.items():
-                    self._answer(wire, (sock, host), nonce, question, files)
+                    wire.send(_write(HELLO, nonce=nonce), target)
+                for question, place in questions.values():
+                    self._answer(wire, place, nonce, question, files)
             for data, place in wire.receive(min(end, again) - now):
                 kind, values = _read(data)
                 host = place[1]
                 if values.get("nonce") != nonce:
                     continue
                 if kind == QUESTION and host not in questions and len(questions) < HOSTS:
-                    questions[host] = values.get("question", "")
-                    self._answer(wire, place, nonce, questions[host], files)
+                    questions[host] = values.get("question", ""), place
+                    self._answer(wire, place, nonce, questions[host][0], files)
                 elif kind == REFUSED:
                     refused = values.get("reason") or LOST
                     if refused == FULL:         # perhaps this player, whose cut has not been seen yet
                         end = max(end, start + SILENCE + ARRIVAL / 2)
-                    elif host[0] == targets[0][0]:
+                    elif host[0] == targets[0][1][0]:
                         return refused          # another game of the house may refuse too: it is not this one
                 elif kind == WELCOME and host in questions:
-                    about = nonce + questions[host]
+                    about = nonce + questions[host][0]
                     if compare_digest(values.get("proof", "").encode("utf-8", "replace"),
                                       prove(self._code, "welcome" + about).encode("ascii")):
                         self._start(_session(self._code, about, False), place)
@@ -354,6 +376,8 @@ def connect(address: str, port: int = PORT, delay: float = 0.0, loss: float = 0.
 def join(code: str, delay: float = 0.0, loss: float = 0.0) -> Link:
     """Join the game a code leads to. CodeError when it is not one."""
     code = clean(code)
+    if (room := read_room(code)) is not None:
+        return _Guest(room, code, delay, loss, None)
     return connect(*read_code(code), delay, loss, code)
 
 
@@ -414,6 +438,10 @@ class Listener:
     def allow(self, code: str) -> None:
         """Let in who has this code."""
         self.code = code
+
+    def add(self, tunnel: Tunnel) -> None:
+        """Wait at the end of a tunnel too."""
+        self._wire.add(tunnel)
 
     @property
     def waiting(self) -> bool:

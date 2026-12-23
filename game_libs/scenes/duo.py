@@ -81,8 +81,10 @@ class HostScene(MenuScene):
         if self._game.nowhere:
             return ["Aucun reseau : personne ne peut vous rejoindre."]
         if not code:
-            return ["Votre box ouvre le passage, un instant..."]
+            return ["Le code arrive, un instant..."]
         lines = ["Code copie !" if self._copied else "Donnez ce code a l'autre joueur"]
+        if self._game.relayed:
+            return lines
         if not self._game.outside:
             lines += ["Il ne marche que chez vous : votre box n'a pas ouvert de passage vers Internet."]
         elif len(code) == SIX:

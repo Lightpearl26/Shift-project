@@ -9,6 +9,7 @@ Description:
 
         6   a home network, 192.168.x.x
         8   another private network
+        9   a room of our server, which both players call: nothing about where they are
         10  the Internet, IPv4
         26  the Internet, IPv6
 
@@ -32,7 +33,8 @@ PORTS: tuple[int, ...] = (PORT, 40505, 20505, 8505)     # an operator may share 
 KEY: bytes = b"Shift: Kael et Sora"
 ROUNDS: int = 8
 CHECK: int = 4              # bits telling a letter is wrong
-HOME, PRIVATE, WIDE, SIX = 6, 8, 10, 26                 # letters
+HOME, PRIVATE, RELAYED, WIDE, SIX = 6, 8, 9, 10, 26     # letters
+ROOM, SECRET = 20, 21       # bits of a code of RELAYED letters: what the server knows, and what it does not
 SIZES: dict[int, int] = {HOME: 16, PRIVATE: 25, WIDE: 34, SIX: 125}     # letters -> bits of the address
 _HOME, _TEN, _TWELVE = (int(IPv4Address(ip)) for ip in ("192.168.0.0", "10.0.0.0", "172.16.0.0"))
 _GLOBAL: int = 1 << 125     # every IPv6 address of the Internet starts with 001
@@ -50,23 +52,16 @@ def make(address: str, port: int = PORT) -> str:
     free = length * 5 - size - CHECK
     value = value << free | randbits(free)
     value = value << CHECK | _check(value, length)
-    value, letters = _mix(value, length * 5, range(ROUNDS)), ""
-    for _ in range(length):
-        value, rank = divmod(value, len(LETTERS))
-        letters += LETTERS[rank]
-    return letters
+    return _write(value, length)
 
 
 def read(code: str) -> tuple[str, int]:
     """(address, port) of a code. CodeError when it is not one."""
     letters = clean(code)
     length = len(letters)
-    if length not in SIZES or any(letter not in LETTERS for letter in letters):
+    if length not in SIZES:
         raise CodeError(code)
-    value = 0
-    for letter in reversed(letters):
-        value = value * len(LETTERS) + LETTERS.index(letter)
-    value = _mix(value, length * 5, reversed(range(ROUNDS)))
+    value = _read(letters)
     value, check = value >> CHECK, value & (1 << CHECK) - 1
     if check != _check(value, length):
         raise CodeError(code)
@@ -81,6 +76,24 @@ def read(code: str) -> tuple[str, int]:
     return str(IPv6Address(_GLOBAL + value)), PORT
 
 
+def make_room(room: int) -> str:
+    """A new code for a room of the server."""
+    value = room << SECRET | randbits(SECRET)
+    return _write(value << CHECK | _check(value, RELAYED), RELAYED)
+
+
+def read_room(code: str) -> int | None:
+    """The room of the server a code leads to; None when it holds an address. CodeError when it is not a code."""
+    letters = clean(code)
+    if len(letters) != RELAYED:
+        return None
+    value = _read(letters)
+    value, check = value >> CHECK, value & (1 << CHECK) - 1
+    if check != _check(value, RELAYED):
+        raise CodeError(code)
+    return value >> SECRET
+
+
 def clean(code: str) -> str:
     """The letters of a code, however it was typed."""
     return "".join(code.split()).replace("-", "").upper()
@@ -88,7 +101,7 @@ def clean(code: str) -> str:
 
 def pretty(code: str) -> str:
     """A code easy to read aloud: ABC-DEF."""
-    step = 3 if len(code) == HOME else 5 if len(code) == WIDE else 4
+    step = 3 if len(code) in (HOME, RELAYED) else 5 if len(code) == WIDE else 4
     return "-".join(code[i:i + step] for i in range(0, len(code), step))
 
 
@@ -98,6 +111,25 @@ def prove(code: str, about: str) -> str:
 
 
 # ----- Helpers ----- #
+def _write(value: int, length: int) -> str:
+    """The letters of a number, scrambled."""
+    value, letters = _mix(value, length * 5, range(ROUNDS)), ""
+    for _ in range(length):
+        value, rank = divmod(value, len(LETTERS))
+        letters += LETTERS[rank]
+    return letters
+
+
+def _read(letters: str) -> int:
+    """The number _write() was given."""
+    if any(letter not in LETTERS for letter in letters):
+        raise CodeError(letters)
+    value = 0
+    for letter in reversed(letters):
+        value = value * len(LETTERS) + LETTERS.index(letter)
+    return _mix(value, len(letters) * 5, reversed(range(ROUNDS)))
+
+
 def _place(address: str, port: int) -> tuple[int, int]:
     """(letters of the code, address as a number)"""
     ip = ip_address(address.partition("%")[0])

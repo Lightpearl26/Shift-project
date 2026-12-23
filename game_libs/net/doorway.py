@@ -29,7 +29,8 @@ from xml.sax.saxutils import escape
 # import game_libs
 from .. import logger
 from .addresses import card, own_address
-from .share import PORTS, make
+from .relay import RENEW, HostTunnel, Tunnel
+from .share import PORTS, make, make_room
 
 SSDP: tuple[str, int] = ("239.255.255.250", 1900)
 SSDP6: tuple[str, int] = ("ff02::c", 1900)
@@ -199,21 +200,27 @@ class Doorway:
         - code (str | None): What to give the other player; None while the router is being asked.
         - outside (bool): The code works from the Internet.
         - nowhere (bool): This computer has no network, and there will be no code.
+        - relayed (bool): The code leads to our server: nothing has to be opened.
         - sure (bool): Reached by IPv6, the router has not said it lets others in when it is False.
     """
 
     _all: list[Thread] = []             # those that may still have something to shut
 
-    def __init__(self, port: int, on_code: Callable[[str], None] = lambda code: None, six: str | None = "") -> None:
+    def __init__(self, port: int, on_code: Callable[[str], None] = lambda code: None, six: str | None = "",
+                 carry: Callable[[Tunnel], None] | None = None) -> None:
         """
         Args:
             - port (int): Where the game listens on this computer.
             - on_code (Callable): Called with the code as soon as it is known, in another thread.
             - six (str | None): IPv6 address where the game listens; empty: all of them, None: nowhere.
+            - carry (Callable | None): Given the way through our server, to listen to it; None: without it.
         """
         self.code: str | None = None
         self.outside: bool = False
         self.nowhere: bool = False
+        self.relayed: bool = False
+        self._carry: Callable[[Tunnel], None] | None = carry
+        self._every: float = LEASE / 2                      # seconds between two _again()
         self._six: str | None = six
         self.sure: bool = True
         self._port: int = port
@@ -243,10 +250,12 @@ class Doorway:
             thread.join(max(0.0, end - monotonic()))
 
     def _live(self) -> None:
-        for last in self._last:                 # it would shut this way with its own
-            last.join(3 * ANSWER)
         try:
-            code = self._open()
+            code = self._meet()
+            if code is None:
+                for last in self._last:         # it would shut this way with its own
+                    last.join(3 * ANSWER)
+                code = self._open()
         except _Stopped:
             code = None
         except Exception:
@@ -257,7 +266,7 @@ class Doorway:
             self.code = code
             self._on_code(code)
         self.nowhere = code is None
-        while not self._stop.wait(LEASE / 2):
+        while not self._stop.wait(self._every):
             self._try(self._again)
         for undo in self._undo:
             for _ in range(TRIES):              # it may still be busy with what it was asked before
@@ -291,6 +300,16 @@ class Doorway:
             logger.warning(f"[doorway] {e}")
             return False
         return True
+
+    def _meet(self) -> str | None:
+        """A code for a room of our server, or None when it does not answer."""
+        tunnel = HostTunnel.open(self._stop) if self._carry is not None else None
+        if tunnel is None:
+            return None
+        self.outside = self.relayed = True
+        self._again, self._every = tunnel.renew, RENEW
+        self._carry(tunnel)                     # closed with the game, once it has said its last words
+        return make_room(tunnel.room)
 
     def _open(self) -> str | None:
         """The shortest code that crosses the Internet, else one for this house; None without a network."""

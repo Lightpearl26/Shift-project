@@ -13,7 +13,7 @@ ________________________________________________________________________________
 import pytest
 
 # import game_libs
-from game_libs.net.share import LETTERS, PORTS, CodeError, make, pretty, prove, read
+from game_libs.net.share import LETTERS, PORTS, CodeError, make, make_room, pretty, prove, read, read_room
 
 
 @pytest.mark.parametrize("address, letters", [
@@ -25,6 +25,23 @@ def test_a_code_leads_to_its_address(address, letters) -> None:
         code = make(address)
         assert len(code) == letters and set(code) <= set(LETTERS)
         assert read(code) == (address, 50505)
+
+
+@pytest.mark.parametrize("room", [0, 1, 123456, (1 << 20) - 1])
+def test_a_code_leads_to_its_room(room) -> None:
+    codes = {make_room(room) for _ in range(50)}
+    assert len(codes) > 40 and all(len(code) == 9 and read_room(code) == room for code in codes)
+    assert pretty("ABCDEFGHJ") == "ABC-DEF-GHJ" and read_room(make("192.168.1.24")) is None
+
+
+def test_a_room_mistyped_is_no_code() -> None:
+    code, wrong = make_room(77), 0
+    for letter in LETTERS:
+        try:
+            read_room(letter + code[1:])
+        except CodeError:
+            wrong += 1
+    assert wrong > 20
 
 
 @pytest.mark.parametrize("port", PORTS)
