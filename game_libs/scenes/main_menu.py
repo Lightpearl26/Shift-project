@@ -20,8 +20,7 @@ from __future__ import annotations
 
 # import game_libs
 from ..managers.display import DisplayManager
-from ..rendering.menu_view import draw_pair
-from ..transitions import FadeIn, FadeOut
+from ..rendering.menu_scene import ASIDE, draw_hall
 from .base import MenuScene
 
 # entry -> scene it opens (None: quit the game)
@@ -41,6 +40,8 @@ class MainMenuScene(MenuScene):
     """
     MainMenuScene object
     """
+    size = (520, 72)            # a torch hangs beside
+
     def __init__(self) -> None:
         super().__init__("MainMenu", "SHIFT PROJECT", list(TARGETS), centered=False)
 
@@ -53,13 +54,11 @@ class MainMenuScene(MenuScene):
     def enabled(self, option: str) -> bool:
         return TARGETS[option] is None or self.scene_manager.get_scene(TARGETS[option]) is not None
 
-    def render(self, gfx) -> None:
-        super().render(gfx)
-        draw_pair(gfx, 1040, 432)
+    def draw_behind(self, gfx) -> None:
+        draw_hall(gfx, self.motion.time, ASIDE)
 
     def on_select(self, option: str) -> None:
         if TARGETS[option] is None:
             DisplayManager.request_quit()
         else:
-            self.scene_manager.change_scene(TARGETS[option], transition_in=FadeIn(500),
-                                            transition_out=FadeOut(500))
+            self.scene_manager.change_scene(TARGETS[option], **self.light())

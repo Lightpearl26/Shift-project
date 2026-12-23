@@ -9,22 +9,24 @@ File infos:
     - Version: 2.0
 ___________________________________________________________________________________________________
 Description:
-    Welcome Scene of the game. Rendering the title of the game and a blinking prompt to start.
+    Welcome Scene of the game. Rendering the title of the game and a prompt that beats to start.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
 # import needed built-in modules
 from __future__ import annotations
+from math import cos, pi, sin
 from typing import TYPE_CHECKING
 
 # import game_libs
 from ..assets_cache import AssetsCache
 from ..managers.audio import AudioManager
 from ..managers.event import KeyState
-from ..transitions import DisintegrateUp, IntegrateDown
-from ..transitions.easing import ease_in_out_expo
-from ..rendering.menu_view import AMBER, WHITE, draw_backdrop, draw_pair
+from ..transitions import light
+from ..transitions.easing import ease_out_cubic
+from ..rendering.menu_scene import CENTERED, draw_hall
+from ..rendering.menu_view import AMBER, INK, draw_title
 from .base import BaseScene, FONT_PATH
 
 if TYPE_CHECKING:
@@ -36,7 +38,8 @@ class WelcomeScene(BaseScene):
     """
     WelcomeScene object
     """
-    BLINK_INTERVAL: float = 1.0  # s, the prompt is shown 70 % of it
+    BEAT: float = 1.8       # s, of the prompt
+    COMING: float = 0.9     # s, of the title
 
     def __init__(self) -> None:
         super().__init__("Welcome")
@@ -45,7 +48,7 @@ class WelcomeScene(BaseScene):
         self._elapsed_time: float = 0.0
 
     def init(self) -> None:
-        self._title_font = AssetsCache.load_font(FONT_PATH, 64)
+        self._title_font = AssetsCache.load_font(FONT_PATH, 128)
         self._prompt_font = AssetsCache.load_font(FONT_PATH, 32)
 
     def on_enter(self) -> None:
@@ -58,21 +61,18 @@ class WelcomeScene(BaseScene):
     def handle_events(self) -> None:
         if self.event_manager.get_keys().get("ACTION") == KeyState.PRESSED:
             AudioManager.play_menu("Decision")
-            self.scene_manager.change_scene(
-                "MainMenu",
-                transition_in=IntegrateDown(1500, easing_func=ease_in_out_expo),
-                transition_out=DisintegrateUp(1500, easing_func=ease_in_out_expo)
-            )
+            self.scene_manager.change_scene("MainMenu", **light())
 
     def update(self, dt: float) -> None:
         self.event_manager.update(dt)
         self._elapsed_time += dt
 
     def render(self, gfx: Gfx) -> None:
-        width, height = gfx.size
-        draw_backdrop(gfx)
-        draw_pair(gfx, width // 2 - 230, 288)
-        gfx.draw_text(self._title_font, self.title, width // 2, height // 5, WHITE, center=True)
-        if self._elapsed_time % self.BLINK_INTERVAL < 0.7 * self.BLINK_INTERVAL:
-            label = self.event_manager.label_of("ACTION", self.event_manager.pad_in_use)
-            gfx.draw_text(self._prompt_font, f"{label} pour commencer", width // 2, 880, AMBER, center=True)
+        middle, time = gfx.size[0] // 2, self._elapsed_time
+        draw_hall(gfx, time, CENTERED)
+        come = ease_out_cubic(min(1.0, time / self.COMING))
+        draw_title(gfx, self._title_font, self.title, middle, 230 - 90 * (1 - come) + 5 * sin(time * 1.3), come, center=True)
+        label = self.event_manager.label_of("ACTION", self.event_manager.pad_in_use)
+        seen = come * (0.65 - 0.35 * cos(2 * pi * time / self.BEAT))
+        gfx.draw_text(self._prompt_font, f"{label} pour commencer", middle + 3, 963, (*INK, 255 * seen), center=True)
+        gfx.draw_text(self._prompt_font, f"{label} pour commencer", middle, 960, (*AMBER, 255 * seen), center=True)

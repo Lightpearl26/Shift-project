@@ -24,7 +24,7 @@ from ..level_session import LevelSession, apply_player_controls
 from ..managers.event import KeyState
 from ..notebook import FILE, Notebook
 from .base import BaseScene
-from ..transitions import FadeIn, FadeOut
+from ..transitions import light
 from ..config import LEVEL_TEST_NAME
 
 if TYPE_CHECKING:
@@ -67,12 +67,10 @@ class GameTestScene(BaseScene):
     def handle_events(self) -> None:
         """Handle scene-specific events (inputs are applied during update)."""
         if self.session.finished:
-            self.scene_manager.change_scene("MainMenu", transition_in=FadeIn(500), transition_out=FadeOut(500))
+            self.scene_manager.change_scene("MainMenu", **light())
             return
         if self.event_manager.window.keyboard.pressed(self.event_manager.KEY_SWAP):
             self.session.swap()
         if self.event_manager.get_keys().get("PAUSE") == KeyState.PRESSED:
             self.scene_manager.get_scene("PauseMenu").paused = self.name
-            self.scene_manager.change_scene('PauseMenu',
-                                            transition_in=FadeIn(500),
-                                            transition_out=FadeOut(500))
+            self.scene_manager.change_scene('PauseMenu', **light())

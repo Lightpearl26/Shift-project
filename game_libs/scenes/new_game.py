@@ -21,7 +21,7 @@ from ..net.link import Listener
 from ..net.mirror import MirrorSession
 from ..net.protocol import PORT
 from ..notebook import FILE, Notebook
-from ..transitions import FadeIn, FadeOut
+from ..transitions import light
 from .game_test import GameTestScene
 
 if TYPE_CHECKING:
@@ -165,7 +165,7 @@ class JoinedScene(GameTestScene):
             super().handle_events()
             return
         self.scene_manager.get_scene("Join").message = self.session.ended if self.session is not None else ""
-        self.scene_manager.change_scene("Join", transition_in=FadeIn(500), transition_out=FadeOut(500))
+        self.scene_manager.change_scene("Join", **light())
 
     def quit(self) -> None:
         """Leave the game."""

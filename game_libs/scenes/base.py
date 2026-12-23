@@ -24,7 +24,9 @@ from typing import TYPE_CHECKING, Optional
 from ..assets_cache import AssetsCache
 from ..managers.audio import AudioManager
 from ..managers.event import KeyState
-from ..rendering.menu_view import WHITE, draw_backdrop, draw_entry, draw_hints
+from ..rendering.menu_motion import MenuMotion
+from ..rendering.menu_view import draw_backdrop, draw_entry, draw_hints, draw_title
+from ..transitions import light
 from .. import config
 
 # import logger
@@ -117,6 +119,7 @@ class MenuScene(BaseScene):
         self.options = options
         self.centered = centered
         self.cursor = 0
+        self.motion = MenuMotion()
         self._title_font = self._options_font = self._hints_font = None
 
     def init(self) -> None:
@@ -126,12 +129,14 @@ class MenuScene(BaseScene):
 
     def on_enter(self) -> None:
         self.cursor = 0
+        self.motion.restart()
 
     def on_exit(self) -> None:
         return
 
     def update(self, dt: float) -> None:
         self.event_manager.update(dt)
+        self.motion.update(dt, self.cursor, len(self.options))
 
     def on_select(self, option: str) -> None:
         """
@@ -157,22 +162,39 @@ class MenuScene(BaseScene):
         elif keys.get("ACTION") == KeyState.PRESSED:
             if not self.enabled(self.options[self.cursor]):
                 AudioManager.play_menu("Buzzer")
+                self.motion.shake(self.cursor)
                 return
             AudioManager.play_menu("Decision")
+            self.motion.flash(self.cursor)
             self.on_select(self.options[self.cursor])
         elif keys.get("BACK") == KeyState.PRESSED and self.way_back is not None:
             AudioManager.play_menu("Cancel")
             self.on_select(self.way_back)
 
+    def light(self) -> dict:
+        """The transitions of change_scene(): the light closes on the chosen entry."""
+        left, top, width, height = self._place(self.cursor)
+        return light((left + width / 2, top + height / 2))
+
+    def _place(self, entry: int) -> tuple[int, int, int, int]:
+        """Where an entry is, when nothing moves."""
+        width, height = self.size
+        left = config.WINDOW_SIZE[0] // 2 - width // 2 if self.centered else 90
+        return left, self.top + entry * (height + 14), width, height
+
+    def draw_behind(self, gfx: Gfx) -> None:
+        """What is behind the entries."""
+        draw_backdrop(gfx, self.motion.time)
+
     def render(self, gfx: Gfx) -> None:
-        middle, (width, height) = gfx.size[0] // 2, self.size
-        draw_backdrop(gfx)
-        gfx.draw_text(self._title_font, self.title, *((middle, 150) if self.centered else (90, 170)), WHITE,
-                      center=self.centered)
-        left = middle - width // 2 if self.centered else 90
-        for i, option in enumerate(self.options):
-            draw_entry(gfx, self._options_font, (left, self.top + i * (height + 14), width, height), option,
-                       i == self.cursor, enabled=self.enabled(option), center=self.centered)
+        self.draw_behind(gfx)
+        come = self.motion.coming(0)
+        x, y = (gfx.size[0] // 2, 150) if self.centered else (90, 170)
+        draw_title(gfx, self._title_font, self.title, x, y - 40 * (1 - come), come, center=self.centered)
+        for i in sorted(range(len(self.options)), key=lambda i: i == self.cursor):     # the chosen one is over the others
+            option = self.options[i]
+            draw_entry(gfx, self._options_font, self._place(i), option, i == self.cursor,
+                       enabled=self.enabled(option), center=self.centered, look=self.motion.look(i))
         actions = {"ACTION": "Valider", **({"BACK": "Retour"} if self.way_back is not None else {})}
         draw_hints(gfx, self._hints_font, [([self.event_manager.label_of(action, self.event_manager.pad_in_use)], text)
                                            for action, text in actions.items()])

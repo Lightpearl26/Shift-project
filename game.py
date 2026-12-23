@@ -76,7 +76,7 @@ def read_arguments(arguments: list[str] | None = None) -> Namespace:
 
 
 def open_first_scene(asked: Namespace) -> None:
-    """Go where the command line says, or to the main menu."""
+    """Go where the command line says, or to the video of the studio."""
     if asked.heberger is not None and not SceneManager.get_scene("Game").open(asked.heberger, asked.local):
         SceneManager.change_scene("Game")
     elif asked.rejoindre is not None:
@@ -88,7 +88,7 @@ def open_first_scene(asked: Namespace) -> None:
             scene.write(asked.rejoindre)
             scene.call()
     else:
-        SceneManager.change_scene("MainMenu")
+        SceneManager.change_scene("Studio")
 
 
 def main(arguments: list[str] | None = None) -> None:

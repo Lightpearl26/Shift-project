@@ -30,9 +30,11 @@ from ..managers.event import EventManager, KeyState
 from ..managers.options import OptionsManager
 from ..rendering import pad_view
 from ..rendering.key_cap import SIDE, draw_key, key_width
+from ..rendering.menu_motion import Look, MenuMotion
+from ..rendering.menu_scene import draw_glow
 from ..rendering.menu_view import (AMBER, BAND, DISABLED, EDGE, FAINT, STONE, TEAL, VIOLET, WHITE, draw_backdrop, draw_entry,
                                    draw_hints)
-from ..transitions import FadeIn, FadeOut
+from ..transitions import light
 from .base import FONT_PATH, BaseScene
 
 # import logger
@@ -136,6 +138,7 @@ class OptionScene(BaseScene):
         super().__init__("Options")
         self._big = self._font = self._middle = self._small = None
         self.page: int = 0
+        self.motion = MenuMotion()                      # of the names of the pages
         self.tab: int = 0
         self.row: int = 0                               # -1: the line of the tabs
         self.slot: int = 0
@@ -152,6 +155,7 @@ class OptionScene(BaseScene):
 
     def on_enter(self) -> None:
         self.capturing, self._held = False, ""
+        self.motion.restart()
         self._open(0)
 
     def on_exit(self) -> None:
@@ -169,6 +173,7 @@ class OptionScene(BaseScene):
 
     def update(self, dt: float) -> None:
         self.event_manager.update(dt)
+        self.motion.update(dt, self.page, len(PAGES))
         self._capture_left -= dt
         self.capturing = self.capturing and self._capture_left > 0
         keys = self.event_manager.get_keys()
@@ -244,7 +249,7 @@ class OptionScene(BaseScene):
         if "BACK" in keys:
             AudioManager.play_menu("Cancel")
             self.scene_manager.change_scene(self.scene_manager.get_previous_scene().name,
-                                            transition_in=FadeIn(500), transition_out=FadeOut(500))
+                                            **light())
         elif turn:
             self._open((self.page + turn) % len(PAGES))
             AudioManager.play_menu("Cursor")
@@ -367,10 +372,10 @@ class OptionScene(BaseScene):
     # ----- Rendering ----- #
     def render(self, gfx: Gfx) -> None:
         color, tab = self._page.color, self.current_tab
-        draw_backdrop(gfx)
+        draw_backdrop(gfx, self.motion.time)
         gfx.draw_text(self._big, "OPTIONS", 90, 70, WHITE)
         for i, (name, page) in enumerate(PAGES.items()):
-            self._draw_page(gfx, PANEL[1] + i * 104, name, page, i == self.page)
+            self._draw_page(gfx, PANEL[1] + i * 104, name, page, i == self.page, self.motion.look(i))
         gfx.draw_rect(PANEL, STONE)
         gfx.draw_rect(PANEL, (*color, 255), thickness=2)
         self._draw_tabs(gfx, color)
@@ -397,13 +402,15 @@ class OptionScene(BaseScene):
             return "Aucune manette branchee"
         return f"{self.current_row.label} : {', '.join(map(self._label, self._bindings(self.current_row.key)))}"
 
-    def _draw_page(self, gfx: Gfx, top: int, name: str, page: Page, on: bool) -> None:
+    def _draw_page(self, gfx: Gfx, top: int, name: str, page: Page, on: bool, look: Look) -> None:
         """The name of a page, on the left."""
         rect = (90, top, 330, 84)
-        draw_entry(gfx, self._font, rect, name, on, page.color)
+        left, *_ = draw_entry(gfx, self._font, rect, name, on, page.color, look=look)
         if page.picture:
             image = AssetsCache.load_image(join(config.SPRITES_FOLDER, page.picture))
-            gfx.draw_image(image, 340, top + 18, src=(0, 0, 48, 48))
+            if page.picture == "acolyte.png":
+                draw_glow(gfx, left + 274, top + 42, 40, TEAL, 0.5 * look.shown)
+            gfx.draw_image(image, left + 250, top + 18, src=(0, 0, 48, 48), alpha=look.shown)
 
     def _draw_tabs(self, gfx: Gfx, color: tuple[int, int, int]) -> None:
         left, top = LEFT, PANEL[1] + 28

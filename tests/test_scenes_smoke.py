@@ -31,6 +31,7 @@ TRANSITIONS = {
     "fade": lambda: (T.FadeOut(200), T.FadeIn(200)),
     "particles_right": lambda: (T.DisintegrateRight(200), T.IntegrateRight(200)),
     "particles_up": lambda: (T.DisintegrateUp(200), T.IntegrateDown(200)),
+    "light": lambda: tuple(T.light((300, 400)).values()),
     "hexagons": lambda: (T.LeftHexagonTransition(200), None),
     "video": lambda: (T.VideoTransition("assets/video/Shift Intro.mp4"), None),
 }

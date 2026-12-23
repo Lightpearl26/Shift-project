@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from ..net.link import Link, connect, join
 from ..net.share import LETTERS, SIX, CodeError, clean, pretty
-from ..transitions import FadeIn, FadeOut
+from ..transitions import light
 from ..rendering.menu_view import AMBER, FAINT, TEAL, WHITE, draw_backdrop, draw_hints, draw_panel
 from .base import BaseScene, MenuScene
 
@@ -73,7 +73,7 @@ class HostScene(MenuScene):
         super().handle_events()
 
     def _go(self, scene: str) -> None:
-        self.scene_manager.change_scene(scene, transition_in=FadeIn(500), transition_out=FadeOut(500))
+        self.scene_manager.change_scene(scene, **self.light())
 
     def notes(self) -> list[str]:
         """What to know about the code."""
@@ -114,6 +114,7 @@ class JoinScene(BaseScene):
         self.code: str = ""
         self.message: str = ""          # what went wrong
         self._link: Link | None = None
+        self._time: float = 0.0
         self._ready: bool = False       # what was held in the last scene has been let go
         self._title_font = self._font = self._hints_font = None
 
@@ -136,6 +137,7 @@ class JoinScene(BaseScene):
 
     def update(self, dt: float) -> None:
         self.event_manager.update(dt)
+        self._time += dt
 
     def write(self, text: str) -> None:
         """Add what was typed or pasted; what no code holds is left out."""
@@ -163,7 +165,7 @@ class JoinScene(BaseScene):
                 self._link.close()
                 self._link = None
             else:
-                self.scene_manager.change_scene("MainMenu", transition_in=FadeIn(500), transition_out=FadeOut(500))
+                self.scene_manager.change_scene("MainMenu", **light())
             return
         if not self._ready:
             self._ready = events.nothing_held()
@@ -178,13 +180,13 @@ class JoinScene(BaseScene):
         if self._link.alive:
             self.scene_manager.get_scene("Joined").open(self._link)
             self._link = None
-            self.scene_manager.change_scene("Joined", transition_in=FadeIn(500), transition_out=FadeOut(500))
+            self.scene_manager.change_scene("Joined", **light())
         elif self._link.reason:
             self.message, self._link = self._link.reason, None
 
     def render(self, gfx: Gfx) -> None:
         x, y = gfx.size[0] // 2, 240
-        draw_backdrop(gfx)
+        draw_backdrop(gfx, self._time)
         draw_panel(gfx, (x - 640, y + 60, 1280, 290))
         gfx.draw_text(self._title_font, "REJOINDRE LA PARTIE", x, y, center=True)
         gfx.draw_text(self._font, "Tapez le code de l'autre joueur, ou collez-le avec Ctrl + V", x, y + 120, FAINT, center=True)

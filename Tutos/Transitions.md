@@ -123,6 +123,22 @@ fade_out = FadeOut(
 
 ---
 
+## Lumiere de Sora : LightOut / LightIn
+
+Un cercle au bord turquoise se referme sur un point de l'ecran, puis se rouvre. C'est la transition des menus.
+`light()` donne les deux d'un coup :
+
+```python
+from game_libs.transitions import light
+
+SceneManager.change_scene("MainMenu", **light())            # au milieu de l'ecran
+SceneManager.change_scene("MainMenu", **light((370, 366)))  # sur un point
+```
+
+Dans un `MenuScene`, `**self.light()` se referme sur le bouton choisi.
+
+---
+
 ## ✨ Transitions par particules
 
 Ces transitions divisent l'ecran en petites tuiles qui se dispersent dans une direction donnee.

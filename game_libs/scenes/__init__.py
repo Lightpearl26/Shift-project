@@ -12,6 +12,7 @@ ________________________________________________________________________________
 """
 
 from .base import BaseScene
+from .studio import StudioScene
 from .welcome import WelcomeScene
 from .main_menu import MainMenuScene
 from .game_test import GameTestScene
@@ -23,6 +24,7 @@ from .notebook import NotebookScene
 
 __all__ = [
     "BaseScene",
+    "StudioScene",
     "WelcomeScene",
     "MainMenuScene",
     "GameTestScene",

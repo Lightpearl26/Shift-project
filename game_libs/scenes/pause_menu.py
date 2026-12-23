@@ -20,7 +20,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 # import game_libs
-from .. import transitions as T
 from ..net.share import pretty
 from ..rendering.menu_view import TEAL
 from .base import MenuScene
@@ -28,14 +27,13 @@ from .base import MenuScene
 if TYPE_CHECKING:
     from ..rendering.gfx import Gfx
 
-# entry -> (scene it opens, or None for the one paused, transition out, transition in)
-TARGETS = {
-    "Reprendre": (None, lambda: T.FadeOut(500), lambda: T.FadeIn(500)),
-    "Carnet": ("Notebook", lambda: T.FadeOut(300), lambda: T.FadeIn(300)),
-    "Sauvegarder": ("SaveSelect", lambda: T.DisintegrateUp(1500), lambda: T.IntegrateUp(1500)),
-    "Options": ("Options", lambda: T.DisintegrateDown(1500), lambda: T.IntegrateDown(1500)),
-    "Retour au menu principal": ("MainMenu", lambda: T.DisintegrateRight(1500),
-                                 lambda: T.IntegrateRight(1500)),
+# entry -> scene it opens, None for the one paused
+TARGETS: dict[str, str | None] = {
+    "Reprendre": None,
+    "Carnet": "Notebook",
+    "Sauvegarder": "SaveSelect",
+    "Options": "Options",
+    "Retour au menu principal": "MainMenu",
 }
 
 AGAIN: str = "Recommencer le niveau"
@@ -68,14 +66,14 @@ class PauseMenuScene(MenuScene):
                           880, TEAL, center=True)
 
     def enabled(self, option: str) -> bool:
-        scene = TARGETS[option][0] if option in TARGETS else None
+        scene = TARGETS.get(option)
         return scene is None or self.scene_manager.get_scene(scene) is not None
 
     def on_select(self, option: str) -> None:
         if option == AGAIN:                     # everything found in the level is lost: asked twice
             self.options, self.cursor = list(SURE), 0
+            self.motion.restart()
             return
         if option == SURE[1]:
             self.scene_manager.get_scene(self.paused).session.restart()
-        scene, out, into = TARGETS.get(option, TARGETS["Reprendre"])
-        self.scene_manager.change_scene(scene or self.paused, transition_out=out(), transition_in=into())
+        self.scene_manager.change_scene(TARGETS.get(option) or self.paused, **self.light())

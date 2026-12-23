@@ -18,9 +18,10 @@ from ..assets_cache import AssetsCache
 from ..managers.audio import AudioManager
 from ..managers.event import EventManager, KeyState
 from ..notebook import Entry
+from ..rendering.menu_motion import Look, MenuMotion
 from ..rendering.menu_view import AMBER, FAINT, INK, TEAL, WHITE, draw_backdrop, draw_entry, draw_hints, draw_panel
 from ..rendering.reading_view import draw_signs, pages, rows_of
-from ..transitions import FadeIn, FadeOut
+from ..transitions import light
 from .base import FONT_PATH, BaseScene
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ class NotebookScene(BaseScene):
         self.missing: int = 0
         self.cursor: int = 0
         self.page: int = 0
+        self.motion = MenuMotion()
 
     def init(self) -> None:
         self._big, self._font, self._small = (AssetsCache.load_font(FONT_PATH, size) for size in (64, 32, 24))
@@ -54,12 +56,14 @@ class NotebookScene(BaseScene):
         session = getattr(paused, "session", None)
         self.entries, self.missing = session.story() if session is not None else ([], 0)
         self.cursor, self.page = max(0, len(self.entries) - 1), 0
+        self.motion.restart()
 
     def on_exit(self) -> None:
         return
 
     def update(self, dt: float) -> None:
         self.event_manager.update(dt)
+        self.motion.update(dt, self.cursor, len(self.entries))
 
     @property
     def pages(self) -> int:
@@ -72,7 +76,7 @@ class NotebookScene(BaseScene):
         down, turn = ("DOWN" in keys) - ("UP" in keys), ("RIGHT" in keys) - ("LEFT" in keys)
         if "BACK" in keys:
             AudioManager.play_menu("Cancel")
-            self.scene_manager.change_scene("PauseMenu", transition_in=FadeIn(300), transition_out=FadeOut(300))
+            self.scene_manager.change_scene("PauseMenu", **light())
         elif down and len(self.entries) > 1:
             self.cursor, self.page = (self.cursor + down) % len(self.entries), 0
             AudioManager.play_menu("Cursor")
@@ -82,12 +86,13 @@ class NotebookScene(BaseScene):
 
     # ----- Drawing ----- #
     def render(self, gfx: Gfx) -> None:
-        draw_backdrop(gfx)
+        draw_backdrop(gfx, self.motion.time)
         gfx.draw_text(self._big, "CARNET", 90, 60, WHITE)
         gfx.draw_text(self._small, self.count(), 92, 150, FAINT)
         first = max(0, min(self.cursor - SHOWN // 2, len(self.entries) - SHOWN))
         for row, (title, _, kept) in enumerate(self.entries[first:first + SHOWN]):
-            self._draw_title(gfx, title, LIST[1] + row * ROW, first + row == self.cursor)
+            self._draw_title(gfx, title, LIST[1] + row * ROW, first + row == self.cursor,
+                             self.motion.look(first + row))
         draw_panel(gfx, PAGE)
         if self.entries:
             self._draw_page(gfx, *self.entries[self.cursor])
@@ -104,11 +109,11 @@ class NotebookScene(BaseScene):
         found = f"{number} trouve{'s' if number > 1 else ''}" if number else "Aucun trouve"
         return f"{found}, {left} manquant{'s' if left > 1 else ''}" if left else f"{found}, aucun ne manque"
 
-    def _draw_title(self, gfx: Gfx, title: object, top: int, on: bool) -> None:
+    def _draw_title(self, gfx: Gfx, title: object, top: int, on: bool, look: Look) -> None:
         left, _, width = LIST
         text = self._font.wrap(title, width - 60)[0] if isinstance(title, str) else ""
         color = AMBER if isinstance(title, str) else TEAL
-        draw_entry(gfx, self._font, (left, top, width, ROW - 8), text, on, color)
+        left, *_ = draw_entry(gfx, self._font, (left, top, width, ROW - 8), text, on, color, look=look)
         if not text:
             draw_signs(gfx, rows_of(title, width - 60)[:1], left + 30, top + 19, INK if on else TEAL)
 
