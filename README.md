@@ -71,7 +71,7 @@ him. Kael picks up the story objects: « Carnet », in the pause menu, shows tho
 missing. They are kept once the level is finished, in `cache/notebook.json` on the computer of Kael. In the
 editor, add a « Texte » or an « Objet d'histoire », then write its text, and the hint for Sora, in its settings.
 
-To try « Mecaniques »: `Duo.bat Mecaniques`, or « Jouer » in the editor.
+To try « Mecaniques »: `Duo.bat Mecaniques`, or « Jouer » in the editor. « Limites » takes each mechanic as far as it goes, one room each: `Duo.bat Limites`.
 
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 

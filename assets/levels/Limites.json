@@ -1,0 +1,2991 @@
+{
+    "tilemap": "Limites",
+    "systems": [
+        "tile_animation_system",
+        "ai_system",
+        "player_control_system",
+        "drag_system",
+        "gravity_system",
+        "jump_system",
+        "movement_system",
+        "move_prediction_system",
+        "map_collision_system",
+        "entity_collision_system",
+        "entity_action_system",
+        "sync_hitbox_system",
+        "camera_system",
+        "animation_system"
+    ],
+    "player": {
+        "Hitbox": {
+            "x": 120,
+            "y": 840
+        }
+    },
+    "camera": {
+        "x": 960,
+        "y": 528
+    },
+    "entities": [
+        {
+            "name": "Acolyte",
+            "id": "acolyte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 96,
+                    "y": 672
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 264,
+                    "y": 840
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Salle des limites\n\nChaque levier mene a une salle, qui pousse une mecanique jusqu'au bout. Le levier a la fleche ramene ici.\n\nUn echec remet tout a zero et ramene ici aussi. Seul, F2 passe de Kael a Sora.\n\n1. Saut\n2. Murs\n3. Pics\n4. Impulsion en hauteur\n5. Portee de l'impulsion\n6. Blocs\n7. Portes et delais\n8. Cles\n9. Plaques\n10. Dangers pour les deux\n11. La foule et la lecture",
+                        "indice": "Chaque salle a son affiche. Certaines parlent de toi.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 408,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 2280,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 408,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "1"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 552,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 4392,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 552,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "2"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 696,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 1896
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 696,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "3"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 840,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 2280,
+                        "y": 1896
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 840,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "4"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 984,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 4392,
+                        "y": 1896
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 984,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "5"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1128,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 2952
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1128,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "6"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1272,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 2280,
+                        "y": 2952
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1272,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "7"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1416,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 4392,
+                        "y": 2952
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1416,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "8"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1560,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 4008
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1560,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "9"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1704,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 2280,
+                        "y": 4008
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1704,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "10"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1848,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 4392,
+                        "y": 4008
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1848,
+                    "y": 744
+                },
+                "AI": {
+                    "args": {
+                        "numero": "11"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Sortie",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1992,
+                    "y": 816
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2376,
+                    "y": 840
+                },
+                "AI": {
+                    "args": {
+                        "texte": "1. Saut\n\nLe premier trou fait 7 cases : c'est le plus large que Kael saute seul. Le deuxieme en fait 8 : il faut Sora.\n\nPlus loin, une dalle a 4 cases de haut, puis une a 5. Un saut bref monte moins haut.",
+                        "indice": "Une impulsion en plein saut le porte bien plus loin.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 768
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2280,
+                    "y": 768
+                },
+                "AI": {
+                    "args": {
+                        "numero": "1"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4488,
+                    "y": 840
+                },
+                "AI": {
+                    "args": {
+                        "texte": "2. Murs\n\nKael s'accroche aux murs et y saute. Des couloirs de 1, 2, 3, 5 et 8 cases : lesquels se grimpent ?\n\nAu fond, un mur de 7 cases, sans rien en face.",
+                        "indice": "Passe par-dessus et attends-le.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 840
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 768
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4392,
+                    "y": 768
+                },
+                "AI": {
+                    "args": {
+                        "numero": "2"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 264,
+                    "y": 1896
+                },
+                "AI": {
+                    "args": {
+                        "texte": "3. Pics\n\n5 pics d'affilee, puis trois cases pour se poser entre deux rangees.\n\nSous le plafond bas, un petit saut passe, un grand non.\n\nA la fin, pousse le bloc sur les pics et passe dessus.",
+                        "indice": "Les pics t'eteignent deux secondes. Tu reviens a cote de lui.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 96,
+                    "y": 1896
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 96,
+                    "y": 1824
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 168,
+                    "y": 1824
+                },
+                "AI": {
+                    "args": {
+                        "numero": "3"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 456,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 504,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 552,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 600,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 648,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 888,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 936,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 984,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1176,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1224,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1416,
+                    "y": 1752
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1464,
+                    "y": 1752
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1512,
+                    "y": 1752
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1560,
+                    "y": 1752
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1608,
+                    "y": 1752
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1656,
+                    "y": 1752
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1512,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1560,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1800,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1896,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1944,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2376,
+                    "y": 1896
+                },
+                "AI": {
+                    "args": {
+                        "texte": "4. Impulsion en hauteur\n\nSora sous Kael l'envoie vers le haut. Du sol, il atteint le rebord a 9 cases, au fond, s'il part a une case du mur : colle au mur, il s'y accroche. S'il saute d'abord, il atteint la dalle a 14 cases.\n\nEt a deux impulsions ?",
+                        "indice": "Attends qu'il soit au plus haut de son saut, et place-toi juste dessous.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 1896
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 1824
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2280,
+                    "y": 1824
+                },
+                "AI": {
+                    "args": {
+                        "numero": "4"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4488,
+                    "y": 1896
+                },
+                "AI": {
+                    "args": {
+                        "texte": "5. Portee de l'impulsion\n\nL'anneau montre jusqu'ou elle va, pas un pas de plus. Un mur ou une porte l'arrete, un objet fissure non.\n\nPremier mur : il se casse aussi de l'autre cote, par le trou. Ensuite, deux murs d'un coup, neuf caisses d'un coup, et une caisse derriere une porte.",
+                        "indice": "Tu passes par le trou, pas lui.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 1896
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 1824
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4392,
+                    "y": 1824
+                },
+                "AI": {
+                    "args": {
+                        "numero": "5"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Mur_fissure",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4824,
+                    "y": 1872
+                }
+            }
+        },
+        {
+            "name": "Mur_fissure",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5208,
+                    "y": 1872
+                }
+            }
+        },
+        {
+            "name": "Mur_fissure",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5304,
+                    "y": 1872
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 1800
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 1848
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 1800
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 1848
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 1800
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 1848
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "id": "levier_5",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5832,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_5_36",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5976,
+                    "y": 1872
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "levier_5",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6024,
+                    "y": 1896
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 264,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "texte": "6. Blocs\n\nKael pousse un bloc, jamais un gros. L'impulsion envoie un bloc a 4 cases, un gros a 2.\n\nD'abord quatre blocs en file. Puis un gros bloc : il passe sur le trou d'une case et tombe dans celui de deux. Un bloc pose sur un gros. Et une pile de quatre.",
+                        "indice": "Dans une file, seul le dernier bloc part.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 96,
+                    "y": 2952
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 96,
+                    "y": 2880
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 168,
+                    "y": 2880
+                },
+                "AI": {
+                    "args": {
+                        "numero": "6"
+                    }
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 456,
+                    "y": 2952
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 504,
+                    "y": 2952
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 552,
+                    "y": 2952
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 600,
+                    "y": 2952
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 960,
+                    "y": 2928
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1536,
+                    "y": 2928
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1512,
+                    "y": 2856
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1848,
+                    "y": 2808
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1848,
+                    "y": 2856
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1848,
+                    "y": 2904
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1848,
+                    "y": 2952
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2376,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "texte": "7. Portes et delais\n\nLe premier levier laisse juste le temps de courir jusqu'a la porte.\n\nEnsuite, glisse le bloc sous la porte ouverte, puis referme-la.\n\nLa derniere porte demande deux leviers minute en meme temps.",
+                        "indice": "Une porte qui se ferme t'eteint, comme elle l'ecrase.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 2952
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 2880
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2280,
+                    "y": 2880
+                },
+                "AI": {
+                    "args": {
+                        "numero": "7"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_minute",
+            "id": "minute_7a",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2520,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "delai": 2.0
+                    }
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_7_15",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2856,
+                    "y": 2928
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "minute_7a",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "id": "levier_7",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3000,
+                    "y": 2952
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3144,
+                    "y": 2952
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_7_23",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3240,
+                    "y": 2928
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "levier_7",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_minute",
+            "id": "minute_7b",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3432,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "delai": 3.5
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_minute",
+            "id": "minute_7c",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3816,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "delai": 1.5
+                    }
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_7_38",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3960,
+                    "y": 2928
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "minute_7b minute_7c",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4488,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "texte": "8. Cles\n\nDeux portes rouges, deux cles rouges : une cle n'ouvre qu'une porte.\n\nLa cle bleue est la premiere sur le chemin, sa porte la derniere. La verte est a 8 cases de haut.",
+                        "indice": "La cle verte demande ton aide.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 2952
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 2880
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4392,
+                    "y": 2880
+                },
+                "AI": {
+                    "args": {
+                        "numero": "8"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4632,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "bleu"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4776,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "rouge"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4872,
+                    "y": 2952
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "rouge"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Porte_a_cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 2928
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "rouge"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Porte_a_cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5304,
+                    "y": 2928
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "rouge"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 2568
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "vert"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Porte_a_cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5832,
+                    "y": 2928
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "vert"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Porte_a_cle",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6072,
+                    "y": 2928
+                },
+                "AI": {
+                    "args": {
+                        "couleur": "bleu"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 264,
+                    "y": 4008
+                },
+                "AI": {
+                    "args": {
+                        "texte": "9. Plaques\n\nUn gros bloc pese sur deux plaques a la fois. Un bloc envoye a 4 cases tombe pile sur la suivante.\n\nLa derniere porte s'ouvre avec la plaque ou le levier : un seul suffit.",
+                        "indice": "Tu ne peses rien. Envoie les blocs.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 96,
+                    "y": 4008
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 96,
+                    "y": 3936
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 168,
+                    "y": 3936
+                },
+                "AI": {
+                    "args": {
+                        "numero": "9"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 528,
+                    "y": 3984
+                }
+            }
+        },
+        {
+            "name": "Plaque",
+            "id": "plaque_9a",
+            "overrides": {
+                "Hitbox": {
+                    "x": 600,
+                    "y": 4026
+                }
+            }
+        },
+        {
+            "name": "Plaque",
+            "id": "plaque_9b",
+            "overrides": {
+                "Hitbox": {
+                    "x": 648,
+                    "y": 4026
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_9_17",
+            "overrides": {
+                "Hitbox": {
+                    "x": 840,
+                    "y": 3984
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "plaque_9a plaque_9b",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1032,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Plaque",
+            "id": "plaque_9c",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1224,
+                    "y": 4026
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_9_29",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1416,
+                    "y": 3984
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "plaque_9c",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Plaque",
+            "id": "plaque_9d",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1608,
+                    "y": 4026
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "id": "levier_9",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1704,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_9_39",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1896,
+                    "y": 3984
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "plaque_9d levier_9",
+                        "un_seul": true
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2376,
+                    "y": 4008
+                },
+                "AI": {
+                    "args": {
+                        "texte": "10. Dangers pour les deux\n\nEn haut, un couloir d'une case pour Sora, avec des pics. Au bout, une gravure pour elle seule.\n\nEn bas, un gros bloc attend sur un rebord : ne reste pas dessous quand il part. Puis une porte retombe des que Kael quitte sa plaque : qui passe ?",
+                        "indice": "Vole au ras du plafond.",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 4008
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2208,
+                    "y": 3936
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2280,
+                    "y": 3936
+                },
+                "AI": {
+                    "args": {
+                        "numero": "10"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2712,
+                    "y": 3480
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2856,
+                    "y": 3480
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3000,
+                    "y": 3480
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3144,
+                    "y": 3480
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3288,
+                    "y": 3480
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3432,
+                    "y": 3480
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3672,
+                    "y": 3480
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Une main est venue ici avant la tienne. Elle etait faite de lumiere.",
+                        "indice": "Bravo. Personne d'autre que toi ne peut venir jusqu'ici.",
+                        "apparence": "gravure"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2784,
+                    "y": 3744
+                }
+            }
+        },
+        {
+            "name": "Plaque",
+            "id": "plaque_10",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3768,
+                    "y": 4026
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_10_38",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3960,
+                    "y": 3984
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "plaque_10",
+                        "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4488,
+                    "y": 4008
+                },
+                "AI": {
+                    "args": {
+                        "texte": "11. La foule et la lecture\n\nCette affiche est tres longue : toutes ses pages doivent se tourner.\n\nRonde 1. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 2. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 3. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 4. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 5. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 6. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 7. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 8. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 9. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 10. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 11. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nRonde 12. Le garde compte les blocs, puis les caisses, puis les pics. Il se trompe toujours d'un, et il recommence depuis le debut, parce que le reglement l'exige et que personne ne lit le reglement jusqu'au bout.\n\nVous etes arrive au bout.",
+                        "indice": "Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps. Il lit longtemps.fin",
+                        "apparence": "affiche"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 4008
+                },
+                "AI": {
+                    "name": "AIPageLogic",
+                    "script": "templates/levier_teleporteur",
+                    "args": {
+                        "x": 168,
+                        "y": 840
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4320,
+                    "y": 3936
+                },
+                "AI": {
+                    "args": {
+                        "numero": "retour"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Numero",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4392,
+                    "y": 3936
+                },
+                "AI": {
+                    "args": {
+                        "numero": "11"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4584,
+                    "y": 4008
+                },
+                "AI": {
+                    "args": {
+                        "texte": "Deux textes cote a cote : le plus proche repond.",
+                        "indice": "",
+                        "apparence": "livre"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_minute",
+            "id": "minute_11",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4680,
+                    "y": 4008
+                },
+                "AI": {
+                    "args": {
+                        "delai": 5.0
+                    }
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4824,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4872,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4920,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5112,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5160,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5208,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5256,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4872,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4920,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5112,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5160,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5208,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4920,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5112,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5160,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5112,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 3816
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 3816
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5400,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5400,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5400,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5400,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5448,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5448,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5448,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5448,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5496,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5496,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5496,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5496,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5688,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5688,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5688,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5688,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5736,
+                    "y": 3864
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5736,
+                    "y": 3912
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5736,
+                    "y": 3960
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5736,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5880,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5928,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5976,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6024,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6072,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6120,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_sol",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6168,
+                    "y": 4008
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4296,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4344,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4392,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4440,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4488,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4536,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4584,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4632,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4680,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4728,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4776,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4824,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4872,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4920,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5016,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5064,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5112,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5160,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5208,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5256,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5304,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5352,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5400,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5448,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5496,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5592,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5640,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5688,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5736,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5784,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5832,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5880,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5928,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5976,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6024,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6072,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6120,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6168,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Pics_plafond",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6216,
+                    "y": 3240
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_11_42",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6264,
+                    "y": 3984
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "minute_11",
+                        "un_seul": false
+                    }
+                }
+            }
+        }
+    ]
+}

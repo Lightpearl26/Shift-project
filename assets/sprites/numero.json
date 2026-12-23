@@ -1,0 +1,22 @@
+{
+    "name": "numero",
+    "image": "numero.png",
+    "frame_width": 48,
+    "frame_height": 48,
+    "animation_nb_frames": 1,
+    "frame_duration": 0.2,
+    "looks": [
+        "retour",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11"
+    ]
+}

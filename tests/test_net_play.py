@@ -18,7 +18,7 @@ import pyaudiogame as pa
 import pytest
 
 # import game_libs
-from game_libs import devices, partner
+from game_libs import config, devices, partner
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.dialog.runtime import DialogRuntime
 from game_libs.geometry import Vector2
@@ -303,7 +303,7 @@ def test_the_impulse_is_seen_on_both_sides(world) -> None:
         duo.together(0.05)
         seen.append(duo.guest.level.ring)
     duo.keys = set()
-    assert any(seen) and duo.guest.level.recharge["pulse"] > 6
+    assert any(seen) and duo.guest.level.recharge["pulse"] > config.PULSE_RECHARGE - 1
     duo.together(1.5)
     duo.settle()
     guest = duo.guest

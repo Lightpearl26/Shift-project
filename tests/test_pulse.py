@@ -14,7 +14,7 @@ ________________________________________________________________________________
 import pytest
 
 # import game_libs
-from game_libs import partner, pulse
+from game_libs import config, partner, pulse
 from game_libs.cinematic.stage import move
 from game_libs.geometry import Vector2
 from game_libs.header import ComponentTypes as C
@@ -61,15 +61,15 @@ def climb(session, seconds: float = 2) -> float:
 
 
 # ----- The key and the recharge ----- #
-def test_it_recharges_in_eight_seconds(hands) -> None:
+def test_it_has_to_recharge(hands) -> None:
     session = shared(sora(X), hero=CAVE_HERO)
     press(session)
-    assert session.level.ring is not None and session.level.recharge["pulse"] == pytest.approx(8, abs=2 * DT)
+    assert session.level.ring is not None and session.level.recharge["pulse"] == pytest.approx(config.PULSE_RECHARGE, abs=2 * DT)
     run(session, 1)
     assert session.level.ring is None
     press(session)
     assert session.level.ring is None               # not ready
-    run(session, 7.1)
+    run(session, config.PULSE_RECHARGE - 0.9)
     press(session)
     assert session.level.ring is not None
 
@@ -168,9 +168,11 @@ def test_the_key_is_shown_beside_the_icon(hands, monkeypatch) -> None:
 
 
 # ----- Reach ----- #
-@pytest.mark.parametrize("dx, reached", [(140, True), (165, True), (171, False), (-165, True), (-171, False)])
-def test_three_tiles(hands, dx, reached) -> None:
-    session = shared(sora(X, FLOOR_Y), named("Caisse_fissuree", X + dx), hero=CAVE_HERO)
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("more, reached", [(-28, True), (-3, True), (3, False)])
+def test_as_far_as_it_goes(hands, side, more, reached) -> None:
+    far = config.PULSE_REACH + 24 + more            # 24: half of the crate
+    session = shared(sora(X, FLOOR_Y), named("Caisse_fissuree", X + side * far), hero=CAVE_HERO)
     press(session)
     assert there(session) is not reached
 

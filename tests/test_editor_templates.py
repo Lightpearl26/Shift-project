@@ -34,6 +34,8 @@ pytestmark = pytest.mark.gpu
 CHASER, BLOCK, PATROL, TALKER = range(4)
 TEMPLATES = {"action": "Repond a la touche Action", "cle": "Cle a ramasser", "garde": "Garde", "levier": "Levier",
              "levier_minute": "Levier qui revient seul",
+             "levier_teleporteur": "Levier qui teleporte Kael, et Sora avec lui",
+             "numero": "Panneau qui porte un numero",
              "objet_histoire": "Objet d'histoire a ramasser", "parole": "Parle quand le joueur approche",
              "patrouille": "Patrouille entre deux points", "plaque": "Plaque",
              "porte": "Porte ouverte par des mecanismes", "porte_a_cle": "Porte ouverte par une cle",

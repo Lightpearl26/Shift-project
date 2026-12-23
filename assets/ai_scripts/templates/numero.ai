@@ -1,0 +1,9 @@
+# Panneau qui porte un numero
+
+args:
+    numero: look = 1  # Numero
+
+page:
+    condition: True
+    commands:
+        show_look $numero

@@ -14,7 +14,7 @@ ________________________________________________________________________________
 
 # import external modules
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 import traceback
 from ..geometry import Rect, Vector2
 
@@ -175,6 +175,32 @@ def _stop_at_side(before: Rect, after: Rect, wall: Rect, next_pos: NextPosition,
 
 
 # ---- EntityCollisionSystem ----- #
+FAR: int = 480      # px around the way of an entity where nothing it meets can be missed
+
+
+class Obstacle(NamedTuple):
+    """Something solid, where it is for a whole tick."""
+    eid: int
+    rect: Rect
+    edges: tuple[int, int, int, int]    # left, top, right, bottom
+    near: Rect                          # it touches what is in there
+    slides: bool
+    alive: bool
+    whole: bool                         # it stops even what goes through the others
+
+
+def _obstacles(engine: Engine) -> list[Obstacle]:
+    """What stops the entities; nothing of it moves while they are."""
+    found = []
+    for eid in engine.get_entities_with(C.HITBOX):
+        if not pushes.is_solid(engine, eid):
+            continue
+        rect, slides = engine.get_component(eid, C.HITBOX).rect, engine.has_component(eid, C.SLIDE)
+        found.append(Obstacle(eid, rect, (rect.left, rect.top, rect.right, rect.bottom), rect.inflate(2, 2), slides,
+                              pushes.is_alive(engine, eid), slides or engine.has_component(eid, C.CRACKED)))
+    return found
+
+
 def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Resolve entity collisions of the entity
@@ -182,6 +208,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     entity_ids = list(engine.active_with(C.ENTITYCOLLISION))
     if config.LOG_DEBUG:
         logger.debug(f"[entity_collision_system] Debut, entites a tester: {entity_ids}")
+    obstacles = _obstacles(engine)
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
         ghost = props.has_all_flags(EntityProperty.PHASABLE)        # only what stops everybody stops it
@@ -201,25 +228,24 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
         test_rect = hitbox.rect.copy()
         test_rect.center = next_pos.value
 
-        for other_eid in engine.get_entities_with(C.HITBOX):
-            if other_eid == eid or other_eid in engine.absent:
+        first = hitbox.rect
+        west, north = min(first.left, test_rect.left) - FAR, min(first.top, test_rect.top) - FAR
+        east, south = max(first.right, test_rect.right) + FAR, max(first.bottom, test_rect.bottom) + FAR
+        for other_eid, other, (left, top, right, bottom), near, slides, alive, whole in obstacles:
+            if left > east or right < west or top > south or bottom < north or other_eid == eid:
                 continue
-            other_props: Properties = engine.get_component(other_eid, C.PROPERTIES)
-            if other_props.has_all_flags(EntityProperty.PHASABLE) or heavy and pushes.is_alive(engine, other_eid):
+            if heavy and alive or ghost and not whole:
                 continue
-            if ghost and not (engine.has_component(other_eid, C.CRACKED) or engine.has_component(other_eid, C.SLIDE)):
-                continue
-            other_hitbox: Hitbox = engine.get_component(other_eid, C.HITBOX)
-            if engine.has_component(other_eid, C.SLIDE):
-                _stop_at_side(hitbox.rect, test_rect, other_hitbox.rect, next_pos, vel)
-            if test_rect.colliderect(other_hitbox.rect.inflate(2, 2)):
+            if slides:
+                _stop_at_side(first, test_rect, other, next_pos, vel)
+            if test_rect.colliderect(near):
                 if config.LOG_DEBUG:
                     logger.debug(f"[entity_collision_system] Collision detectee entre entite {eid} et entite {other_eid}")
                 # Correction stricte AABB pour chaque collision
-                dx = (other_hitbox.rect.centerx - test_rect.centerx)
-                dy = (other_hitbox.rect.centery - test_rect.centery)
-                overlap_x = (other_hitbox.rect.width + test_rect.width) // 2 - abs(dx)
-                overlap_y = (other_hitbox.rect.height + test_rect.height) // 2 - abs(dy)
+                dx = (other.centerx - test_rect.centerx)
+                dy = (other.centery - test_rect.centery)
+                overlap_x = (other.width + test_rect.width) // 2 - abs(dx)
+                overlap_y = (other.height + test_rect.height) // 2 - abs(dy)
                 if overlap_x > 0 and overlap_y > 0:
                     if overlap_x < overlap_y:
                         # Correction horizontale
@@ -240,10 +266,10 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
                 # Enregistre la collision a partir de la position corrigee (next_pos)
                 entity_rect = hitbox.rect.copy()
                 entity_rect.center = next_pos.value
-                bottom = entity_rect.bottom <= other_hitbox.rect.top
-                top = entity_rect.top >= other_hitbox.rect.bottom
-                left = entity_rect.left >= other_hitbox.rect.right
-                right = entity_rect.right <= other_hitbox.rect.left
+                bottom = entity_rect.bottom <= other.top
+                top = entity_rect.top >= other.bottom
+                left = entity_rect.left >= other.right
+                right = entity_rect.right <= other.left
                 col.collided_entities.append(
                     (
                         other_eid,

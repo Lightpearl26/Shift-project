@@ -1,0 +1,12 @@
+# Levier qui teleporte Kael, et Sora avec lui
+
+args:
+    x: int = 0  # Endroit, x
+    y: int = 0  # Endroit, y
+
+page:
+    condition: action_pressed(72)
+    commands:
+        if True:
+            play_sound Lever_Pull
+            teleport player here $x $y
