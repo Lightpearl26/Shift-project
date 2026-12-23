@@ -133,8 +133,9 @@ def bodies(level: Level, ahead: float) -> tuple[list[Rect], list[Rect]]:
             walls.append(rect)
         elif engine.has_component(entity.eid, C.MASS):
             xdir = engine.get_component(entity.eid, C.XDIRECTION)
-            box = entity.sprite and entity.sprite.light_box(entity.eid, engine, xdir is not None and xdir.value < 0)
-            across, down = entity.sprite.offset(*hitbox.size) if box else (0, 0)
+            flipped = xdir is not None and xdir.value < 0
+            box = entity.sprite and entity.sprite.light_box(entity.eid, engine, flipped)
+            across, down = entity.sprite.offset(entity.eid, engine, hitbox.size, flipped) if box else (0, 0)
             living.append(Rect(x + across + box[0], y + down + box[1], *box[2:]) if box else rect)
     return walls, living
 

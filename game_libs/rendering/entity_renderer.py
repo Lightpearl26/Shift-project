@@ -90,9 +90,10 @@ class EntityRenderer:
             return
         if entity.eid in engine.timers:
             draw_time(gfx, *engine.timers[entity.eid][:2], hitbox.rect)
-        across, down = sprite.offset(*hitbox.size)
+        flipped = xdir is not None and xdir.value < 0
+        across, down = sprite.offset(entity.eid, engine, hitbox.size, flipped)
         x, y = x + across, y + down
         gfx.track_motion(entity.eid, x, y, *frame[2:])
         state = engine.get_component(entity.eid, C.STATE)
         gfx.draw_image(sprite.image, x, y, src=frame, alpha=OUT if state and state.has_flag("FREEZED") else 1.0,
-                       flip_x=xdir is not None and xdir.value < 0)
+                       flip_x=flipped)

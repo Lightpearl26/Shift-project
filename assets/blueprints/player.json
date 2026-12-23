@@ -18,7 +18,7 @@
     ],
     "overrides": {
         "Mass": {"value": 60.0},
-        "Hitbox": {"width": 28, "height": 44},
+        "Hitbox": {"width": 24, "height": 48},
         "CameraFollow": {"deadzone": [336, 192]}
     }
 }

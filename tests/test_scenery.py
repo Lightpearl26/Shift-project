@@ -109,6 +109,14 @@ def test_a_body_leaves_a_shadow_away_from_the_torch(dm, level) -> None:
     assert abs(around(img, 1080, 888, 8) - around(free, 1080, 888, 8)) < 1   # on the side of the torch
 
 
+def entity_picture(level) -> tuple[int, int]:
+    """Where the picture of the hero starts."""
+    engine, eid = level.engine, level.player.eid
+    hitbox = engine.get_component(eid, C.HITBOX)
+    across, down = level.player.sprite.offset(eid, engine, hitbox.size, engine.get_component(eid, C.XDIRECTION).value < 0)
+    return hitbox.rect.left + across, hitbox.rect.top + down
+
+
 def test_kael_stops_the_light_with_his_silhouette_not_his_hitbox(level) -> None:
     move(level, 1000, 888)
     engine, eid = level.engine, level.player.eid
@@ -121,6 +129,13 @@ def test_kael_stops_the_light_with_his_silhouette_not_his_hitbox(level) -> None:
     assert abs(kael.centerx - box.centerx) <= 2         # drawn in the middle of it, the feet on the floor
     engine.get_component(eid, C.XDIRECTION).value = -1
     assert scenery.bodies(level, 1.0)[1][-1].left - box.left == box.right - kael.right
+    state = engine.get_component(eid, C.STATE)
+    assert entity_picture(level) == (box.centerx - 24, box.bottom - 48)
+    state.add_flag("WALL_SLIDING")                      # his hand is on the wall, not in it
+    assert entity_picture(level)[0] == box.left
+    engine.get_component(eid, C.XDIRECTION).value = 1
+    assert entity_picture(level)[0] + 48 == box.right
+    state.remove_flag("WALL_SLIDING")
     assert engine.get_component(eid, C.HITBOX).rect.size == size        # the game keeps its own
     assert scenery.bodies(level, 1.0)[1][0].w == 96                         # a block is as wide as it looks
 

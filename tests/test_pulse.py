@@ -552,7 +552,8 @@ def test_a_door_of_the_trial_level_needs_both(hands) -> None:
     assert session.engine.get_component(door, C.HITBOX).rect.h < 10
     hands.down = {"RIGHT"}                      # Kael alone does not get there in time
     run(session, 3)
-    assert 184 * 48 < pos(session, "player")[0] < 186 * 48
+    gap = session.engine.get_component(door, C.HITBOX).rect.left - pos(session, "player")[0]
+    assert HALF <= gap < HALF + 48              # it has stopped him
 
 
 def test_the_trial_level_cannot_be_finished_without_sora(hands) -> None:
