@@ -81,6 +81,7 @@ ASSET_FILES: dict[str, tuple[str, str]] = {
     "spritesheet": (config.SPRITES_FOLDER, ".json"),
     "cinematic": (config.CINEMATICS_FOLDER, ".json"),
 }
+DELETED: str = ".supprime"      # after the name of a draft: the file it stands for is removed
 
 
 class AssetsRegistry:
@@ -95,6 +96,9 @@ class AssetsRegistry:
     _dialogs: dict[str, Dialog] = {}
     _spritesheets: dict[str, SpriteSheet] = {}
     _cinematics: dict[str, Cinematic] = {}
+
+    # folder of the drafts of the editor, read before the files of the game; None: the game as it is
+    drafts: str | None = None
 
     # (kind, name) -> dict, or text for scripts and dialogs: read instead of the file
     _memory: dict[tuple[str, str], dict | str] = {}
@@ -131,20 +135,30 @@ class AssetsRegistry:
             caches[kind].pop(name, None)
 
     @classmethod
+    def _file(cls, kind: str, name: str) -> str:
+        """Path of an asset, or of its draft, even when it is removed there."""
+        folder, ext = ASSET_FILES[kind]
+        path = join(folder, f"{name}{ext}")
+        if cls.drafts is not None:
+            draft = join(cls.drafts, path)
+            if isfile(draft) or isfile(draft + DELETED):
+                return draft
+        return path
+
+    @classmethod
     def _read(cls, kind: str, name: str) -> dict | str:
         """Raw content of an asset: from memory when set, else from its file."""
         if (kind, name) in cls._memory:
             return deepcopy(cls._memory[(kind, name)])
-        folder, ext = ASSET_FILES[kind]
-        with open(join(folder, f"{name}{ext}"), "r", encoding="utf-8") as file:
+        ext = ASSET_FILES[kind][1]
+        with open(cls._file(kind, name), "r", encoding="utf-8") as file:
             content = file.read()
         return loads(content) if ext == ".json" else content
 
     @classmethod
     def exists(cls, kind: str, name: str) -> bool:
         """There is something to read under this name."""
-        folder, ext = ASSET_FILES[kind]
-        return (kind, name) in cls._memory or isfile(join(folder, f"{name}{ext}"))
+        return (kind, name) in cls._memory or isfile(cls._file(kind, name))
 
     @classmethod
     def clear_cache(cls) -> None:
@@ -364,14 +378,14 @@ class AssetsRegistry:
         if asset_type not in ASSET_FILES:
             raise ValueError(f"Unknown asset type: {asset_type}")
         folder, ext = ASSET_FILES[asset_type]
-        if not isdir(folder):               # made with the first asset of this type
-            return []
-
-        return [
+        folders = [folder] if cls.drafts is None else [folder, join(cls.drafts, folder)]
+        names = dict.fromkeys(
             splitext(f)[0]
-            for f in listdir(folder)
+            for place in folders if isdir(place)        # made with the first asset of this type
+            for f in listdir(place)
             if f.endswith(ext)
-        ]
+        )
+        return [name for name in names if cls.drafts is None or isfile(cls._file(asset_type, name))]
 
     @classmethod
     def list_all_assets(cls) -> dict[str, list[str]]:

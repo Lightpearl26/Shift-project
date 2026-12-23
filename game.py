@@ -28,7 +28,7 @@ from game_libs.net.protocol import PORT
 from game_libs.net.share import CodeError, read as read_code
 from game_libs.rendering.fps_counter import FpsCounter
 
-from game_libs import logger
+from game_libs import config, logger
 
 fps_counter: FpsCounter = FpsCounter()      # F3 shows it, or hides it
 
@@ -60,11 +60,16 @@ def read_arguments(arguments: list[str] | None = None) -> Namespace:
     parser.add_argument("--heberger", metavar="NIVEAU", help="lance une partie a deux dans ce niveau, avec Kael")
     parser.add_argument("--rejoindre", metavar="CODE", help=f"rejoint une partie, avec Sora ; {HERE} : sur ce PC")
     parser.add_argument("--local", action="store_true", help="avec --heberger : sur ce PC seulement, sans code")
+    parser.add_argument("--brouillons", action="store_true",
+                        help="joue ce que l'editeur n'a pas encore publie, a deux sur ce PC seulement")
     asked = parser.parse_args(arguments)
     if asked.heberger is not None and asked.rejoindre is not None:
         parser.error("choisissez --heberger ou --rejoindre")
     if asked.local and asked.heberger is None:
         parser.error("--local va avec --heberger")
+    if asked.brouillons and not asked.local and asked.rejoindre != HERE:
+        parser.error(f"--brouillons va avec --local, ou avec --rejoindre {HERE}")
+    AssetsRegistry.drafts = config.DRAFTS_FOLDER if asked.brouillons else None
     if asked.heberger is not None and not AssetsRegistry.exists("level", asked.heberger):
         parser.error(f"le niveau {asked.heberger} n'existe pas")
     if asked.rejoindre not in (None, HERE):

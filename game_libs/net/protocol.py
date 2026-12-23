@@ -76,11 +76,23 @@ def unpack(data: bytes) -> dict:
 
 # ----- Files ----- #
 def fingerprint(root: str = "assets") -> str:
-    """What tells two versions of the files of the game apart; the way lines end does not count."""
-    digest, base = sha256(), Path(root)
+    """
+    What tells two versions of the files of the game apart; the way lines end does not count. A game
+    that reads the drafts of the editor is another version.
+    """
+    from ..assets_registry import AssetsRegistry
+    known = _print_of(Path(root), EXTENSIONS)
+    if AssetsRegistry.drafts is not None:
+        known = sha256((known + _print_of(Path(AssetsRegistry.drafts) / root, None)).encode("ascii")).hexdigest()
+    return known
+
+
+def _print_of(base: Path, extensions: tuple[str, ...] | None) -> str:
+    """The same for one folder; extensions: None for every file."""
+    digest = sha256()
     for folder in FOLDERS:
         for path in sorted((base / folder).rglob("*"), key=lambda p: p.relative_to(base).as_posix()):
-            if path.suffix in EXTENSIONS and path.is_file():
+            if (extensions is None or path.suffix in extensions) and path.is_file():
                 content = path.read_bytes().replace(b"\r\n", b"\n")
                 digest.update(f"{path.relative_to(base).as_posix()}\0{len(content)}\0".encode("utf-8"))
                 digest.update(content)

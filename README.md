@@ -89,6 +89,11 @@ Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 Double-click `Editeur.bat` (or run `python editor.py`). The editor runs on the engine of the
 game: what it shows is what the game draws. Its interface is in French.
 
+**Enregistrer** keeps the work in `brouillons/`, which Git ignores: the game, and the games with another
+player, do not change. **Publier** shows the files that wait and puts them in the game; **Abandonner...**, in
+the same window, goes back to those of the game. Images and sounds imported go straight into the game.
+F5 plays the drafts, and `Duo.bat Limites brouillons` plays them with Kael and Sora on this computer.
+
 - **Decor**: pick a tile in the palette and paint. Solid tiles have a red border.
 - **Fonds**: images or other maps shown behind the level. Imported files are copied into the
   project.

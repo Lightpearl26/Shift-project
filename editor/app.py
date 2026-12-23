@@ -28,7 +28,7 @@ from pyaudiogame import PyAudioGameError
 import pyvkgame as pv
 
 # import game_libs
-from game_libs import logger
+from game_libs import config, logger
 from game_libs.assets_cache import AssetsCache
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.ecs_core.engine import Engine
@@ -52,7 +52,8 @@ from .entity_rules import display_name
 from .speech import Speech, write
 from .speech_editor import SpeechEditor
 from .speech_panels import speech_list, speech_panel, speech_view
-from .dialogs import Choose, Confirm, Dialog, ImportSprite, NameDialog, NewLevel, OpenLevel
+from .dialogs import Choose, Confirm, Dialog, ImportSprite, NameDialog, NewLevel, OpenLevel, Publish
+from .drafts import Draft
 from .model import PLAYER, Change, Document, EditorModel
 from .panels import SOUNDS, TOOL_BUTTONS, background_banner, draw_marks, left_panel, level_panel
 from .panels import panel_area, problems_bar
@@ -96,8 +97,11 @@ class EditorApp:
         - failed (bool): The editor stops because of an error it could not get over.
     """
 
-    def __init__(self, root: Path = Path(".")) -> None:
-        self.model: EditorModel = EditorModel(Storage(root))
+    def __init__(self, root: Path = Path("."), drafts: Path | None = None) -> None:
+        """drafts: folder, in root, where what is saved waits to be published; None: the game is written."""
+        self.model: EditorModel = EditorModel(Storage(root, drafts))
+        AssetsRegistry.drafts = None if drafts is None else str(Path(root) / drafts)
+        self.waiting: int = 0                   # files not published yet
         self.tools: ToolBox = ToolBox(self.model)
         self.ui: Ui = Ui()
         self.viewport: Viewport = Viewport()
@@ -168,6 +172,7 @@ class EditorApp:
         else:
             self.recovery.clear()
         AssetsRegistry.clear_memory()
+        AssetsRegistry.drafts = None
 
     def should_close(self) -> bool:
         """The main loop must stop."""
@@ -387,7 +392,12 @@ class EditorApp:
         button("new", "Nouveau", self.ask_new, tooltip="Nouveau niveau (Ctrl+N)")
         button("open", "Ouvrir", self.ask_open, tooltip="Ouvrir un niveau (Ctrl+O)")
         button("save", "Enregistrer", self.save, enabled=self.model.dirty,
-               tooltip="Enregistrer tout ce qui a change (Ctrl+S)")
+               tooltip="Enregistrer tout ce qui a change (Ctrl+S)" if self.model.storage.drafts is None else
+               "Enregistrer tout ce qui a change dans un brouillon ; le jeu ne change pas (Ctrl+S)")
+        if self.model.storage.drafts is not None:
+            button("publish", f"Publier ({self.waiting})" if self.waiting else "Publier", self.ask_publish,
+                   enabled=self.waiting > 0 or self.model.dirty,
+                   tooltip="Mettre les brouillons dans le jeu, ou les abandonner")
         button("save_as", "Enregistrer sous", self.ask_save_as, enabled=opened,
                tooltip="Continuer sur une copie du niveau et de sa carte")
         button("duplicate", "Dupliquer", self.ask_duplicate, enabled=opened,
@@ -824,11 +834,75 @@ class EditorApp:
             return False
         finally:
             self._update_title()
+        self.count_drafts()
         if written:
-            self.notify("Niveau enregistre.")
+            self.notify("Niveau enregistre." if self.model.storage.drafts is None else
+                        "Brouillon enregistre. « Publier » le met dans le jeu.")
         if then is not None:
             then()
         return True
+
+    # ----- Drafts ----- #
+    def count_drafts(self) -> None:
+        """Look again at what is not published."""
+        self.waiting = len(self.model.storage.waiting())
+
+    def ask_publish(self) -> None:
+        """Save, then show what would be put in the game."""
+        if self.model.dirty:
+            self.save(then=self._show_drafts)
+        else:
+            self._show_drafts()
+
+    def _show_drafts(self) -> None:
+        drafts = self.model.storage.waiting()
+        self.waiting = len(drafts)
+        if not drafts:
+            self.notify("Le jeu a deja la derniere version.")
+            return
+        blocked = self.model.level is not None and any(problem.blocking for problem in self.check())
+        self._show(Publish(drafts, blocked))
+
+    def publish(self, drafts: list[Draft]) -> None:
+        """Put drafts in the game."""
+        self.model.storage.publish(drafts)
+        self.count_drafts()
+        self.notify("Publie : le jeu utilise maintenant ces versions.")
+
+    def ask_abandon(self) -> None:
+        """Ask which drafts to give up."""
+        drafts, choices = self.model.storage.waiting(), []
+        if self.model.level is not None:
+            here = {key for key in self.model.documents if key[0] in ("level", "tilemap")}
+            its = [draft for draft in drafts if (draft.kind, draft.name) in here]
+            if its and len(its) < len(drafts):
+                choices.append(("Ce niveau et ses cartes", lambda: self.abandon(its)))
+        choices.append(("Tous les brouillons", lambda: self.abandon(drafts)))
+        self._show(Confirm("Abandonner des brouillons",
+                           "Les fichiers redeviennent ceux du jeu. Ce qui n'a pas ete publie est perdu, "
+                           "et ne pourra pas etre repris.", (*choices, ("Annuler", None))))
+
+    def abandon(self, drafts: list[Draft]) -> None:
+        """Give drafts up, and show the level as it is in the game."""
+        self.tools.finish()
+        self.scene.stop()
+        try:
+            self.model.storage.abandon(drafts)
+        except StorageError as e:
+            self.notify(str(e), error=True)
+            self.count_drafts()
+            return
+        AssetsRegistry.clear_cache()
+        storage, level = self.model.storage, self.model.level
+        names = storage.names("level")
+        if level is None:
+            self.refresh_files()
+        elif level.name in names:
+            self.open_level(level.name)
+        elif names:                             # it only was a draft
+            self.open_level(names[0])
+        self.count_drafts()
+        self.notify("Brouillons abandonnes.")
 
     def undo(self) -> None:
         """Undo the last action."""
@@ -1229,6 +1303,7 @@ class EditorApp:
         self.dialogs = [name for name in storage.names("dialog") if check_word(name) is None]
         self.cinematics = [name for name in storage.names("cinematic") if check_word(name) is None]
         self.levels = storage.names("level")
+        self.count_drafts()
         self.speech.refresh()
         self.scene.refresh()
 
@@ -1341,8 +1416,9 @@ def main() -> int:
     """Run the editor; returns the exit code of the program."""
     logger.info("======= Start Editor =======")
     navigation_build.warm_up(wait=False)        # "Play" will need the pathfinding workers
-    app = EditorApp()
+    app = EditorApp(drafts=Path(config.DRAFTS_FOLDER))
     app.init()
+    app.refresh_files()                         # drafts may be waiting
     while not app.should_close():
         app.run_frame()
     app.shutdown_editor()

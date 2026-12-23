@@ -26,8 +26,9 @@ from game_libs.ui import checkbox, cut_bottom, cut_left, cut_right, cut_top, dro
 from game_libs.ui import number_field, text_field, theme
 
 # import editor
+from .drafts import Draft
 from .model import MAX_SIZE
-from .storage import StorageError, sheet_problem
+from .storage import KIND_NAMES, StorageError, sheet_problem
 
 if TYPE_CHECKING:
     from pyvkgame import Texture
@@ -193,6 +194,44 @@ class OpenLevel(Dialog):
         if self.names:
             app.dialog = None
             app.open_level(self.names[self.selected])
+
+
+class Publish(Dialog):
+    """Shows what is saved and not in the game yet, to put it there or to give it up."""
+    title = "Publier dans le jeu"
+    buttons = ("Publier", "Abandonner...", "Annuler")
+    size = (640, 460)
+
+    def __init__(self, drafts: Sequence[Draft], blocked: bool) -> None:
+        """blocked: the game could not run the level opened."""
+        super().__init__()
+        self.drafts, self.selected = list(drafts), 0
+        self.rows = [f"{KIND_NAMES[draft.kind]} « {draft.name} » : {draft.what}"
+                     + (" (change aussi dans le jeu)" if draft.conflict else "") for draft in self.drafts]
+        warnings = []
+        if any(draft.conflict for draft in self.drafts):
+            warnings.append("Des fichiers ont aussi change dans le jeu depuis : publier remplace ces versions.")
+        if blocked:
+            warnings.append("Le niveau ouvert a un probleme qui empeche d'y jouer.")
+        self.error = " ".join(warnings)
+
+    def body(self, app: EditorApp, area: Rect) -> None:
+        line, area = cut_top(area, 2 * theme.ROW)
+        app.ui.paragraph(line, "Le jeu, et les parties avec un autre joueur, utiliseront ces versions :",
+                         color=theme.DIM)
+        clicked = list_box(app.ui, "drafts", cut_bottom(area, theme.GAP)[1], self.rows, self.selected)
+        if clicked is not None:
+            self.selected = clicked
+
+    def choose(self, app: EditorApp, index: int) -> None:
+        if index == 1:
+            app.ask_abandon()
+        else:
+            super().choose(app, index)
+
+    def validate(self, app: EditorApp) -> None:
+        app.publish(self.drafts)
+        app.dialog = None
 
 
 class Choose(Dialog):

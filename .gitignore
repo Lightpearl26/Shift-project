@@ -161,6 +161,9 @@ cython_debug/
 
 # Projects cache
 cache/
+
+# Drafts of the editor
+brouillons/
 *.log
 update_components.py
 out/

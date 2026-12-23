@@ -23,7 +23,6 @@ from json import JSONDecodeError, dumps, loads
 from pathlib import Path
 from typing import Iterable, Iterator
 import os
-import tempfile
 
 # import game_libs
 from game_libs.assets_registry import ASSET_FILES
@@ -31,6 +30,7 @@ from game_libs.managers.audio import EXTENSIONS as SOUNDS
 
 # import editor
 from .blocks import Unwritable, literal
+from .drafts import Draft, Drafts, replace_file
 
 IMAGES: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".bmp", ".tga")
 # category -> folder and accepted extensions
@@ -66,21 +66,33 @@ class Storage:
     """
     Files of a project, by kind ("level", "tilemap", "tileset"...) and name. Scripts and
     dialogs are read and written as {"text": ...}.
+
+    Attributes:
+        - drafts (Drafts | None): Where what is written waits to be published, read before the
+          files of the project; None: the project itself is written.
     """
 
-    def __init__(self, root: Path = Path(".")) -> None:
+    def __init__(self, root: Path = Path("."), drafts: Path | None = None) -> None:
         self.root: Path = Path(root)
+        self.drafts: Drafts | None = Drafts(self.root, self.root / drafts) if drafts is not None else None
         self._seen: dict[Path, str] = {}        # hash of each file as last read or written
 
     def path(self, kind: str, name: str) -> Path:
-        """Path of a file."""
+        """Path of a file as the editor knows it: its draft if it has one, even removed."""
+        if self.drafts is not None and self.drafts.holds(kind, name):
+            return self.drafts.path(kind, name)
         folder, ext = ASSET_FILES[kind]
         return self.root / folder / f"{name}{ext}"
 
     def names(self, kind: str) -> list[str]:
         """Names of the files of a kind."""
         folder, ext = ASSET_FILES[kind]
-        return sorted((p.stem for p in (self.root / folder).glob(f"*{ext}")), key=str.casefold)
+        found = {p.stem.casefold(): p.stem for p in (self.root / folder).glob(f"*{ext}")}
+        if self.drafts is not None:
+            kept, removed = self.drafts.names(kind)
+            found = {key: name for key, name in found.items() if key not in {n.casefold() for n in removed}}
+            found.update((name.casefold(), name) for name in kept if name.casefold() not in found)
+        return sorted(found.values(), key=str.casefold)
 
     def templates(self) -> list[str]:
         """Names of the behaviours delivered with the editor, as the game loads them."""
@@ -146,7 +158,12 @@ class Storage:
             if not force:
                 self.check_outside([(kind, name)])
             raw = dump(kind, data).replace("\n", os.linesep).encode("utf-8")
-            replace_file(path, raw)
+            if self.drafts is not None:
+                self.drafts.write(kind, name, raw)
+                path = self.path(kind, name)
+                raw = path.read_bytes()         # that of the game may end its lines another way
+            else:
+                replace_file(path, raw)
         except OSError as e:
             raise StorageError(f"{what} : enregistrement impossible ({e.strerror}). "
                                "Le fichier d'origine est intact.") from e
@@ -156,7 +173,10 @@ class Storage:
         """Remove a file."""
         path = self.path(kind, name)
         try:
-            path.unlink()
+            if self.drafts is not None:
+                self.drafts.remove(kind, name)
+            else:
+                path.unlink()
         except OSError as e:
             raise StorageError(f"{KIND_NAMES[kind]} « {name} » : suppression impossible "
                                f"({e.strerror}).") from e
@@ -167,9 +187,36 @@ class Storage:
         path = self.path(kind, name)
         self._seen.pop(_key(path), None)
         try:
-            path.unlink(missing_ok=True)
+            if self.drafts is not None:
+                self.drafts.remove(kind, name)
+            else:
+                path.unlink(missing_ok=True)
         except OSError:
             pass
+
+    # ----- Drafts ----- #
+    def waiting(self) -> list[Draft]:
+        """What is not published yet."""
+        return self.drafts.all() if self.drafts is not None else []
+
+    def publish(self, drafts: list[Draft]) -> None:
+        """Put drafts in the game, all or none."""
+        known = {(draft.kind, draft.name): self.seen(draft.kind, draft.name) for draft in drafts}
+        try:
+            self.drafts.publish(drafts)
+        except OSError as e:
+            raise StorageError(f"Publication impossible ({e.strerror}). Le jeu n'a pas change, et vos brouillons "
+                               "sont intacts.") from e
+        for (kind, name), seen in known.items():
+            self.remember(kind, name, seen)
+
+    def abandon(self, drafts: list[Draft]) -> None:
+        """Go back to the files of the game."""
+        try:
+            for draft in drafts:
+                self.drafts.forget(draft.kind, draft.name)
+        except OSError as e:
+            raise StorageError(f"Un brouillon n'a pas pu etre supprime ({e.strerror}).") from e
 
     @contextmanager
     def reading(self) -> Iterator[None]:
@@ -389,21 +436,6 @@ def _expanded(data: dict, lists: tuple[str, ...], depth: int = 0) -> str:
             text = "[\n" + ",\n".join(rows) + f"\n{pad}]"
         lines.append(f"{pad}{dumps(key, ensure_ascii=False)}: {text}")
     return "{\n" + ",\n".join(lines) + f"\n{'    ' * depth}" + "}"
-
-
-def replace_file(path: Path, raw: bytes) -> None:
-    """Write a file beside the original, then put it in its place in one step."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(prefix=".", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(handle, "wb") as file:
-            file.write(raw)
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, path)
-    except BaseException:
-        os.unlink(temporary)
-        raise
 
 
 def check_word(name: str) -> str | None:
