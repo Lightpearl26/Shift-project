@@ -184,7 +184,8 @@ class TilemapRenderer:
         cls._batches.clear()
 
     @classmethod
-    def _batch(cls, tm: TilemapData) -> TileBatch:
+    def batch(cls, tm: TilemapData) -> TileBatch:
+        """The tiles of a map, ready to be drawn."""
         batch = cls._batches.get(tm.name)
         if batch is None or batch.source is not tm or batch.size != (tm.width, tm.height):
             batch = cls._batches[tm.name] = TileBatch(tm)
@@ -232,8 +233,8 @@ class TilemapRenderer:
                 else:
                     gfx.draw_image(parallax.img, ox, oy)
             else:
-                cls._batch(parallax.tm).draw(gfx, parallax.tm, (ox, oy), view)
-        cls._batch(tilemap).draw(gfx, tilemap, (0, 0), (shown.left, shown.top, shown.right, shown.bottom))
+                cls.batch(parallax.tm).draw(gfx, parallax.tm, (ox, oy), view)
+        cls.batch(tilemap).draw(gfx, tilemap, (0, 0), (shown.left, shown.top, shown.right, shown.bottom))
 
 
 def _parallax_offset(cam_pos: int, cam_size: int, map_size: int, p_size: int) -> float:

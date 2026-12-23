@@ -143,7 +143,8 @@ def picture(session):
     return D.renderer.end_frame(capture=True)[..., :3].astype(int)
 
 
-def test_the_wave_bends_the_picture_then_leaves_it(hands) -> None:
+def test_the_wave_bends_the_picture_then_leaves_it(hands, monkeypatch) -> None:
+    monkeypatch.setattr("game_libs.rendering.scenery.perf_counter", lambda: 0.5)      # the light of Sora breathes
     session = shared(sora(X, FLOOR_Y - 40), hero=CAVE_HERO)
     session.level.camera.pos = Vector2(X, FLOOR_Y - 200)
     run(session, DT)

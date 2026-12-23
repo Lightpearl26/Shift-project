@@ -18,6 +18,7 @@ ________________________________________________________________________________
 # import built-in modules
 from __future__ import annotations
 from dataclasses import dataclass
+from contextlib import nullcontext
 from math import ceil, floor
 from typing import TYPE_CHECKING, Callable
 
@@ -31,6 +32,7 @@ from game_libs.geometry import Rect, Vector2
 from game_libs.level.components import Camera, clamp_camera
 from game_libs.rendering.entity_renderer import EntityRenderer
 from game_libs.rendering.level_renderer import cameras, on_screen
+from game_libs.rendering.scenery import scenery
 from game_libs.rendering.tilemap_renderer import TilemapRenderer
 from game_libs.ui import contains, theme
 
@@ -135,10 +137,12 @@ class Viewport:
         self.tile_size = shown.tileset.tile_size
         map_w, map_h = shown.width * self.tile_size, shown.height * self.tile_size
         with gfx.view(self._target, self.x, self.y, self.zoom):
-            TilemapRenderer.render(shown, gfx, self._camera(), parallax_camera=self._game_camera(shown))
-            self._hide_outside(gfx, map_w, map_h)
-            if tilemap is None:
-                EntityRenderer.render(level, gfx, 1.0)
+            view = (self.x, self.y, self.rect.w / self.zoom, self.rect.h / self.zoom)
+            with nullcontext() if tilemap else scenery(gfx, level, view):
+                TilemapRenderer.render(shown, gfx, self._camera(), parallax_camera=self._game_camera(shown))
+                self._hide_outside(gfx, map_w, map_h)
+                if tilemap is None:
+                    EntityRenderer.render(level, gfx, 1.0)
             if overlays.collisions:
                 self._draw_solid(gfx, shown)
             if overlays.grid and self.zoom >= GRID_ZOOM:
@@ -158,10 +162,12 @@ class Viewport:
         if self._game is None:
             self._game = gfx.renderer.create_render_target(*size)
         center, scale = on_screen(level.camera)
-        camera, scenery = cameras(center, scale, size, level)
-        with gfx.view(self._game, center.x - size[0] / 2 / scale, center.y - size[1] / 2 / scale, scale):
-            TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=scenery)
-            EntityRenderer.render(level, gfx, 1.0)
+        camera, far = cameras(center, scale, size, level)
+        view = (center.x - size[0] / 2 / scale, center.y - size[1] / 2 / scale, size[0] / scale, size[1] / scale)
+        with gfx.view(self._game, *view[:2], scale):
+            with scenery(gfx, level, view):
+                TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=far)
+                EntityRenderer.render(level, gfx, 1.0)
             with gfx.ui():
                 above(gfx, size)
         gfx.draw_rect(tuple(self.rect), theme.PANEL_DARK)

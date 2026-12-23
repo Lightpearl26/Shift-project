@@ -26,6 +26,7 @@ from ..geometry import Vector2
 from ..level.components import Camera, clamp_camera
 from .abilities import draw_ring, through_wave
 from .entity_renderer import EntityRenderer
+from .scenery import scenery
 from .tilemap_renderer import TilemapRenderer
 from .nav_debug import NavDebugRenderer
 from .. import config
@@ -65,12 +66,14 @@ class LevelRenderer:
         if cls._last_camera is not None:
             now = _between(cls._last_camera, now, alpha)
         center, scale = cls.shown = on_screen(now)
-        camera, scenery = cameras(center, scale, now.size, level)
+        camera, far = cameras(center, scale, now.size, level)
         gfx.set_world_camera(center.x - now.size[0] / 2, center.y - now.size[1] / 2, scale)
+        view = (center.x - now.size[0] / 2 / scale, center.y - now.size[1] / 2 / scale, now.size[0] / scale,
+                now.size[1] / scale)
         ahead = alpha / config.TPS_MAX if config.TPS_MAX > 0 else 0.0
         with gfx.world():
-            with through_wave(gfx, level, ahead):
-                TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=scenery)
+            with through_wave(gfx, level, ahead), scenery(gfx, level, view, alpha):
+                TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=far)
                 EntityRenderer.render(level, gfx, alpha)
             draw_ring(gfx, level, ahead)
             if config.DEBUG_NAVGRAPH:

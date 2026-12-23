@@ -476,6 +476,21 @@ class Exit(Component):
     level: str = ""
 
 
+@dataclass
+class Water(Component):
+    """
+    Puddle, only seen: it shows what is above it
+    """
+
+
+@dataclass
+class Leak(Component):
+    """
+    Crack that lets a drop fall from time to time, only seen
+    """
+    every: float = 2.2              # s
+
+
 # ----- Block Components ----- #
 @dataclass
 class Pulsed(Component):

@@ -35,6 +35,7 @@ from .. import logger
 # import game_libs
 from ..assets_cache import AssetsCache
 from ..rendering.gfx import Gfx
+from ..rendering.scenery import load_shaders
 from .event import EventManager
 
 COLORBLIND_MODES: tuple[str, ...] = ("none", "protanopia", "deuteranopia", "tritanopia")
@@ -80,6 +81,7 @@ class DisplayManager:
         cls.gfx = Gfx(cls.renderer, config.WINDOW_SIZE)
         cls.renderer.post_effects = [cls.gfx.load_color_grade()]
         cls.gfx.load_shockwave()
+        load_shaders(cls.gfx)
         EventManager.bind(cls.window)
         AssetsCache.bind(cls.renderer)
         cls._last = perf_counter()

@@ -61,6 +61,8 @@ class Gfx:
         self.color_grade: pv.Effect | None = None
         self._shockwave: pv.Effect | None = None
         self._behind: pv.Texture | None = None      # the world, while a wave runs through it
+        self._effects: dict[str, pv.Effect] = {}
+        self._targets: dict[str, pv.Texture] = {}
         self._world_camera: pv.Camera = pv.Camera()
         self._ui_camera: pv.Camera = pv.Camera()
         self._ui_layer: pv.Texture | None = None
@@ -187,6 +189,24 @@ class Gfx:
             if self._ui_layer is not None:
                 self.renderer.set_target(None)
             self.renderer.camera, self._in_ui = previous, False
+
+    @property
+    def surface(self) -> tuple[int, int]:
+        """Size of what is drawn into: the innermost layer(), or the canvas."""
+        return tuple(self._target.size if self._target is not None else self.size)
+
+    def target(self, name: str, width: int, height: int) -> pv.Texture:
+        """A render target kept from one frame to the next under a name."""
+        kept = self._targets.get(name)
+        if kept is None or tuple(kept.size) != (width, height):
+            kept = self._targets[name] = self.renderer.create_render_target(width, height)
+        return kept
+
+    def effect(self, path: str, blend: pv.BlendMode = pv.BlendMode.NONE) -> pv.Effect:
+        """An effect, loaded the first time."""
+        if path not in self._effects:
+            self._effects[path] = self.renderer.load_effect(path, blend=blend)
+        return self._effects[path]
 
     @contextmanager
     def layer(self, target: pv.Texture) -> Iterator[None]:

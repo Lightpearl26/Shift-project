@@ -22,8 +22,10 @@ from typing import TYPE_CHECKING
 # import game components
 from ..header import ComponentTypes as C
 from .device_view import draw_door, draw_time
+from .scenery import draw_leak
 
 if TYPE_CHECKING:
+    from ..ecs_core.components import Hitbox
     from ..level.level import Level
     from ..level.entity import EntityData
     from .gfx import Gfx
@@ -49,6 +51,13 @@ class EntityRenderer:
                 cls._last_pos[entity.eid] = hitbox.rect.topleft
 
     @classmethod
+    def place(cls, eid: int, hitbox: Hitbox, alpha: float) -> tuple[int, int]:
+        """Top-left corner of an entity on its way to the next logic tick."""
+        cx, cy = hitbox.rect.topleft
+        px, py = cls._last_pos.get(eid, (cx, cy))
+        return int(px + (cx - px) * alpha), int(py + (cy - py) * alpha)
+
+    @classmethod
     def render(cls, level: Level, gfx: Gfx, alpha: float) -> None:
         """Render the entities then the player, inside gfx.world()."""
         for entity in level.entities:
@@ -63,9 +72,12 @@ class EntityRenderer:
         hitbox = engine.get_component(entity.eid, C.HITBOX)
         if hitbox is None or entity.eid in engine.absent:
             return
-        cx, cy = hitbox.rect.topleft
-        px, py = cls._last_pos.get(entity.eid, (cx, cy))
-        x, y = int(px + (cx - px) * alpha), int(py + (cy - py) * alpha)
+        if engine.has_component(entity.eid, C.WATER):       # scenery() draws it
+            return
+        if engine.has_component(entity.eid, C.LEAK):
+            draw_leak(gfx, level, entity.eid)
+            return
+        x, y = cls.place(entity.eid, hitbox, alpha)
         sprite = entity.sprite
         if sprite is None:
             gfx.track_motion(entity.eid, x, y, *hitbox.size)

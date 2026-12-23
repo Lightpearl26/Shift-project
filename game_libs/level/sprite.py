@@ -51,6 +51,8 @@ class SpriteSheet:
     frame_duration: float = 0.15
     centered: bool = False                                          # on the entity, else from its top-left corner
     looks: tuple[str, ...] = ()                                     # names of its rows, for the scripts
+    light_boxes: tuple[tuple[int, int, int, int], ...] = ()         # by row, x y w h in the frame: only for the shadow
+    light: dict | None = None                                       # it shines: see rendering.scenery
     current_frame: dict[int, int] = field(default_factory=dict)     # eid -> column
     frame_timer: dict[int, float] = field(default_factory=dict)     # eid -> time in this frame
 
@@ -67,7 +69,9 @@ class SpriteSheet:
             animation_nb_frames=data["animation_nb_frames"],
             frame_duration=data.get("frame_duration", 0.15),
             centered=bool(data.get("centered", False)),
-            looks=tuple(str(look) for look in data.get("looks", ()))
+            looks=tuple(str(look) for look in data.get("looks", ())),
+            light_boxes=tuple(tuple(box) for box in data.get("light_boxes", ())),
+            light=data.get("light")
         )
 
     def row_of(self, look: object) -> int:
@@ -77,6 +81,14 @@ class SpriteSheet:
         if str(look).isdecimal() and (int(look) + 1) * self.frame_height <= self.image.size[1]:
             return int(look)
         raise ValueError(f"the image {self.name} has no look {look}")
+
+    def light_box(self, eid: int, engine: Engine, flipped: bool) -> tuple[int, int, int, int] | None:
+        """What stops the light in the frame shown (x, y, w, h). None: the whole hitbox does."""
+        row = self.get_frame(eid, engine)[1] // self.frame_height
+        if row >= len(self.light_boxes):
+            return None
+        x, y, w, h = self.light_boxes[row]
+        return (self.frame_width - x - w if flipped else x, y, w, h)
 
     def update(self, eid: int, dt: float) -> None:
         """

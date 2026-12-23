@@ -1,0 +1,17 @@
+{
+    "label": "Flaque",
+    "components": [
+        "Hitbox",
+        "Properties",
+        "Water"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 288,
+            "height": 36
+        },
+        "Properties": {
+            "flags": 1
+        }
+    }
+}

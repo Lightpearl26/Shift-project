@@ -34,6 +34,8 @@ class TileData:
     animation_frame: int = 0
     animation_time_left: float = 0.0 #s
     blueprint: Optional[dict] = None
+    light: Optional[dict] = None    # see rendering.scenery
+    see_through: bool = False       # solid, but the light goes through
 
 # ----- TilesetData ----- #
 @dataclass

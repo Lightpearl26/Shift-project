@@ -1,0 +1,77 @@
+{
+    "tilemap": "Lumiere",
+    "systems": [
+        "tile_animation_system",
+        "ai_system",
+        "player_control_system",
+        "drag_system",
+        "gravity_system",
+        "jump_system",
+        "movement_system",
+        "move_prediction_system",
+        "map_collision_system",
+        "entity_collision_system",
+        "entity_action_system",
+        "sync_hitbox_system",
+        "camera_system",
+        "animation_system"
+    ],
+    "player": {
+        "Hitbox": {
+            "x": 216,
+            "y": 888
+        }
+    },
+    "camera": {
+        "x": 960,
+        "y": 708
+    },
+    "entities": [
+        {
+            "name": "Acolyte",
+            "id": "acolyte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 144,
+                    "y": 768
+                }
+            }
+        },
+        {
+            "name": "Gros_bloc",
+            "overrides": {
+                "Hitbox": {
+                    "x": 648,
+                    "y": 864
+                }
+            }
+        },
+        {
+            "name": "Flaque",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1176,
+                    "y": 930
+                }
+            }
+        },
+        {
+            "name": "Fuite",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1224,
+                    "y": 486
+                }
+            }
+        },
+        {
+            "name": "Caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2016,
+                    "y": 888
+                }
+            }
+        }
+    ]
+}

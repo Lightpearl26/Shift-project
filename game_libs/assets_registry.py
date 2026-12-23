@@ -191,7 +191,9 @@ class AssetsRegistry:
                         hitbox=tile.get("hitbox"),
                         autotilebitmask=tile.get("type"),
                         animation_delay=tile.get("animation_delay", 0.333),
-                        blueprint=tile
+                        blueprint=tile,
+                        light=tile.get("light"),
+                        see_through=bool(tile.get("see_through", False))
                     )
                 )
                 logger.debug(f"Tile loaded: {tile}")
