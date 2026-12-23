@@ -129,6 +129,9 @@ class SceneManager:
 
         # Update the current scene
         cls._current_scene.update(dt)
+        for scene in cls._scenes.values():
+            if scene is not cls._current_scene:
+                scene.idle(dt)
 
     @classmethod
     def render(cls, gfx: Gfx) -> None:
@@ -146,6 +149,11 @@ class SceneManager:
         if transition:
             with gfx.ui():
                 transition.render(gfx)
+
+    @classmethod
+    def is_changing(cls) -> bool:
+        """A transition is on the screen."""
+        return cls._state != SceneState.NORMAL
 
     @classmethod
     def get_scene(cls, name: str) -> Optional[scenes.BaseScene]:

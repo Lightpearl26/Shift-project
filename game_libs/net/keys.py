@@ -29,6 +29,13 @@ def pack(states: dict[str, KeyState]) -> dict:
             "pressed": [key for key in ACTIONS if states.get(key) == KeyState.PRESSED]}
 
 
+def asks_pause(message: dict) -> bool:
+    """What a message about the pause says: True when it begins, False when it ends."""
+    if not isinstance(message.get("on"), bool):
+        raise ProtocolError("not a pause")
+    return message["on"]
+
+
 # ----- RemoteKeys class ----- #
 class RemoteKeys:
     """RemoteKeys object: feed() the messages as they come, tick() gives the keys of the next tick."""

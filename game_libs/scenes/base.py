@@ -79,6 +79,9 @@ class BaseScene:
         """
         raise NotImplementedError("update() method must be overridden in subclasses.")
 
+    def idle(self, dt: float) -> None:
+        """Time goes by while another scene is shown. Usually nothing."""
+
     def handle_events(self) -> None:
         """Handle input events for the scene."""
         raise NotImplementedError("handle_events() method must be overridden in subclasses.")

@@ -36,8 +36,9 @@ from ..rendering.device_view import draw_items
 from ..rendering.entity_renderer import EntityRenderer
 from ..rendering.level_renderer import LevelRenderer
 from ..rendering.name_tag import draw_name
+from ..rendering.notice_view import draw_notice
 from ..rendering.reading_view import draw_reading
-from .keys import pack
+from .keys import asks_pause, pack
 from .link import LOST, Link
 from .protocol import ProtocolError
 from .state import ENTRIES, MISTAKES, apply, number, read_mark, safe_name, whole
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
 BUFFER: int = 2             # pictures waiting without having to hurry
 LATE: int = 5               # over that many, only the last one counts
 JUMP: float = 200.0         # px in a tick: not a move, it is shown there at once
+QUIET: float = 1.0          # seconds without a picture after which Sora is told
 VEILS: tuple[str, ...] = ("black", "bars", "skip", "veil")
 
 
@@ -58,6 +60,7 @@ class MirrorSession(LevelSession):
 
     Attributes:
         - ended (str): Why the game is over; empty before.
+        - notice (str): What the game waits for; empty when it goes on.
     """
 
     def __init__(self, link: Link) -> None:
@@ -71,14 +74,52 @@ class MirrorSession(LevelSession):
         self._talk: DialogRuntime | None = None
         self._staged: bool = False              # a scene is played
         self._story: tuple[list[Entry], int] = [], 0
+        self._kael_away: bool = False           # the other player has paused the game
+        self._quiet: float = 0.0                # seconds since the last picture
 
     # ----- Life cycle ----- #
     def load(self) -> None:
         """Nothing yet: the other computer says which level."""
 
+    def enter(self) -> None:
+        super().enter()
+        self._link.send({"kind": "pause", "on": False})
+
     def leave(self) -> None:
         self._link.send(pack({}))               # nothing is held during a pause
+        self._link.send({"kind": "pause", "on": True})
         super().leave()
+
+    def idle(self, dt: float) -> None:
+        """Time goes by behind the pause of Sora: only the last picture will count, and the end is seen."""
+        self._listen(sounds=False)
+        while len(self._pictures) > 1:
+            self._pictures.popleft()
+
+    @property
+    def notice(self) -> str:
+        if self._kael_away:
+            return "Kael a mis le jeu en pause"
+        return "En attente de Kael..." if self._quiet > QUIET and not self.ended else ""
+
+    def _listen(self, sounds: bool = True) -> None:
+        """Hear what the other computer says."""
+        try:
+            messages = self._link.poll()
+            late = sum(message["kind"] == "state" for message in messages) > LATE
+            for message in messages:
+                if message["kind"] != "sound" or sounds and not late:       # after a pause, they are over
+                    self._take(message)
+        except ProtocolError as e:
+            self._misled(e)
+        if self._link.reason:
+            self.ended = self.ended or self._link.reason
+
+    def _misled(self, error: ProtocolError) -> None:
+        """What the other computer says makes no sense: the game stops there."""
+        logger.warning(f"[MirrorSession] {error}")
+        self._link.close()
+        self.ended = LOST
 
     def close(self) -> None:
         """Leave the game."""
@@ -97,14 +138,11 @@ class MirrorSession(LevelSession):
     def update(self, dt: float) -> None:
         """Send the keys and show the pictures, at the pace of the game."""
         OptionsManager.play_as("sora")
+        self._listen()
         try:
-            messages = self._link.poll()
-            late = sum(message["kind"] == "state" for message in messages) > LATE
-            for message in messages:
-                if not late or message["kind"] != "sound":      # after a pause, they are over
-                    self._take(message)
             if self._late:                      # a level has just been loaded
                 dt, self._late = 0.0, False
+            self._quiet += dt
             self._named_for -= dt
             if self._named_for <= 0:
                 self.named = ""
@@ -118,9 +156,7 @@ class MirrorSession(LevelSession):
             else:
                 self._accumulator = 0.0
         except ProtocolError as e:
-            logger.warning(f"[MirrorSession] {e}")
-            self._link.close()
-            self.ended = LOST
+            self._misled(e)
         self._alpha = min(self._accumulator / self._fixed_dt, 1.0)
         if self._link.reason:
             self.ended = self.ended or self._link.reason
@@ -128,6 +164,9 @@ class MirrorSession(LevelSession):
     def _take(self, message: dict) -> None:
         if message["kind"] == "state":
             self._pictures.append(message)
+            self._quiet = 0.0
+        elif message["kind"] == "pause":
+            self._kael_away = asks_pause(message)
         elif message["kind"] == "sound":
             self._play(message)
         elif message["kind"] == "notebook":
@@ -173,7 +212,7 @@ class MirrorSession(LevelSession):
         for _ in range(2 if len(self._pictures) > BUFFER else 1):
             if self._pictures:
                 self._show_picture(self._pictures.popleft())
-        if self.level is not None:
+        if self.level is not None and not self._kael_away:
             systems.tile_animation_system(self.engine, self.level, dt)
             systems.animation_system(self.engine, self.level, dt)
 
@@ -215,6 +254,7 @@ class MirrorSession(LevelSession):
         LevelRenderer.update(self.level)
         if first:
             self._name("Sora")
+        self._link.send({"kind": "ready", "serial": picture["serial"]})
 
     def _look(self, picture: dict, seen: Vector2) -> None:
         """Follow Sora from where the camera was, unless a scene shows something."""
@@ -237,6 +277,7 @@ class MirrorSession(LevelSession):
         """Draw the last picture, on its way from the one before."""
         if self.level is None:
             gfx.fill((0, 0, 0))
+            self._draw_notice(gfx)
             return
         LevelRenderer.render(gfx, self.level, self._alpha)
         black, bars, skip, veil = (last + (self._veils[name] - last) * self._alpha
@@ -252,6 +293,12 @@ class MirrorSession(LevelSession):
             if self._talk is not None and self._talk.active:
                 self._talk.render(gfx)
             draw_overlay(gfx, gfx.size, veil, 0, skip)
+        self._draw_notice(gfx)
+
+    def _draw_notice(self, gfx: Gfx) -> None:
+        if self.notice:
+            with gfx.ui():
+                draw_notice(gfx, self.notice)
 
     @property
     def dialog(self) -> DialogRuntime | None:

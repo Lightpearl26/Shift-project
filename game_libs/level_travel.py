@@ -43,6 +43,13 @@ class Travel:
         self._go: Callable[[], None] = go
         self._pause: float = pause
 
+    @classmethod
+    def arrived(cls) -> Travel:
+        """The level is there, still under the black."""
+        travel = cls(lambda: None, 1.0)
+        travel.waiting = False
+        return travel
+
     def tick(self, dt: float) -> None:
         """Advance by dt seconds."""
         if not self.waiting:

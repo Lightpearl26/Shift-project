@@ -170,6 +170,12 @@ def test_sora_flies_from_the_other_side(world) -> None:
 def test_a_short_press_is_not_lost_on_a_bad_network(world, monkeypatch) -> None:
     duo = world(joined=False)
     duo.join(delay=0.1, loss=0.2)
+    end = monotonic() + 5
+    while duo.host._fresh or duo.host.travel is not None:       # the level begins once both have it
+        assert monotonic() < end
+        run(duo.guest, DT)
+        run(duo.host, DT)
+        sleep(0.02)
     pressed = []
     monkeypatch.setattr(duo.host, "_tell", lambda: pressed.append(duo.host.partner_keys.get("FUSION")))
     for i in range(40):

@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from ..net.link import Link
 
 FIRST_LEVEL: str = "Introduction"
+BEHIND: tuple[str, ...] = ("PauseMenu", "Notebook", "Options")       # what is shown during a pause
 TAKEN: str = f"Une autre partie, ou un autre programme, occupe deja le port {PORT}"
 
 
@@ -101,6 +102,10 @@ class NewGameScene(GameTestScene):
         if self.session is not None:
             super().update(dt)
 
+    def idle(self, dt: float) -> None:
+        if self.session is not None and self.session.level is not None:     # paused, and not still to begin
+            self.session.idle(dt)
+
     def render(self, gfx) -> None:
         if self.session is not None:
             super().render(gfx)
@@ -155,6 +160,15 @@ class JoinedScene(GameTestScene):
         if self.session is not None:
             super().update(dt)
 
+    def idle(self, dt: float) -> None:
+        """The game may end behind the pause."""
+        manager = self.scene_manager
+        if self.session is None or manager.get_current_scene().name not in BEHIND:
+            return
+        self.session.idle(dt)
+        if self.session.ended and manager.get_current_scene().name == "PauseMenu" and not manager.is_changing():
+            self._go_back()
+
     def render(self, gfx) -> None:
         if self.session is not None:
             super().render(gfx)
@@ -163,7 +177,11 @@ class JoinedScene(GameTestScene):
         """The pause, or the way back when the game is over."""
         if self.session is not None and not self.session.ended:
             super().handle_events()
-            return
+        else:
+            self._go_back()
+
+    def _go_back(self) -> None:
+        """Say why the game is over, where another one can be joined."""
         self.scene_manager.get_scene("Join").message = self.session.ended if self.session is not None else ""
         self.scene_manager.change_scene("Join", **light())
 
