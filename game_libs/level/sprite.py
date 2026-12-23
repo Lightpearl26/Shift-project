@@ -50,6 +50,7 @@ class SpriteSheet:
     animation_nb_frames: int
     frame_duration: float = 0.15
     centered: bool = False                                          # on the entity, else from its top-left corner
+    standing: bool = False                                          # in the middle, its feet at the bottom
     looks: tuple[str, ...] = ()                                     # names of its rows, for the scripts
     light_boxes: tuple[tuple[int, int, int, int], ...] = ()         # by row, x y w h in the frame: only for the shadow
     light: dict | None = None                                       # it shines: see rendering.scenery
@@ -69,6 +70,7 @@ class SpriteSheet:
             animation_nb_frames=data["animation_nb_frames"],
             frame_duration=data.get("frame_duration", 0.15),
             centered=bool(data.get("centered", False)),
+            standing=bool(data.get("standing", False)),
             looks=tuple(str(look) for look in data.get("looks", ())),
             light_boxes=tuple(tuple(box) for box in data.get("light_boxes", ())),
             light=data.get("light")
@@ -81,6 +83,13 @@ class SpriteSheet:
         if str(look).isdecimal() and (int(look) + 1) * self.frame_height <= self.image.size[1]:
             return int(look)
         raise ValueError(f"the image {self.name} has no look {look}")
+
+    def offset(self, width: float, height: float) -> tuple[int, int]:
+        """From the top-left corner of an entity of this size to that of its picture."""
+        if not self.centered and not self.standing:
+            return 0, 0
+        down = round(height) - self.frame_height
+        return (round(width) - self.frame_width) // 2, down if self.standing else down // 2
 
     def light_box(self, eid: int, engine: Engine, flipped: bool) -> tuple[int, int, int, int] | None:
         """What stops the light in the frame shown (x, y, w, h). None: the whole hitbox does."""

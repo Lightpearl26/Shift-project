@@ -19,7 +19,7 @@ from game_libs.header import ComponentTypes as C
 from game_libs.level_session import LevelSession
 from game_libs.rendering.reading_view import pages
 
-from .helpers_scene import DT, listen, pos, run
+from .helpers_scene import DT, HALF, TALL, listen, pos, run
 from .test_perils import hands          # noqa: F401 (fixture)
 from .test_pulse import press
 
@@ -246,14 +246,14 @@ def test_nine_tiles_from_the_ground(hands) -> None:
 
 
 def test_fourteen_tiles_from_the_top_of_a_jump(hands) -> None:
-    room = Room(hands, 4, x=26)
+    room = Room(hands, 4, x=25.5 + HALF / TILE)         # against the edge of what is up there
     room.hands.down = {"JUMP"}
     high = room.rise()
     room.hands.down = set()
-    room.pulse(26, high + 1.2)
+    room.pulse(room.where()[0], high + 1.2)
     assert room.rise() < 3
     room.hold(1.2, "LEFT")
-    assert room.where()[1] == pytest.approx(3, abs=0.1)
+    assert room.where()[1] == pytest.approx(3.5 - TALL / 2 / TILE, abs=0.1)
 
 
 def test_what_the_impulse_breaks_and_what_stops_it(hands) -> None:

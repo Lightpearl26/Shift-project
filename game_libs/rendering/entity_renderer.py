@@ -90,9 +90,8 @@ class EntityRenderer:
             return
         if entity.eid in engine.timers:
             draw_time(gfx, *engine.timers[entity.eid][:2], hitbox.rect)
-        if sprite.centered:
-            x += (round(hitbox.size[0]) - frame[2]) // 2
-            y += (round(hitbox.size[1]) - frame[3]) // 2
+        across, down = sprite.offset(*hitbox.size)
+        x, y = x + across, y + down
         gfx.track_motion(entity.eid, x, y, *frame[2:])
         state = engine.get_component(entity.eid, C.STATE)
         gfx.draw_image(sprite.image, x, y, src=frame, alpha=OUT if state and state.has_flag("FREEZED") else 1.0,

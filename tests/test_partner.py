@@ -38,8 +38,8 @@ from editor.model import EditorModel
 from editor.storage import Storage
 from editor.validation import check
 
-from .helpers_scene import (CAVE_HERO, FLOOR_Y, HERO, LEVER, Hands, entity, forget_prison, memory, open_prison, pos, run,
-                            until, write_cave, write_prison)
+from .helpers_scene import (CAVE_HERO, FLOOR_Y, HERO, LEVER, STANDING, Hands, entity, forget_prison, memory,
+                            open_prison, pos, run, until, write_cave, write_prison)
 
 pytestmark = pytest.mark.gpu
 
@@ -136,7 +136,7 @@ def test_the_hero_left_does_not_go_on(hands) -> None:
     run(session, 0.1)
     session.swap()
     run(session, 1.5)
-    assert abs(pos(session, "player")[1] - FLOOR_Y) <= 1
+    assert abs(pos(session, "player")[1] - STANDING) <= 1
     x = pos(session, "player")[0]
     run(session, 1)
     assert abs(pos(session, "player")[0] - x) < 2

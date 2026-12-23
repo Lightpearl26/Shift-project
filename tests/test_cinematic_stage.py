@@ -24,8 +24,8 @@ from game_libs.header import ComponentTypes as C
 from game_libs.managers.audio import AudioManager
 from game_libs.navigation import service
 
-from .helpers_scene import (BARS, COMPANION, FLOOR_Y, HERO, actor, entity, evasion, forget_prison, open_prison,
-                            passage, run, scene)
+from .helpers_scene import (BARS, COMPANION, FLOOR_Y, HERO, STANDING, actor, entity, evasion, forget_prison,
+                            open_prison, passage, run, scene)
 
 pytestmark = pytest.mark.gpu
 
@@ -70,7 +70,7 @@ def test_show_places_actors_and_camera() -> None:
     stage.show(2.5)
     assert not state.has_flag("WALKING") and pos(session, "e1") == (500, FLOOR_Y)
     run(session, 0.5)
-    assert pos(session, "e1") == (500, FLOOR_Y) and pos(session, "player") == HERO
+    assert pos(session, "e1") == (500, FLOOR_Y) and pos(session, "player") == (HERO[0], STANDING)
 
 
 def test_going_back_gives_everything_back() -> None:

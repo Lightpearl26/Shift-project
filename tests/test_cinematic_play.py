@@ -22,8 +22,8 @@ from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
 from game_libs.navigation import service
 
-from .helpers_scene import (BARS, COMPANION, DT, FLOOR_Y, HERO, Hands, actor, answer, asks, choice_scene, entity,
-                            evasion, forget_prison, hold, open_prison, passage, run, scene, to_choice)
+from .helpers_scene import (BARS, COMPANION, DT, FLOOR_Y, HERO, STANDING, Hands, actor, answer, asks, choice_scene,
+                            entity, evasion, forget_prison, hold, open_prison, passage, run, scene, to_choice)
 
 pytestmark = pytest.mark.gpu
 IDLE = entity(*COMPANION, "e1", None)
@@ -95,7 +95,7 @@ def test_the_scene_of_the_level_starts_with_it(hands) -> None:
     run(session, DT)
     assert session.cinematic.t == 0 and session.cinematic.black == 1
     run(session, 0.5)
-    assert pos(session, "player") == HERO and pos(session, "e1")[0] < COMPANION[0]
+    assert pos(session, "player") == (HERO[0], STANDING) and pos(session, "e1")[0] < COMPANION[0]
 
 
 def test_without_scenes(hands) -> None:
@@ -141,7 +141,7 @@ def test_the_hero_lands_first(hands) -> None:
     run(session, 0.1)
     assert session.cinematic.t < 0 and session.cinematic.active
     run(session, 1.8)
-    assert session.cinematic.t >= 0 and pos(session, "player")[1] == FLOOR_Y
+    assert session.cinematic.t >= 0 and pos(session, "player")[1] == STANDING
 
 
 def test_the_hero_is_not_waited_for_ever(hands) -> None:
@@ -184,7 +184,7 @@ def test_the_last_press_does_not_jump(hands) -> None:
     while session.cinematic is not None:
         run(session, DT)
     run(session, 0.5)
-    assert pos(session, "player") == HERO
+    assert pos(session, "player") == (HERO[0], STANDING)
     hands.down = set()
     run(session, 0.1)
     hands.down = {"JUMP"}

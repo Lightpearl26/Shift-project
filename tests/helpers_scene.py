@@ -11,6 +11,8 @@ ________________________________________________________________________________
 """
 
 # import built-in modules
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 
@@ -30,6 +32,9 @@ WIDTH, HEIGHT = 60, 26                              # larger than the screen
 FLOOR_Y = 24 * 48 - 24                              # centre of what stands on the floor
 HERO, COMPANION = (144, FLOOR_Y), (1200, FLOOR_Y)
 CAVE_HERO = (600, FLOOR_Y)
+KAEL = json.loads(Path("assets/blueprints/player.json").read_text(encoding="utf-8"))["overrides"]["Hitbox"]
+HALF, TALL = KAEL["width"] // 2, KAEL["height"]     # px: his size may be tuned without changing the tests
+STANDING = FLOOR_Y + 24 - TALL // 2                 # his centre, once on the floor
 BARS = [[8, y, -1] for y in range(1, 24)]           # cells removed when the bars open
 FOLLOW = "page:\n    condition: True\n    commands:\n        move_to player\n"
 SPEECH = ('<dialog "evasion">\n    <paragraph>\n        Te voila enfin !\n    </paragraph>\n'

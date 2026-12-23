@@ -27,7 +27,7 @@ from game_libs.managers.display import DisplayManager as D
 from game_libs.managers.event import EventManager, KeyState
 from game_libs.rendering.level_renderer import LevelRenderer
 
-from .helpers_scene import CAVE_HERO, DT, FLOOR_Y, entity, listen, open_prison, pos, run, until
+from .helpers_scene import CAVE_HERO, DT, FLOOR_Y, HALF, STANDING, TALL, entity, listen, open_prison, pos, run, until
 from .test_perils import begun_again, hands, shared, sora, spikes, thing        # noqa: F401 (hands: fixture)
 
 pytestmark = pytest.mark.gpu
@@ -208,7 +208,7 @@ def test_a_ceiling_stops_the_hero(hands) -> None:
     for x in range(X // 48 - 5, X // 48 + 6):
         session.level.tilemap.grid[-9][x] = 0
     press(session)
-    assert climb(session) < 100 and pos(session, "player")[1] == FLOOR_Y
+    assert climb(session) < 100 and pos(session, "player")[1] == STANDING
 
 
 def test_a_wall_along_the_way_does_not_hold_the_hero(hands) -> None:
@@ -223,7 +223,7 @@ def test_the_hero_does_not_go_through_what_is_cracked(hands) -> None:
     session = shared(sora(X - 60, FLOOR_Y), named("Mur_fissure", X + 260, FLOOR_Y - 24), hero=(X, FLOOR_Y))
     press(session)
     run(session, 1.5)
-    assert X + 50 < pos(session, "player")[0] <= X + 260 - 48
+    assert X + 50 < pos(session, "player")[0] <= X + 260 - 24 - HALF
 
 
 def test_the_hero_still_plays_after_it(hands) -> None:
@@ -399,7 +399,7 @@ def test_what_is_cracked_stops_both(hands) -> None:
     session = shared(sora(700, FLOOR_Y), named("Mur_fissure", 900, FLOOR_Y - 24), hero=CAVE_HERO)
     hands.down, session.partner_keys = {"RIGHT"}, {"RIGHT": KeyState.HELD}
     run(session, 3)
-    assert pos(session, "player")[0] <= 853 and pos(session, "sora")[0] <= 865
+    assert pos(session, "player")[0] <= 877 - HALF and pos(session, "sora")[0] <= 865
     press(session)
     assert not there(session)
     session.partner_keys = {"RIGHT": KeyState.HELD}
@@ -444,7 +444,7 @@ def test_a_big_block_falling_crushes(hands) -> None:
 def test_a_block_falling_does_not(hands) -> None:
     session = shared(sora(300), named("pushable_block", X, FLOOR_Y - 400), hero=(X, FLOOR_Y))
     run(session, 2)
-    assert session.travel is None and pos(session, "it")[1] == pytest.approx(FLOOR_Y - 48, abs=2)
+    assert session.travel is None and pos(session, "it")[1] == pytest.approx(FLOOR_Y - TALL, abs=2)
 
 
 def test_sora_is_stunned_under_a_big_block(hands) -> None:

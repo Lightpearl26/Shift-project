@@ -112,14 +112,16 @@ def test_a_body_leaves_a_shadow_away_from_the_torch(dm, level) -> None:
 def test_kael_stops_the_light_with_his_silhouette_not_his_hitbox(level) -> None:
     move(level, 1000, 888)
     engine, eid = level.engine, level.player.eid
+    size = engine.get_component(eid, C.HITBOX).rect.size
     LevelRenderer.update(level)
     engine.get_component(eid, C.XDIRECTION).value = 1
     kael = scenery.bodies(level, 1.0)[1][-1]
     box = engine.get_component(eid, C.HITBOX).rect
     assert box.left < kael.left and kael.right < box.right and kael.w <= 24 and kael.bottom == box.bottom
+    assert abs(kael.centerx - box.centerx) <= 2         # drawn in the middle of it, the feet on the floor
     engine.get_component(eid, C.XDIRECTION).value = -1
     assert scenery.bodies(level, 1.0)[1][-1].left - box.left == box.right - kael.right
-    assert engine.get_component(eid, C.HITBOX).rect.size == (48, 48)        # the game keeps its own
+    assert engine.get_component(eid, C.HITBOX).rect.size == size        # the game keeps its own
     assert scenery.bodies(level, 1.0)[1][0].w == 96                         # a block is as wide as it looks
 
 

@@ -25,7 +25,7 @@ from game_libs.managers.cinematic import CinematicManager
 from game_libs.managers.dialog import DialogManager
 from game_libs.managers.event import KeyState
 
-from .helpers_scene import CAVE_HERO, DT, FLOOR_Y, entity, memory, open_prison, pos, run, until
+from .helpers_scene import CAVE_HERO, DT, FLOOR_Y, HALF, entity, memory, open_prison, pos, run, until
 from .test_pulse import picture
 from .test_perils import begun_again, hands, shared, sora, spikes       # noqa: F401 (hands: fixture)
 from .test_pulse import big, named, press
@@ -201,7 +201,7 @@ def test_a_key_opens_one_door_of_its_colour_for_good(hands) -> None:
     session = open_prison(key(HX + 60), locked(x=HX + 200), locked(x=X, id="e"), hero=CAVE_HERO)
     hands.down = {"RIGHT"}
     run(session, 2)
-    assert session.level.items == [("cle", "rouge")] and pos(session, "player")[0] <= HX + 164 and height(session) == 96
+    assert session.level.items == [("cle", "rouge")] and pos(session, "player")[0] <= HX + 188 - HALF and height(session) == 96
     hands.down = set()
     act(session, hands)
     run(session, 1)
@@ -240,7 +240,7 @@ def test_a_closed_door_stops_both(hands) -> None:
     session = shared(sora(900, FLOOR_Y), door(), hero=(900, FLOOR_Y))
     hands.down, session.partner_keys = {"RIGHT"}, {"RIGHT": KeyState.HELD}
     run(session, 2)
-    assert pos(session, "player")[0] <= X - 36 and X - 60 < pos(session, "sora")[0] < X
+    assert pos(session, "player")[0] <= X - 12 - HALF and X - 60 < pos(session, "sora")[0] < X
 
 
 def test_an_open_door_lets_both_go(hands) -> None:
@@ -264,12 +264,12 @@ def test_a_door_stops_the_impulse(hands, opened) -> None:
 @pytest.mark.parametrize("gap", [0, 7, 15, 30])
 @pytest.mark.parametrize("up", [0, 40])
 def test_the_impulse_sends_nobody_through_a_door(hands, side, gap, up) -> None:
-    x = X + side * (36 + gap)
+    x = X + side * (12 + HALF + gap)
     session = shared(sora(x + side * 60, FLOOR_Y - up / 2), door(), hero=(x, FLOOR_Y - up))
     press(session)
     for _ in range(30):
         run(session, DT)
-        assert side * (pos(session, "player")[0] - X) >= 34
+        assert side * (pos(session, "player")[0] - X) >= 10 + HALF
     session = shared(sora(X - 40, FLOOR_Y), door(), hero=(X - 200, FLOOR_Y))
     session.engine.get_component(session.level.find("sora").eid, C.VELOCITY).value.x = 1500
     run(session, 0.3)
@@ -322,10 +322,10 @@ def test_a_door_stuns_sora(hands) -> None:
 def test_the_edge_of_a_door_only_pushes(hands, side) -> None:
     session = open_prison(lever(), door("l"), hero=CAVE_HERO)
     closing(session)
-    put(session, "player", X + side * 28, FLOOR_Y)
+    put(session, "player", X + side * (4 + HALF), FLOOR_Y)
     run(session, 1)
     assert session.travel is None and height(session) == 96
-    assert side * (pos(session, "player")[0] - X) >= 36
+    assert side * (pos(session, "player")[0] - X) >= 12 + HALF
 
 
 # ----- Scenes and scripts ----- #

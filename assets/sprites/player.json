@@ -5,6 +5,7 @@
   "frame_height": 48,
   "animation_nb_frames": 4,
   "frame_duration": 0.15,
+  "standing": true,
   "light_boxes": [
     [16, 1, 14, 47],
     [17, 1, 14, 47],
