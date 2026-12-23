@@ -44,6 +44,9 @@ def push_block_action(eid, engine, level, dt, **kwargs):
     block_mass = engine.get_component(eid, C.MASS)
     block_collision = engine.get_component(eid, C.ENTITYCOLLISION)
     block_state = engine.get_component(eid, C.STATE)
+    pulsed = engine.get_component(eid, C.PULSED)
+    if pulsed is not None and pulsed.flying:        # the impulse has thrown it
+        return
     if not block_collision.collided_entities:
         block_vel.x = 0.0
         block_state.remove_flag("MOVING")

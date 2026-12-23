@@ -495,11 +495,12 @@ class Leak(Component):
 @dataclass
 class Pulsed(Component):
     """
-    Block that the impulse of Sora sends away on the ground
+    Block that the impulse of Sora sends away: it slides, or is thrown when that comes from below
     """
     distance: float = 192.0         # px
     left: float = 0.0               # still to go, to the left when negative
     goal: Optional[int] = None      # where it should be after the last tick: elsewhere, something stopped it
+    flying: bool = False            # thrown, and not back on the ground yet
 
 
 @dataclass

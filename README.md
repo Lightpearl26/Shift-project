@@ -56,8 +56,8 @@ When Kael touches spikes or falls out of the map, the level starts again from it
 that opens it; the pause menu does the same on demand. Sora is only stunned for a moment. The level
 « Mecaniques » shows each mechanic.
 
-Sora has an impulse (Space, or X on a gamepad): it launches Kael, sends the blocks away and breaks what is
-cracked, then recharges for 8 seconds. An icon in the corner shows when it is ready, and its key. Kael, Sora
+Sora has an impulse (Space, or X on a gamepad): it launches Kael, sends the blocks away (up, from below) and breaks what is
+cracked, then recharges for 2 seconds. An icon in the corner shows when it is ready, and its key. Kael, Sora
 and the menus each have their own keys, for the keyboard and for the gamepad, in the options.
 
 Kael works levers with Action, and weighs on plates, as blocks do; both open doors. Some levers come back

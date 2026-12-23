@@ -10,11 +10,14 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import built-in modules
+from random import Random
+
 # import external modules
 import pytest
 
 # import game_libs
-from game_libs import config, partner, pulse
+from game_libs import config, partner, pulse, teleport
 from game_libs.cinematic.stage import move
 from game_libs.geometry import Vector2
 from game_libs.header import ComponentTypes as C
@@ -242,6 +245,113 @@ def test_a_block_slides(hands, make, far, side) -> None:
     assert pos(session, "it")[0] - X == pytest.approx(side * far, abs=2)
 
 
+def thrown(session, seconds: float = 2) -> tuple[float, float]:
+    """The impulse, then how far to the right and how high the block goes."""
+    first = pos(session, "it")
+    press(session)
+    top = pos(session, "it")[1]
+    for _ in range(round(seconds / DT)):
+        run(session, DT)
+        top = min(top, pos(session, "it")[1])
+    return pos(session, "it")[0] - first[0], first[1] - top
+
+
+def small(x: float, y: float = FLOOR_Y) -> dict:
+    return named("pushable_block", x, y)
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+def test_from_below_a_block_is_thrown(hands, side) -> None:
+    far = {}
+    for make, middle in ((small, FLOOR_Y), (big, FLOOR_Y - 24)):
+        session = shared(sora(X - side * 12, middle + 12), make(X), hero=CAVE_HERO)
+        run(session, DT)
+        across, high = thrown(session)
+        assert across * side > 40 and high > 30
+        assert pos(session, "it")[1] == middle              # and back on the floor
+        assert session.engine.get_component(session.level.find("it").eid, C.VELOCITY).x == 0
+        far[make] = across * side, high
+    assert 1.5 < far[small][0] / far[big][0] < 3 and 1.5 < far[small][1] / far[big][1] < 3
+
+
+def test_right_below_a_block_goes_straight_up(hands) -> None:
+    session = shared(sora(X, FLOOR_Y + 12), small(X), hero=CAVE_HERO)
+    run(session, DT)
+    across, high = thrown(session)
+    assert across == 0 and high == pytest.approx(192, abs=30)
+
+
+def test_from_above_the_ground_holds_a_block(hands) -> None:
+    moved = []
+    for x, y in ((X, FLOOR_Y - 90), (X - 50, FLOOR_Y - 100), (X - 90, FLOOR_Y - 10)):
+        session = shared(sora(x, y), small(X), hero=CAVE_HERO)
+        run(session, DT)
+        across, high = thrown(session)
+        assert high == 0
+        moved.append(across)
+    assert moved[0] == 0 < moved[1] < 120 and moved[2] == pytest.approx(192, abs=2)
+
+
+def test_a_falling_block_is_sent_away(hands) -> None:
+    session = shared(sora(X - 90, FLOOR_Y - 400), small(X, FLOOR_Y - 400), hero=CAVE_HERO)
+    across, _ = thrown(session)
+    assert across > 100 and pos(session, "it")[1] == FLOOR_Y
+
+
+def test_a_block_jumps_on_a_step(hands) -> None:
+    session = shared(sora(X - 12, FLOOR_Y + 12), small(X), hero=CAVE_HERO)
+    for x in range(X // 48 + 2, X // 48 + 12):
+        session.level.tilemap.grid[-3][x] = 0
+    run(session, DT)
+    across, _ = thrown(session)
+    assert across > 40 and pos(session, "it")[1] == FLOOR_Y - 48
+
+
+def test_a_thrown_block_stops_at_a_wall(hands) -> None:
+    session = shared(sora(X - 12, FLOOR_Y + 12), small(X), hero=CAVE_HERO)
+    for row in session.level.tilemap.grid:
+        row[X // 48 + 2] = 0
+    run(session, DT)
+    thrown(session)
+    assert pos(session, "it") == ((X // 48 + 2) * 48 - 24, FLOOR_Y)
+
+
+def test_under_a_ceiling_a_block_slides(hands) -> None:
+    session = shared(sora(X - 12, FLOOR_Y + 12), small(X), hero=CAVE_HERO)
+    for x in range(X // 48 - 6, X // 48 + 12):
+        session.level.tilemap.grid[-4][x] = 0
+    run(session, DT)
+    across, high = thrown(session)
+    assert across > 40 and high == 0
+
+
+def test_a_big_block_thrown_can_crush(hands) -> None:
+    session = shared(sora(X, FLOOR_Y + 12), big(X), hero=(X - 120, FLOOR_Y))
+    run(session, DT)
+    press(session)
+    run(session, 0.25)
+    teleport.at_once(session.level, session.level.player.eid, (X, FLOOR_Y))
+    until(session, lambda: session.travel is not None, 2)
+
+
+def test_blocks_thrown_together_enter_nothing(hands) -> None:
+    piled = [small(X + 48 * x, FLOOR_Y - 48 * y) | {"id": f"b{x}{y}"} for x in range(4) for y in range(3)]
+    session = shared(sora(300), *piled, big(X - 96), hero=CAVE_HERO)
+    level, engine, chance = session.level, session.engine, Random(5)
+    run(session, DT)
+    blocks = [entity.eid for entity in level.entities if engine.has_component(entity.eid, C.PULSED)]
+    for _ in range(40):
+        x, y = engine.get_component(chance.choice(blocks), C.HITBOX).pos
+        move(level, partner.find(level).eid, (x + chance.uniform(-40, 40), y + 12))
+        level.recharge.clear()
+        press(session)
+        for _ in range(chance.choice((3, 12))):
+            run(session, DT)
+            rects = [engine.get_component(eid, C.HITBOX).rect for eid in blocks]
+            assert not any(level.tilemap.colliderect(rect) for rect in rects)
+            assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[:i])
+
+
 def test_a_wall_stops_a_block_for_good(hands) -> None:
     session = shared(sora(X - 80, FLOOR_Y), named("pushable_block", X), hero=CAVE_HERO)
     for row in session.level.tilemap.grid:
@@ -345,7 +455,7 @@ def test_sora_is_stunned_under_a_big_block(hands) -> None:
 
 
 def test_sora_inside_a_big_block_is_not_hurt(hands) -> None:
-    session = shared(sora(X - 20, FLOOR_Y), big(X), hero=CAVE_HERO)
+    session = shared(sora(X - 20, FLOOR_Y - 24), big(X), hero=CAVE_HERO)
     run(session, DT)
     press(session)
     run(session, 1)

@@ -86,7 +86,9 @@ Espace, tout de suite et tout autour de Sora, puis 8 secondes de recharge. **[Fr
 - **Portee :** 3 cases. Un mur ou une porte fermee arrete l'impulsion. **[choix]**
 - **Force :** la meme partout dans la portee, pour que le resultat se devine. **[choix]** Sora sous Kael le lance environ
   deux fois plus haut que son saut. Kael garde un peu de controle en l'air.
-- **Blocs :** ils ne sont pousses que vers la gauche ou la droite, et tombent au bord d'un vide. **[choix]**
+- **Blocs :** ils partent a l'oppose de Sora, comme Kael **[Franck, 2026-12-23]**. A peu pres a la meme hauteur, ils
+  glissent au sol et tombent au bord d'un vide. De plus bas, ils decollent. De plus haut, le sol les retient : ils
+  glissent moins loin, et pas du tout si elle est juste au-dessus. En pleine chute, ils sont devies.
 - **Dessin :** un anneau de lumiere montre exactement la portee.
 - Une impulsion dans le vide se recharge aussi. Recommencer le niveau la rend prete.
 - La recharge ne court pas pendant une cinematique ni une pause.

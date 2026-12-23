@@ -59,15 +59,19 @@ def release(level: Level) -> bool:
     for eid in touched:
         place = Vector2(engine.get_component(eid, C.HITBOX).pos)
         if eid == level.player.eid:
-            way = place - centre
-            pushes.launch(level, eid, way * (1 / way.length()) if way.length() > 1 else Vector2(0, -1))
+            pushes.launch(level, eid, away(centre, place))
         elif engine.has_component(eid, C.CRACKED):
             engine.absent.add(eid)
             AudioManager.play_se("Crate_Break", position=tuple(place))
         elif engine.has_component(eid, C.PULSED):
-            facing = engine.get_component(sora, C.XDIRECTION)
-            pushes.slide(level, eid, (place.x - centre.x) or (facing.value if facing else 1))
+            pushes.throw(level, eid, away(centre, place))
     return True
+
+
+def away(centre: Vector2, place: Vector2) -> Vector2:
+    """Where the impulse sends what is at a place: a vector of length 1, up when Sora is right there."""
+    way = place - centre
+    return way * (1 / way.length()) if way.length() > 1 else Vector2(0, -1)
 
 
 def reaches(level: Level, centre: Vector2, rect: Rect) -> bool:
