@@ -851,3 +851,27 @@ def test_a_distance_that_action_never_reaches(model) -> None:
     problem = _find(model, "Action")
     assert not problem.blocking and problem.entity == 2
     assert problem.message.endswith("ne repondra jamais a la touche Action : sa distance doit etre plus grande que 0.")
+
+
+# ----- States ----- #
+def test_a_state_without_effect_is_told(model, root) -> None:
+    (root / "assets/ai_scripts/does.ai").write_text(
+        "page:\n    condition: has_flag(SLOWED)\n    commands:\n        change_state HURTED add\n", encoding="utf-8")
+    model.set_behaviour(0, "does")
+    assert not _find(model, "L'etat « HURTED » n'a aucun effet.").blocking
+    assert _find(model, "L'etat « SLOWED » n'a aucun effet.").script == ("does", (0,))
+
+
+def test_a_state_asked_of_a_lever_is_told(model, root) -> None:
+    (root / "assets/ai_scripts/does.ai").write_text(
+        "page:\n    condition: True\n    commands:\n        change_state FREEZED add\n", encoding="utf-8")
+    (root / "assets/blueprints/Levier.json").write_text(Path("assets/blueprints/Levier.json").read_text(encoding="utf-8"),
+                                                        encoding="utf-8")
+    rank = model.add_entity("Levier", 216, 264)
+    model.set_behaviour(rank, "does")
+    problem = _find(model, "n'a pas d'etats")
+    assert problem.message == "« Levier » n'a pas d'etats : « Ajouter l'etat FREEZED » n'y fait rien."
+    assert problem.entity == rank and not problem.blocking
+    model.set_behaviour(rank, None)
+    model.set_behaviour(0, "does")
+    assert not any("d'etats" in one.message for one in check(model))

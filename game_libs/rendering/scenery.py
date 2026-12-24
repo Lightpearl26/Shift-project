@@ -26,6 +26,7 @@ import numpy as np
 import pyvkgame as pv
 
 # import game_libs
+from ..ecs_core.pushes import is_solid
 from ..geometry import Rect
 from ..header import ComponentTypes as C
 from .tilemap_renderer import TilemapRenderer
@@ -135,7 +136,8 @@ def bodies(level: Level, ahead: float) -> tuple[list[Rect], list[Rect]]:
         x, y = EntityRenderer.place(entity.eid, hitbox, ahead)
         rect = Rect(x, y, *hitbox.rect.size)
         if any(engine.has_component(entity.eid, kind) for kind in (C.CRACKED, C.SLIDE)):
-            walls.append(rect)
+            if is_solid(engine, entity.eid):
+                walls.append(rect)
         elif engine.has_component(entity.eid, C.MASS):
             xdir = engine.get_component(entity.eid, C.XDIRECTION)
             flipped = xdir is not None and xdir.value < 0

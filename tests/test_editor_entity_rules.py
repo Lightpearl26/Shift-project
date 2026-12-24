@@ -112,3 +112,9 @@ def test_advanced() -> None:
     assert "CameraFollow : deadzone = [336, 192]" in lines
     assert "Foo : a = 1" in lines and "Hitbox : depth = 3" in lines
     assert not any("width" in line or line.startswith("Mass") for line in lines)
+
+
+def test_the_two_properties_are_shown_apart() -> None:
+    assert effective(blueprint("Levier"), {}, "Properties") == {"flags": 1}
+    assert effective(blueprint("TestAI"), {}, "Properties") == {"flags": 0}
+    assert not any("Properties" in line for line in advanced(blueprint("Levier"), {}))

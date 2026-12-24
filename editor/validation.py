@@ -20,12 +20,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from os.path import basename
 from pathlib import PurePath
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Iterator
 
 # import game_libs
 from game_libs import config
 from game_libs.dialog.parser import ChoiceBlock, DialogError, parse_dialog_blocks
 from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES, MAX_ROWS
+from game_libs.ecs_core.ai.vocabulary import IDLE_STATES
 from game_libs.reading import HINT
 
 # import editor
@@ -36,7 +37,7 @@ from .model import PLAYER, Document, EditorModel, tile_size
 from .scene_checks import SOUNDS, check_levels, check_scene
 from .script_model import CHANGES
 from .scripts import Needs, ScriptError, linked, needs, points, settings, switches
-from .sentences import block_text, incomplete
+from .sentences import block_text, condition_words, incomplete
 from .speech import Speech, answers_in, finder, gotos, paragraphs, read as read_speeches
 from .storage import StorageError
 
@@ -85,6 +86,22 @@ def asks_action(condition: Condition) -> bool:
     return any(one.type == "action_pressed" for one in conditions(condition))
 
 
+def _states(script: Script) -> Iterator[tuple[str, str, Path]]:
+    """Each state that a behaviour looks at or changes: the state, the sentence, and where it is."""
+    for rank, situation in enumerate(script.situations):
+        looked = [(situation.condition, (rank,))]
+        for block in walk(situation.blocks):
+            path = path_of(script, block)
+            if block.cmd == "change_state":
+                yield str(block.params.get("flag")), block_text(block, script.args), path
+            elif block.condition is not None:
+                looked.append((block.condition, path))
+        for condition, path in looked:
+            for one in conditions(condition):
+                if one.type == "has_flag":
+                    yield str(one.params.get("flag")), condition_words(one, script.args), path
+
+
 class _Checker:
     """One check of a level; files are read once."""
 
@@ -106,6 +123,7 @@ class _Checker:
         self._files: dict[tuple[str, str], dict | str] = {}
         self._scripts: dict[tuple[str, str], Needs | None] = {}
         self._lists: dict[str, list[str]] = {}
+        self._flags: dict[str, list[tuple[str, str, Path]]] = {}    # what behaviours say about states
         self._tilesets: dict[str, dict] = {}    # those that can be used
 
     def run(self, opened: str | None, scene: str | None) -> list[Problem]:
@@ -238,7 +256,7 @@ class _Checker:
         shown = f"« {display_name(name, blueprint)} »"
         if "AI" in blueprint.get("components", ()):
             self._behaviour(effective(blueprint, entity.get("overrides") or {}, "AI"),
-                            capabilities(blueprint), shown, found, tiles)
+                            capabilities(blueprint), shown, found, tiles, "State" in blueprint["components"])
         if "Exit" in blueprint.get("components", ()):
             level = str(effective(blueprint, entity.get("overrides") or {}, "Exit")["level"])
             if level and level not in self.names("level"):
@@ -295,7 +313,7 @@ class _Checker:
             found.block(f"L'image de l'apparence « {name} » est introuvable.")
 
     def _behaviour(self, ai: dict, able: set[str], shown: str, found: _Found,
-                   tiles: list[dict] | None) -> None:
+                   tiles: list[dict] | None, states: bool) -> None:
         name = ai.get("script")
         if ai.get("name", "Idle") == "Idle":
             return
@@ -328,6 +346,9 @@ class _Checker:
         for capability, verb in (("walk", "se deplace"), ("jump", "saute"), ("slide", "coulisse")):
             if capability in needed.capabilities - able and not (capability == "walk" and "fly" in able):
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
+        if not states:
+            for _, words, _ in self._states(str(name), script["text"])[:1]:
+                found.warn(f"{shown} n'a pas d'etats : « {words} » n'y fait rien.")
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
         if needed.deaf:
@@ -376,11 +397,25 @@ class _Checker:
         self._blocks(name, said, script, found)
         return False
 
+    def _states(self, name: str, text: str) -> list[tuple[str, str, Path]]:
+        """What a behaviour says about states: the state, the sentence, and where it is."""
+        if name not in self._flags:
+            try:
+                self._flags[name] = list(_states(read(text)))
+            except Unreadable:
+                self._flags[name] = []
+        return self._flags[name]
+
     def _blocks(self, name: str, said: str, script: Script, found: _Found) -> None:
         kinds = [situation.condition.type for situation in script.situations]
         if "True" in kinds[:-1]:
             found.warn(f"Dans {said}, une situation placee apres « toujours » ne servira jamais.",
                        script=(name, (kinds.index("True") + 1,)))
+        told: set[str] = set()
+        for state, _, path in _states(script):
+            if state in IDLE_STATES and state not in told:
+                told.add(state)
+                found.warn(f"L'etat « {state} » n'a aucun effet.", script=(name, path))
         for situation in script.situations:
             answers = asks_action(situation.condition)
             for block in walk(situation.blocks):

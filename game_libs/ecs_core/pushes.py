@@ -47,6 +47,18 @@ def solid_at(level: Level, rect: Rect, *but: int) -> bool:
         for eid in engine.get_entities_with(C.HITBOX))
 
 
+def occupied(level: Level, eid: int) -> bool:
+    """The hero, Sora or a block is in the place of an entity: it cannot become solid there."""
+    from .. import partner                                  # it imports the engine
+    engine, sora = level.engine, partner.find(level)
+    players = level.player.eid, sora.eid if sora is not None else None
+    rect = engine.get_component(eid, C.HITBOX).rect
+    return any(other != eid and other not in engine.absent
+               and (other in players or engine.has_component(other, C.MASS) and is_solid(engine, other) and not is_alive(engine, other))
+               and engine.get_component(other, C.HITBOX).rect.colliderect(rect)
+               for other in engine.get_entities_with(C.HITBOX))
+
+
 # ----- Launched ----- #
 def launch(level: Level, eid: int, way: Vector2) -> None:
     """Send an entity in a direction, a vector of length 1."""

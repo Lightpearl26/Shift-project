@@ -84,7 +84,8 @@ def reaches(level: Level, centre: Vector2, rect: Rect) -> bool:
 
 def _clear(level: Level, start: Vector2, end: Vector2) -> bool:
     count = max(1, ceil(start.distance_to(end) / RAY))
-    doors = [level.engine.get_component(eid, C.HITBOX).rect for eid in level.engine.active_with(C.SLIDE, C.HITBOX)]
+    doors = [level.engine.get_component(eid, C.HITBOX).rect for eid in level.engine.active_with(C.SLIDE, C.HITBOX)
+             if pushes.is_solid(level.engine, eid)]
     points = [Rect(int(point.x), int(point.y), 1, 1)
               for point in (start.lerp(end, i / count) for i in range(count + 1))]
     return not any(level.tilemap.colliderect(point) or any(door.colliderect(point) for door in doors)

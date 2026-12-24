@@ -458,3 +458,23 @@ def test_name_of_a_point_does_not_hide_the_next_one(level) -> None:
     level.drive.move(5, 5)
     image, (x, y) = level.drive.image().astype(int), (round(n) for n in level.drive.screen(552, 408))
     assert image[y, x][0] > 90              # its handle, not the dark label of the other point
+
+
+def test_boxes_change_the_flags(level) -> None:
+    def flags() -> int:
+        return level.model.value(NEW, "Properties")["flags"]
+
+    _add(level)
+    assert flags() == 0
+    for box, expected in (("ghost", 1), ("float", 3), ("ghost", 2)):
+        _click(level, f"entity:4:{box}")
+        assert flags() == expected
+    level.drive.ctrl("z")
+    assert flags() == 3
+    level.drive.ctrl("z")
+    level.drive.ctrl("z")
+    assert flags() == 0 and "Properties" not in level.model.entity(NEW)["overrides"]
+    level.select_type("TestAI")
+    level.drive.frame(2)
+    _click(level, "type:TestAI:float")
+    assert flags() == 2

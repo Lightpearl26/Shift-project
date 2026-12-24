@@ -83,7 +83,8 @@ def _slide(level: Level, eid: int, door: Slide, dt: float) -> None:
     now, step = box.size[1], ceil(door.full * dt / MOVE)
     opening = door.open
     new = max(min(LIP, door.full), now - step) if opening else min(door.full, now + step)
-    if new > now:
+    solid = pushes.is_solid(level.engine, eid)
+    if new > now and solid:
         new = max(now, _stopped(level, eid, box.rect, new))
     if new == now:
         door.moving = False
@@ -92,7 +93,8 @@ def _slide(level: Level, eid: int, door: Slide, dt: float) -> None:
         _say(level, eid, "Bars_Raise")
     door.moving = True
     if new > now:
-        _press_down(level, eid, Rect(box.rect.x, door.top, box.rect.w, new))
+        if solid:
+            _press_down(level, eid, Rect(box.rect.x, door.top, box.rect.w, new))
         if new == door.full:
             _say(level, eid, "Bars_Hit")
     box.size, box.pos = (box.size[0], new), Vector2(box.pos.x, door.top + new / 2)

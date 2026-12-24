@@ -75,10 +75,12 @@ _LOOK = Param("Apparence", "look", "rouge")
 _VARIABLE = Param("Nom", "variable", "memoire")
 _FLAG = Param("Etat", "choice", "ON_GROUND", choices=tuple((name, name) for name in (
     "ON_GROUND", "WALL_STICKING", "CROUCHING", "HANGING", "WALKING", "RUNNING", "JUMPING", "DASHING",
-    "CLIMBING", "FALLING", "WALL_SLIDING", "FREEZED", "SLOWED", "SHIELDED", "HURTED", "INVISIBLE",
-    "CAN_JUMP", "CAN_MOVE")))
+    "CLIMBING", "FALLING", "WALL_SLIDING", "FREEZED", "CAN_JUMP", "CAN_MOVE")))
+_YES = Param("Oui ou non", "choice", True, choices=((True, "oui"), (False, "non")))
 _SIDE = Param("Cote", "choice", "left", choices=(
     ("left", "un mur a gauche"), ("right", "un mur a droite"), ("top", "le plafond"), ("bottom", "le sol")))
+
+IDLE_STATES: tuple[str, ...] = ("SLOWED", "SHIELDED", "HURTED", "INVISIBLE")     # old scripts may use them: no effect
 
 # ----- Commands ----- #
 COMMANDS: tuple[Phrase, ...] = (
@@ -130,6 +132,10 @@ COMMANDS: tuple[Phrase, ...] = (
            title="Teleporter le joueur ou moi"),
     Phrase("teleport", "Envoyer le joueur au depart de {to}", "Deplacement", {"to": Param("Niveau", "level", "here")},
            {"who": "player", "x": "start"}),
+    Phrase("set_property", "Se laisser traverser : {value}", "Apparence", {"value": _YES}, {"property": "PHASABLE"},
+           title="Se laisser traverser, ou non"),
+    Phrase("set_property", "Flotter : {value}", "Deplacement", {"value": _YES}, {"property": "FLOATING"},
+           title="Flotter, ou non"),
     Phrase("change_state", "{value} l'etat {flag}", ADVANCED, {
         "value": Param("Action", "choice", "add", choices=(("add", "Ajouter"), ("remove", "Retirer"))),
         "flag": _FLAG},
@@ -162,6 +168,8 @@ CONDITIONS: tuple[Phrase, ...] = (
            title="Plusieurs mecanismes sont actifs"),
     Phrase("is_active", "je suis actif", "Decor"),
     Phrase("is_hidden", "je suis invisible", "Decor"),
+    Phrase("has_property", "on peut me traverser", "Decor", fixed={"property": "PHASABLE"}),
+    Phrase("has_property", "je flotte", "Decor", fixed={"property": "FLOATING"}),
     Phrase("weighed", "le joueur ou un bloc pese sur moi", "Decor"),
     Phrase("touches_player", "le joueur me touche", "Joueur"),
     Phrase("has_item", "le joueur a l'objet {item} {look}", "Joueur", {"item": _ITEM, "look": _LOOK},

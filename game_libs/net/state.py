@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from .. import devices, partner, pulse
 from ..assets_registry import AssetsRegistry
 from ..ecs_core.ai.runtime import LABEL
+from ..ecs_core.components import EntityProperty
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
 from ..reading import HINT, WORDS, Mark
@@ -74,22 +75,37 @@ def _entity(level: Level, entity: EntityData) -> list:
 
 
 def _extra(engine: Engine, eid: int) -> list:
-    """What scripts have changed of an entity and that is seen: [text, hidden], or nothing when it is as usual."""
-    said = [engine.labels.get(eid, ""), int(eid in engine.hidden)]
+    """
+    What scripts have changed of an entity and that is seen: [text, hidden], or nothing when it is as
+    usual. hidden: 1 for that, and 2 for a door or something cracked that lets the light through.
+    """
+    ghost = _is_wall(engine, eid) and _ghost(engine, eid)
+    said = [engine.labels.get(eid, ""), int(eid in engine.hidden) + 2 * ghost]
     return said if any(said) else []
+
+
+def _is_wall(engine: Engine, eid: int) -> bool:
+    return engine.has_component(eid, C.PROPERTIES) and any(engine.has_component(eid, one) for one in (C.SLIDE, C.CRACKED))
+
+
+def _ghost(engine: Engine, eid: int) -> bool:
+    return engine.get_component(eid, C.PROPERTIES).has_all_flags(EntityProperty.PHASABLE)
 
 
 def _show_extra(engine: Engine, eid: int, extra: object) -> None:
     """Put an entity in this state, or ProtocolError."""
     if extra != [] and not (isinstance(extra, list) and len(extra) == 2 and type(extra[1]) is int
-                            and extra[1] in (0, 1) and any(extra) and (extra[0] == "" or is_label(extra[0]))):
+                            and extra[1] in range(4) and any(extra) and (extra[0] == "" or is_label(extra[0]))):
         raise ProtocolError("not what an entity shows")
     text, hidden = extra or ("", 0)
     if text:
         engine.labels[eid] = text
     else:
         engine.labels.pop(eid, None)
-    (engine.hidden.add if hidden else engine.hidden.discard)(eid)
+    (engine.hidden.add if hidden & 1 else engine.hidden.discard)(eid)
+    if _is_wall(engine, eid):
+        props = engine.get_component(eid, C.PROPERTIES)
+        (props.add_flag if hidden & 2 else props.remove_flag)(EntityProperty.PHASABLE)
 
 
 def is_label(text: object) -> bool:

@@ -37,12 +37,15 @@ _CAPABILITIES: dict[str, tuple[str, str, dict]] = {
     "slide": ("Coulisse, comme une porte", "Slide", {}),
 }
 CAPABILITIES: dict[str, str] = {name: label for name, (label, *_) in _CAPABILITIES.items()}
+# property of EntityProperty -> (end of its id, name shown)
+PROPERTIES: dict[int, tuple[str, str]] = {1: ("ghost", "Se laisse traverser"), 2: ("float", "Flotte")}
 # values an entity has when neither it nor its type say them
 _DEFAULTS: dict[str, dict] = {
     "Hitbox": {"width": 0, "height": 0},
     "Mass": {"value": 1.0},
     "Walk": {"run_speed": config.RUN_SPEED},
     "Exit": {"level": ""},
+    "Properties": {"flags": 0},
 }
 # what the panels show; the rest is listed by advanced()
 _SHOWN: dict[str, frozenset[str]] = {
@@ -51,6 +54,7 @@ _SHOWN: dict[str, frozenset[str]] = {
     "Walk": frozenset(("run_speed",)),
     "AI": frozenset(("name", "script", "args")),
     "Exit": frozenset(("level",)),
+    "Properties": frozenset(("flags",)),
 }
 
 

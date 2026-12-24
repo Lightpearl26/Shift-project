@@ -9,6 +9,10 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import built-in modules
+import json
+from pathlib import Path
+
 # import external modules
 import pytest
 
@@ -36,8 +40,16 @@ def steps(*pages: str) -> str:
                      + "".join(f"        {line}\n" for line in page.split("; ")) for i, page in enumerate(pages))
 
 
+def able(kind: str) -> None:
+    """Give a type a behaviour, when it has none."""
+    data = json.loads(Path(f"assets/blueprints/{kind}.json").read_text(encoding="utf-8"))
+    if "AI" not in data["components"]:
+        AssetsRegistry.set_memory("blueprint", kind, {**data, "components": [*data["components"], "AI"]})
+
+
 def opened(*pages: str, kind: str = "Levier", **options):
     """A game with an entity e1 that does the first page; go() starts another one."""
+    able(kind)
     session = open_prison(entity(900, FLOOR_Y, "e1", "does", kind, **options), scripts={"does": steps(*pages)})
     go(session, 0)
     return session, session.level.find("e1")
@@ -176,7 +188,7 @@ def test_sora_sees_the_image_and_the_hiding(hands) -> None:
     assert theirs.sprite.name == "levier"
 
 
-@pytest.mark.parametrize("extra", [["", 2], ["", "1"], ["", 0], [1, 1], ["Ici"], ["", 1, 0]])
+@pytest.mark.parametrize("extra", [["", 4], ["", "1"], ["", 0], [1, 1], ["Ici"], ["", 1, 0]])
 def test_what_the_network_says_is_checked(hands, extra) -> None:
     session, _ = opened("idle")
     level, shown = mirror(session), capture(session)

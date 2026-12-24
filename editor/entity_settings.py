@@ -30,7 +30,7 @@ from .blocks import title
 from .device_settings import link_rows, mechanism_row
 from .entity_model import PLAYER
 from .entity_panels import sheet_named
-from .entity_rules import CAPABILITIES, advanced, capabilities, effective
+from .entity_rules import CAPABILITIES, PROPERTIES, advanced, capabilities, effective
 from .panels import cinematic_picker, dialog_picker, sound_picker
 from .scripts import NUMBERS, Setting, points
 from .storage import StorageError
@@ -91,6 +91,14 @@ class _Entity:
         """Change the speed."""
         self.model.set_speed(self.index, speed)
 
+    def flags(self) -> int:
+        """Properties."""
+        return int(self.model.value(self.index, "Properties")["flags"])
+
+    def set_flags(self, flags: int) -> None:
+        """Change the properties."""
+        self.model.set_values(self.index, {"Properties": {"flags": flags}}, "Changer les proprietes")
+
     def sprite(self) -> str | None:
         """Name of the image."""
         return self.model.sprite(self.index)
@@ -142,6 +150,14 @@ class _Type:
     def set_speed(self, speed: float) -> None:
         """Change the speed."""
         self.model.set_type_speed(self.type_name, speed)
+
+    def flags(self) -> int:
+        """Properties."""
+        return int(effective(self.base, {}, "Properties")["flags"])
+
+    def set_flags(self, flags: int) -> None:
+        """Change the properties."""
+        self.model.set_type_values(self.type_name, {"Properties": {"flags": flags}}, "Changer les proprietes du type")
 
     def sprite(self) -> str | None:
         """Name of the image."""
@@ -300,6 +316,8 @@ def settings_rows(app: EditorApp, lines: Lines, target: Target) -> None:
     if target.type_name != "player":
         _image_row(app, lines, target)
     _body_rows(app, lines, target)
+    if target.type_name != "player":
+        _property_rows(app, lines, target)
     if isinstance(target, _Type):
         _capability_rows(app, lines, target)
     if isinstance(target, _Entity) and "Exit" in target.base.get("components", ()):
@@ -380,6 +398,16 @@ def _body_rows(app: EditorApp, lines: Lines, target: Target) -> None:
         target.set_speed(speed)
     if own and target.own_speed() and lines.reset(f"{key}:speed", button):
         target.set_speed(app.model.type_speed(target.type_name))
+
+
+def _property_rows(app: EditorApp, lines: Lines, target: Target) -> None:
+    if "Properties" not in target.base.get("components", ()):
+        return
+    flags, (left, right) = target.flags(), cut_left(lines.line(gap=0), lines.area.w * 3 // 5)
+    for place, (value, (name, label)) in zip((left, right), PROPERTIES.items()):
+        new = checkbox(app.ui, f"{target.key}:{name}", place, label, bool(flags & value))
+        if new is not None:
+            target.set_flags(flags | value if new else flags & ~value)
 
 
 def _exit_row(app: EditorApp, lines: Lines, target: _Entity) -> None:

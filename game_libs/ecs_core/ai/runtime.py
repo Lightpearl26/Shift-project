@@ -12,6 +12,7 @@ from typing import Any, TYPE_CHECKING
 from operator import eq, ne, lt, le, gt, ge
 from ... import logger
 from ...geometry import Vector2
+from ...header import ComponentTypes as C
 
 from .registry import AI_CMD_REGISTRY, AI_COND_REGISTRY, ai_command, ai_condition
 from .action import distance_to_player
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from ..engine import Engine
     from ...level.level import Level
     from ...level.entity import EntityData
-    from ..components import Hitbox
+    from ..components import EntityProperty, Hitbox
 
 
 def _cast_literal(value: Any) -> Any:
@@ -324,6 +325,30 @@ def ai_change_state(eid: int, engine: Engine, level: Level, dt: float, flag: str
             state.remove_flag(flag)
         else:
             state.add_flag(flag)
+    return 1
+
+
+def _property(name: Any) -> EntityProperty:
+    from ..components import EntityProperty                 # it imports the scripts
+    if name not in ("PHASABLE", "FLOATING"):
+        raise ValueError(f"unknown property {name}")
+    return EntityProperty[name]
+
+
+@ai_command("set_property")
+def ai_set_property(eid: int, engine: Engine, level: Level, dt: float, property: str, value: bool = True) -> int:
+    """Let the others go through the entity (PHASABLE), or not once nobody is in it; float, or not (FLOATING)."""
+    from ..pushes import occupied
+    flag, on = _property(property), _cast_literal(value) is True
+    if engine.get_component(eid, "Properties") is None:
+        engine.add_component(eid, C.PROPERTIES, {})
+    props = engine.get_component(eid, "Properties")
+    if on:
+        props.add_flag(flag)
+    elif props.has_all_flags(flag):
+        if property == "PHASABLE" and eid not in engine.absent and occupied(level, eid):
+            return 0
+        props.remove_flag(flag)
     return 1
 
 
@@ -724,6 +749,13 @@ def ai_condition_has_flag(eid: int, engine: Engine, level: Level, flag: str) -> 
     if state:
         return state.has_flag(flag)
     return False
+
+
+@ai_condition("has_property")
+def ai_condition_has_property(eid: int, engine: Engine, level: Level, property: str) -> bool:
+    """The entity has a property of set_property."""
+    flag, props = _property(property), engine.get_component(eid, "Properties")
+    return props is not None and props.has_all_flags(flag)
 
 
 @ai_condition("line_of_sight")

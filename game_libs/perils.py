@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 # import game_libs
+from .ecs_core import pushes
 from .geometry import Rect
 from .header import ComponentTypes as C
 
@@ -37,7 +38,8 @@ def shut(level: Level, rect: Rect, *but: int) -> bool:
     """Something that stops even Sora, and is not one of these, is in a rect."""
     engine = level.engine
     return any(engine.get_component(eid, C.HITBOX).rect.colliderect(rect)
-               for kind in (C.SLIDE, C.CRACKED) for eid in engine.active_with(kind, C.HITBOX) if eid not in but)
+               for kind in (C.SLIDE, C.CRACKED) for eid in engine.active_with(kind, C.HITBOX)
+               if eid not in but and pushes.is_solid(engine, eid))
 
 
 def hurt(level: Level, eid: int) -> bool:
