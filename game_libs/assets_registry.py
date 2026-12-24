@@ -55,7 +55,7 @@ from . import config
 from . import logger
 
 # import ai script parser
-from .ecs_core.ai.components import parse_ai_script
+from .ecs_core.ai.components import commands_of, parse_ai_script
 
 # import dialog parser
 from .dialog.parser import parse_dialogs
@@ -324,12 +324,24 @@ class AssetsRegistry:
             level.entities.append(entity)
         level.loaded = len(level.entities)
 
+        cls.prepare(level)
         if nav:
             cls._build_nav(level)
 
         DisplayManager.reset_history()
         logger.info(f"Level [{level_name}] loaded successfully")
         return level
+
+    @classmethod
+    def prepare(cls, level: Level) -> None:
+        """Read now the images that the scripts of a level may ask for: the game does not stop to do it."""
+        for eid in level.engine.get_entities_with(C.AI):
+            for name, kargs in commands_of(level.engine.get_component(eid, C.AI).logic):
+                if name == "show_image" and kargs.get("image") is not None:
+                    try:
+                        cls.load_spritesheet(str(kargs["image"]))
+                    except Exception as e:          # whatever a damaged file causes: said again when it is asked for
+                        logger.warning(f"Image [{kargs['image']}] not prepared: {e}")
 
     @classmethod
     def _build_nav(cls, level: Level) -> None:
@@ -372,9 +384,10 @@ class AssetsRegistry:
 
         logger.info(f"Entity [{entity_blueprint.name}] created with eid {eid}")
         if is_player:
-            return Player(eid, engine, sprite, entity_data.get("overrides", {}), kind=entity_blueprint.name)
+            return Player(eid, engine, sprite, entity_data.get("overrides", {}), kind=entity_blueprint.name,
+                          first_sprite=sprite)
         return EntityData(eid, engine, sprite, entity_data.get("overrides", {}),
-                          str(entity_data.get("id") or ""), entity_blueprint.name)
+                          str(entity_data.get("id") or ""), entity_blueprint.name, sprite)
 
     @classmethod
     def list_assets(cls, asset_type: str) -> list[str]:

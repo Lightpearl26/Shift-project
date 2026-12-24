@@ -18,6 +18,7 @@ KINDS: frozenset[str] = frozenset((
     "sound", "dialog", "cinematic",
     "variable",     # name of something remembered by the entity
     "device", "devices",    # name of an entity that becomes active, or several
+    "image",        # name of an image of the project
     "look",         # row of an image
     "level",        # name of a level, "here" for this one
     "operator", "choice",
@@ -109,7 +110,12 @@ COMMANDS: tuple[Phrase, ...] = (
            title="Donner un objet au joueur"),
     Phrase("take_item", "Reprendre au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK},
            title="Reprendre un objet au joueur"),
-    Phrase("show_look", "Prendre l'apparence {look}", "Objets", {"look": _LOOK}),
+    Phrase("show_image", "Prendre l'image {image}", "Apparence", {"image": Param("Image", "image")}),
+    Phrase("clear_image", "Ne plus avoir d'image", "Apparence"),
+    Phrase("reset_image", "Reprendre l'image du depart", "Apparence"),
+    Phrase("show_look", "Prendre l'apparence {look}", "Apparence", {"look": _LOOK}),
+    Phrase("set_hidden", "Devenir invisible", "Apparence", fixed={"value": True}),
+    Phrase("set_hidden", "Redevenir visible", "Apparence", fixed={"value": False}),
     Phrase("vanish", "Disparaitre", "Objets"),
     Phrase("read", "Faire lire {text}, avec pour Sora l'indice {hint}", "Lecture",
            {"text": Param("Texte", "words"), "hint": Param("Indice pour Sora", "words")}),
@@ -155,6 +161,7 @@ CONDITIONS: tuple[Phrase, ...] = (
         "devices": Param("Mecanismes", "devices")},
            title="Plusieurs mecanismes sont actifs"),
     Phrase("is_active", "je suis actif", "Decor"),
+    Phrase("is_hidden", "je suis invisible", "Decor"),
     Phrase("weighed", "le joueur ou un bloc pese sur moi", "Decor"),
     Phrase("touches_player", "le joueur me touche", "Joueur"),
     Phrase("has_item", "le joueur a l'objet {item} {look}", "Joueur", {"item": _ITEM, "look": _LOOK},

@@ -10,7 +10,7 @@ File infos:
 ___________________________________________________________________________________________________
 Description:
     Renders the entities and the player, interpolated between two logic ticks: their sprite
-    frame when they have one, else their hitbox as a translucent rectangle.
+    frame when they have one. The editor shows the hitbox of the others as a translucent rectangle.
 ___________________________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
@@ -58,19 +58,19 @@ class EntityRenderer:
         return int(px + (cx - px) * alpha), int(py + (cy - py) * alpha)
 
     @classmethod
-    def render(cls, level: Level, gfx: Gfx, alpha: float) -> None:
-        """Render the entities then the player, inside gfx.world()."""
+    def render(cls, level: Level, gfx: Gfx, alpha: float, bare: bool = False) -> None:
+        """Render the entities then the player, inside gfx.world(). bare: show those without an image too."""
         for entity in level.entities:
-            cls._render_entity(entity, level, gfx, alpha, ENTITY_COLOR)
+            cls._render_entity(entity, level, gfx, alpha, ENTITY_COLOR if bare else None)
         if level.player is not None:
-            cls._render_entity(level.player, level, gfx, alpha, PLAYER_COLOR)
+            cls._render_entity(level.player, level, gfx, alpha, PLAYER_COLOR if bare else None)
 
     @classmethod
     def _render_entity(cls, entity: EntityData, level: Level, gfx: Gfx, alpha: float,
-                       color: tuple[int, int, int, int]) -> None:
+                       color: tuple[int, int, int, int] | None) -> None:
         engine = level.engine
         hitbox = engine.get_component(entity.eid, C.HITBOX)
-        if hitbox is None or entity.eid in engine.absent:
+        if hitbox is None or entity.eid in engine.absent or entity.eid in engine.hidden:
             return
         if engine.has_component(entity.eid, C.WATER):       # scenery() draws it
             return
@@ -80,8 +80,9 @@ class EntityRenderer:
         x, y = cls.place(entity.eid, hitbox, alpha)
         sprite = entity.sprite
         if sprite is None:
-            gfx.track_motion(entity.eid, x, y, *hitbox.size)
-            gfx.draw_rect((x, y, *hitbox.size), color)
+            if color is not None:
+                gfx.track_motion(entity.eid, x, y, *hitbox.size)
+                gfx.draw_rect((x, y, *hitbox.size), color)
             return
         xdir = engine.get_component(entity.eid, C.XDIRECTION)
         frame = sprite.get_frame(entity.eid, engine)

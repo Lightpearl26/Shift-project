@@ -97,7 +97,7 @@ def test_sora_sees_the_text(hands) -> None:
     assert level.engine.labels == {}
 
 
-@pytest.mark.parametrize("extra", [["x" * 61], [3], "abc", ["a\nb"], [None]])
+@pytest.mark.parametrize("extra", [["x" * 61, 0], [3, 0], "abc", ["a\nb", 0], [None, 0], ["", 0]])
 def test_a_text_from_the_network_is_checked(hands, extra) -> None:
     session, _ = written("Limites")
     level, shown = mirror(session), capture(session)

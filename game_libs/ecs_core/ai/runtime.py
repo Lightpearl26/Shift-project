@@ -23,6 +23,7 @@ from ...managers.audio import AudioManager
 if TYPE_CHECKING:
     from ..engine import Engine
     from ...level.level import Level
+    from ...level.entity import EntityData
     from ..components import Hitbox
 
 
@@ -376,10 +377,47 @@ def ai_countdown(eid: int, engine: Engine, level: Level, dt: float, duration: fl
     return 1
 
 
+def _data(level: Level, eid: int) -> EntityData:
+    return next(one for one in (level.player, *level.entities) if one.eid == eid)
+
+
+@ai_command("show_image")
+def ai_show_image(eid: int, engine: Engine, level: Level, dt: float, image: Any) -> int:
+    """Take another image, with its usual look. The body keeps its size."""
+    from ...assets_registry import AssetsRegistry           # it imports the engine
+    _data(level, eid).sprite = AssetsRegistry.load_spritesheet(str(image))
+    engine.looks.pop(eid, None)
+    return 1
+
+
+@ai_command("clear_image")
+def ai_clear_image(eid: int, engine: Engine, level: Level, dt: float) -> int:
+    """Have no image: nothing is drawn."""
+    _data(level, eid).sprite = None
+    engine.looks.pop(eid, None)
+    return 1
+
+
+@ai_command("reset_image")
+def ai_reset_image(eid: int, engine: Engine, level: Level, dt: float) -> int:
+    """Take back the image it had when the level started."""
+    entity = _data(level, eid)
+    entity.sprite = entity.first_sprite
+    engine.looks.pop(eid, None)
+    return 1
+
+
+@ai_command("set_hidden")
+def ai_set_hidden(eid: int, engine: Engine, level: Level, dt: float, value: bool = True) -> int:
+    """Be seen or not. A hidden one keeps its image, and is still in the way."""
+    (engine.hidden.add if _cast_literal(value) is True else engine.hidden.discard)(eid)
+    return 1
+
+
 @ai_command("show_look")
 def ai_show_look(eid: int, engine: Engine, level: Level, dt: float, look: Any) -> int:
     """Show a row of its image, by its name in the file of the image or its number."""
-    entity = next(one for one in (level.player, *level.entities) if one.eid == eid)
+    entity = _data(level, eid)
     if entity.sprite is not None:
         engine.looks[eid] = entity.sprite.row_of(look)
     return 1
@@ -615,6 +653,12 @@ def ai_condition_devices_active(eid: int, engine: Engine, level: Level, any: boo
 def ai_condition_is_active(eid: int, engine: Engine, level: Level) -> bool:
     """The entity is active."""
     return eid in engine.switched
+
+
+@ai_condition("is_hidden")
+def ai_condition_is_hidden(eid: int, engine: Engine, level: Level) -> bool:
+    """The entity is hidden by set_hidden."""
+    return eid in engine.hidden
 
 
 @ai_condition("weighed")

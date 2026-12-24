@@ -142,7 +142,7 @@ class Viewport:
                 TilemapRenderer.render(shown, gfx, self._camera(), parallax_camera=self._game_camera(shown))
                 self._hide_outside(gfx, map_w, map_h)
                 if tilemap is None:
-                    EntityRenderer.render(level, gfx, 1.0)
+                    EntityRenderer.render(level, gfx, 1.0, bare=True)
             if overlays.collisions:
                 self._draw_solid(gfx, shown)
             if overlays.grid and self.zoom >= GRID_ZOOM:

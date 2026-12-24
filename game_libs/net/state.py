@@ -74,18 +74,22 @@ def _entity(level: Level, entity: EntityData) -> list:
 
 
 def _extra(engine: Engine, eid: int) -> list:
-    """What scripts have changed of an entity and that is seen. Empty when there is nothing to say."""
-    return [engine.labels[eid]] if eid in engine.labels else []
+    """What scripts have changed of an entity and that is seen: [text, hidden], or nothing when it is as usual."""
+    said = [engine.labels.get(eid, ""), int(eid in engine.hidden)]
+    return said if any(said) else []
 
 
 def _show_extra(engine: Engine, eid: int, extra: object) -> None:
     """Put an entity in this state, or ProtocolError."""
-    engine.labels.pop(eid, None)
-    if extra == []:
-        return
-    if not isinstance(extra, list) or len(extra) != 1 or not is_label(extra[0]):
+    if extra != [] and not (isinstance(extra, list) and len(extra) == 2 and type(extra[1]) is int
+                            and extra[1] in (0, 1) and any(extra) and (extra[0] == "" or is_label(extra[0]))):
         raise ProtocolError("not what an entity shows")
-    engine.labels[eid] = extra[0]
+    text, hidden = extra or ("", 0)
+    if text:
+        engine.labels[eid] = text
+    else:
+        engine.labels.pop(eid, None)
+    (engine.hidden.add if hidden else engine.hidden.discard)(eid)
 
 
 def is_label(text: object) -> bool:

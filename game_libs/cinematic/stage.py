@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Callable, Iterator
 # import game_libs
 from .. import logger
 from ..assets_registry import AssetsRegistry
+from ..ecs_core.ai.components import commands_of
 from ..ecs_core.ai_input import release_ai_keys
 from ..geometry import Rect, Vector2
 from ..header import KAEL, SORA, ComponentTypes as C
@@ -57,6 +58,8 @@ class _Cast:
     absent: bool
     sprite: SpriteSheet | None
     flags: int
+    shown: SpriteSheet | None = None    # the image the scene gives it
+    asked: bool = False                 # its script has changed it meanwhile: it is that of after
 
 
 # ----- Stage class ----- #
@@ -134,7 +137,7 @@ class Stage:
             state = engine.get_component(entity.eid, C.STATE)
             self._cast[track.target] = _Cast(entity, held, place, xdir.value if xdir else 1.0,
                                              entity.eid in engine.absent, entity.sprite,
-                                             state.flags if state else 0)
+                                             state.flags if state else 0, entity.sprite)
         self.moves_camera = self.moves_camera or any(track.kind == "camera" and track.keys for track in passage.tracks)
         self.level.camera_held = self.moves_camera
 
@@ -172,7 +175,10 @@ class Stage:
         engine, entity = self.level.engine, cast.entity
         absent = cast.absent if asked.visible is None else not asked.visible
         (engine.absent.add if absent else engine.absent.discard)(entity.eid)
+        if entity.sprite is not cast.shown:
+            cast.sprite, cast.asked = entity.sprite, True
         entity.sprite = cast.sprite if asked.sprite is None else AssetsRegistry.load_spritesheet(asked.sprite)
+        cast.shown = entity.sprite
         if cast.held:
             move(self.level, entity.eid, asked.pos or cast.place)
             state = engine.get_component(entity.eid, C.STATE)
@@ -235,6 +241,8 @@ class Stage:
         if over:
             engine.absent.discard(self.level.player.eid)
         for cast in self._cast.values():
+            if cast.asked and cast.entity.sprite is cast.shown:
+                cast.entity.sprite = cast.sprite
             if not cast.held:
                 continue
             eid = cast.entity.eid
@@ -331,19 +339,9 @@ def scenes_of(level: Level) -> list[str]:
     """Names of the scenes that can be played in a level: at its start, or by its entities."""
     found = [level.cinematic] if level.cinematic else []
     for eid in level.engine.get_entities_with(C.AI):
-        for page in getattr(level.engine.get_component(eid, C.AI).logic, "pages", ()):
-            found += _asked([vars(command) for command in page.commands])
+        found += [str(kargs["name"]) for name, kargs in commands_of(level.engine.get_component(eid, C.AI).logic)
+                  if name == "cinematic" and "name" in kargs]
     return list(dict.fromkeys(found))
-
-
-def _asked(commands: list[dict]) -> Iterator[str]:
-    """Scenes started by these commands and those inside their branches."""
-    for command in commands:
-        kargs = command["kargs"]
-        if command["cmd"] == "cinematic" and "name" in kargs:
-            yield str(kargs["name"])
-        elif command["cmd"] == "if":
-            yield from _asked([*(kargs.get("then") or ()), *(kargs.get("otherwise") or ())])
 
 
 def maps_of(level: Level) -> Iterator[TilemapData]:

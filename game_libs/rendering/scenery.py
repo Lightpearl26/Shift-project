@@ -64,6 +64,11 @@ class Torch(NamedTuple):
     halo: float = 0.0               # px
 
 
+def lights(level: Level, eid: int) -> bool:
+    """Whether an entity has a light and a shadow: it is there, and seen."""
+    return eid not in level.engine.absent and eid not in level.engine.hidden
+
+
 # ----- Light ----- #
 def torches(level: Level, view: View) -> list[Torch]:
     """Those that light something in view."""
@@ -87,7 +92,7 @@ def shining(level: Level, view: View, ahead: float) -> list[Torch]:
     from .entity_renderer import EntityRenderer
     engine, found = level.engine, []
     for entity in (*level.entities, level.player):
-        if entity is None or entity.sprite is None or entity.sprite.light is None or entity.eid in engine.absent:
+        if entity is None or entity.sprite is None or entity.sprite.light is None or not lights(level, entity.eid):
             continue
         hitbox, state = engine.get_component(entity.eid, C.HITBOX), engine.get_component(entity.eid, C.STATE)
         if hitbox is None:
@@ -122,7 +127,7 @@ def bodies(level: Level, ahead: float) -> tuple[list[Rect], list[Rect]]:
     from .entity_renderer import EntityRenderer
     engine, walls, living = level.engine, [], []
     for entity in (*level.entities, level.player):
-        if entity is None or entity.eid in engine.absent:
+        if entity is None or not lights(level, entity.eid):
             continue
         hitbox = engine.get_component(entity.eid, C.HITBOX)
         if hitbox is None:
@@ -238,7 +243,8 @@ def _light(gfx: Gfx, picture: pv.Texture, lit: pv.Texture, place: View) -> None:
 # ----- Water ----- #
 def _boxes(level: Level, kind: C) -> list[tuple[int, Rect]]:
     engine = level.engine
-    return [(eid, engine.get_component(eid, C.HITBOX).rect) for eid in engine.active_with(kind, C.HITBOX)]
+    return [(eid, engine.get_component(eid, C.HITBOX).rect) for eid in engine.active_with(kind, C.HITBOX)
+            if eid not in engine.hidden]
 
 
 def landing(level: Level, leak: Rect) -> float:

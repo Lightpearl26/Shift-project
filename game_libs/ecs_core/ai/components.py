@@ -163,6 +163,18 @@ class AIPageLogic(Logic):
         return cls(pages=pages)
 
 
+def commands_of(logic: Logic) -> Iterator[tuple[str, dict[str, Any]]]:
+    """All that a script may do, with the values: what is inside the branches too."""
+    def inside(commands: list[dict]) -> Iterator[tuple[str, dict[str, Any]]]:
+        for command in commands:
+            yield command["cmd"], command["kargs"]
+            if command["cmd"] == "if":
+                yield from inside([*(command["kargs"].get("then") or ()), *(command["kargs"].get("otherwise") or ())])
+
+    for page in getattr(logic, "pages", ()):
+        yield from inside([vars(command) for command in page.commands])
+
+
 # ----- AI Script Parser ----- #
 class AIScriptParseError(Exception):
     pass
