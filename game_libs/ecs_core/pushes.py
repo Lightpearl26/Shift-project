@@ -12,7 +12,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
-from math import copysign, sqrt
+from math import ceil, copysign, sqrt
 from typing import TYPE_CHECKING
 
 # import game_libs
@@ -73,6 +73,67 @@ def _hold_launches(engine: Engine, level: Level, dt: float) -> None:
         now.value = Vector2(speed)
         engine.get_component(eid, C.STATE).add_flag("JUMPING")          # no hold on the walls on the way
         level.launched[eid] = [speed, left - dt, False]
+
+
+# ----- Pushed ----- #
+def pushed_way(engine: Engine, eid: int) -> int:
+    """
+    Which way something that walks pushes a block: -1, 1, or 0. A block that moves has left the one who
+    pushes it by the time it looks for them: it is they who say that they are against it. A corner is no side.
+    """
+    for other, (left, right, top, bottom) in engine.get_component(eid, C.ENTITYCOLLISION).collided_entities:
+        if (left or right) and not (top or bottom) and engine.has_component(other, C.WALK):
+            return -1 if right else 1
+    for other in engine.active_with(C.WALK, C.ENTITYCOLLISION, C.STATE, C.XDIRECTION):
+        way = _pushes(engine, other, eid)
+        if way:
+            return way
+    return 0
+
+
+def _pushes(engine: Engine, eid: int, block: int) -> int:
+    """Which way an entity on the ground walks against a block: -1, 1, or 0."""
+    state, way = engine.get_component(eid, C.STATE), engine.get_component(eid, C.XDIRECTION).value
+    if not (state.has_flag("ON_GROUND") and state.has_any_flags("WALKING", "RUNNING")):
+        return 0
+    for other, (left, right, top, bottom) in engine.get_component(eid, C.ENTITYCOLLISION).collided_entities:
+        if other == block and not (top or bottom) and (right and way > 0 or left and way < 0):
+            return 1 if right else -1
+    return 0
+
+
+def _stop_over_holes(engine: Engine, level: Level, dt: float) -> None:
+    """A pushed block does not go past a hole it fits in: it stops over it, and falls."""
+    for eid in engine.active_with(C.ENTITYACTION, C.VELOCITY, C.HITBOX, C.STATE):
+        velocity = engine.get_component(eid, C.VELOCITY)
+        if not engine.get_component(eid, C.STATE).has_flag("MOVING") or not velocity.x:
+            continue
+        side = 1 if velocity.x > 0 else -1
+        hole = _hole(level, eid, engine.get_component(eid, C.HITBOX).rect, side, ceil(abs(velocity.x) * dt))
+        if hole is not None:
+            velocity.x = side * hole / dt
+
+
+def follow(engine: Engine, level: Level) -> None:
+    """Before places change: who pushes a block stays against it, instead of having to catch it up."""
+    for block in engine.active_with(C.ENTITYACTION, C.NEXTPOSITION, C.HITBOX, C.STATE):
+        pulsed = engine.get_component(block, C.PULSED)
+        if (not engine.get_component(block, C.STATE).has_flag("MOVING")
+                or pulsed is not None and (pulsed.flying or pulsed.left or pulsed.goal is not None)):
+            continue
+        old = engine.get_component(block, C.HITBOX).rect
+        new = old.copy()
+        new.center = engine.get_component(block, C.NEXTPOSITION).value
+        for eid in engine.active_with(C.WALK, C.ENTITYCOLLISION, C.STATE, C.XDIRECTION, C.NEXTPOSITION, C.HITBOX):
+            way = _pushes(engine, eid, block)
+            if way == 0 or (new.x - old.x) * way <= 0:
+                continue
+            place = engine.get_component(eid, C.NEXTPOSITION)
+            rect = engine.get_component(eid, C.HITBOX).rect.copy()
+            rect.center = place.value
+            rect.x = new.left - rect.w if way > 0 else new.right
+            if not solid_at(level, rect, eid, block):
+                place.value = Vector2(rect.center)
 
 
 # ----- Sliding ----- #
@@ -138,6 +199,7 @@ def drive(engine: Engine, level: Level, dt: float) -> None:
     """Give their speed to those that something sends, once everything else has had its say."""
     if getattr(level, "launched", None):
         _hold_launches(engine, level, dt)
+    _stop_over_holes(engine, level, dt)
     _move_blocks(engine, level, dt)
 
 

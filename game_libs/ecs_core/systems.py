@@ -286,6 +286,7 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
         if col.bottom:
             state.add_flag("ON_GROUND")
     pushes.settle(engine, level)
+    pushes.follow(engine, level)
     pushes.shove(engine, level)
 
 

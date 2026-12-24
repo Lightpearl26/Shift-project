@@ -40,29 +40,20 @@ def push_block_action(eid, engine, level, dt, **kwargs):
     The push force can be customized via the "push_force" parameter in kwargs (default: 4000.0).
     The actual force applied is inversely proportional to the entity's mass.
     """
+    from . import pushes        # pylint: disable=import-outside-toplevel  (it needs the components, which need this)
     block_vel = engine.get_component(eid, C.VELOCITY)
     block_mass = engine.get_component(eid, C.MASS)
-    block_collision = engine.get_component(eid, C.ENTITYCOLLISION)
     block_state = engine.get_component(eid, C.STATE)
     pulsed = engine.get_component(eid, C.PULSED)
     if pulsed is not None and pulsed.flying:        # the impulse has thrown it
         return
-    if not block_collision.collided_entities:
+    # in the air, it only falls: pushed on, it would go past the hole it has just come over
+    direction = pushes.pushed_way(engine, eid) if block_state.has_flag("ON_GROUND") else 0
+    if direction == 0:
         block_vel.x = 0.0
         block_state.remove_flag("MOVING")
         return
 
-    # On prend la premiere collision laterale detectee
-    for other, directions in block_collision.collided_entities:
-        left, right, _, _ = directions
-        if (left or right) and engine.has_component(other, C.WALK):
-            break
-    else:
-        block_vel.x = 0.0
-        block_state.remove_flag("MOVING")
-        return
-
-    direction = -1 if right else 1
     push_force = kwargs.get("push_force", 4000.0)
     mass_value = getattr(block_mass, "value", 1.0)
     force_applied = direction * push_force / max(mass_value, 0.1)

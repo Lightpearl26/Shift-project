@@ -382,6 +382,58 @@ def test_the_hero_pushes_a_block_but_not_a_big_one(hands) -> None:
     assert pos(session, "it")[0] > 810 and pos(session, "gros")[0] == 1100
 
 
+def pushing(hands, side: int, *more: dict, start: float = 60):
+    """The hero runs into a block at X, from the side it comes from."""
+    session = shared(sora(300), named("pushable_block", X), *more, hero=(X - side * start, FLOOR_Y))
+    run(session, 0.3)
+    hands.down = {"RIGHT" if side > 0 else "LEFT"}
+    until(session, lambda: pos(session, "it")[0] != X, 2)
+    return session
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+def test_a_pushed_block_goes_on_without_a_stop(hands, side) -> None:
+    session = pushing(hands, side)
+    for _ in range(20):
+        before = pos(session, "it")[0]
+        run(session, DT)
+        assert (pos(session, "it")[0] - before) * side == 3                     # 60 px/s
+        assert (pos(session, "it")[0] - pos(session, "player")[0]) * side == 24 + HALF      # he stays against it
+
+
+def test_a_block_stops_with_the_one_who_pushes(hands) -> None:
+    session = pushing(hands, 1)
+    run(session, 0.5)
+    hands.down = set()
+    run(session, 2 * DT)
+    there_now = pos(session, "it")[0]
+    run(session, 1)
+    assert pos(session, "it")[0] == there_now
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("wide", [1, 2])
+@pytest.mark.parametrize("off", [0, 1, 2])
+def test_a_pushed_block_falls_in_a_hole(hands, side, wide, off) -> None:
+    session = pushing(hands, side)
+    session.engine.get_component(session.level.find("it").eid, C.HITBOX).rect.x += side * off
+    first = X // 48 + side * 2
+    for x in range(wide):
+        session.level.tilemap.grid[-2][first + side * x] = -1
+    until(session, lambda: pos(session, "it")[1] > FLOOR_Y + 40, 4)
+    hands.down = set()
+    run(session, 0.5)
+    assert session.engine.get_component(session.level.find("it").eid, C.HITBOX).rect.topleft == (first * 48, FLOOR_Y + 24)
+
+
+def test_a_wall_stops_a_pushed_block_and_the_one_behind(hands) -> None:
+    session = pushing(hands, 1)
+    wall_at(session, X + 144)
+    run(session, 3)
+    stop = (X // 48 + 3) * 48
+    assert (pos(session, "it")[0], pos(session, "player")[0]) == (stop - 24, stop - 48 - HALF)
+
+
 def test_two_blocks_side_by_side_stay_there(hands) -> None:
     session = shared(sora(300), named("pushable_block", X), named("pushable_block", X + 48, id="b"), hero=CAVE_HERO)
     run(session, 2)
