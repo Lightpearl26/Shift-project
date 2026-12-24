@@ -27,6 +27,7 @@ from ..level.components import Camera, clamp_camera
 from .abilities import draw_ring, through_wave
 from .entity_renderer import EntityRenderer
 from .scenery import scenery
+from .label_view import draw_labels
 from .tilemap_renderer import TilemapRenderer
 from .nav_debug import NavDebugRenderer
 from .. import config
@@ -76,6 +77,7 @@ class LevelRenderer:
                 TilemapRenderer.render(level.tilemap, gfx, camera, parallax_camera=far)
                 EntityRenderer.render(level, gfx, alpha)
             draw_ring(gfx, level, ahead)
+            draw_labels(gfx, level, alpha)
             if config.DEBUG_NAVGRAPH:
                 NavDebugRenderer.render(gfx, level)
 

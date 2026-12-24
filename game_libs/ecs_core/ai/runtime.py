@@ -68,6 +68,8 @@ class AIRuntime:
 
 
 # ----- AI commands ----- #
+LABEL: int = 60                         # letters above an entity, at most
+
 # ----- Flying ----- #
 SHOULDER: tuple[int, int] = (44, -36)   # px from the player, behind and above
 SLOWING: float = 60.0                   # px from the goal under which it slows down
@@ -380,6 +382,20 @@ def ai_show_look(eid: int, engine: Engine, level: Level, dt: float, look: Any) -
     entity = next(one for one in (level.player, *level.entities) if one.eid == eid)
     if entity.sprite is not None:
         engine.looks[eid] = entity.sprite.row_of(look)
+    return 1
+
+
+@ai_command("show_text")
+def ai_show_text(eid: int, engine: Engine, level: Level, dt: float, text: Any = None) -> int:
+    """
+    Write a text above the entity, on one line; an empty one takes it away. It comes from a setting
+    (`show_text $nom`): a script cannot hold spaces.
+    """
+    line = " ".join(str("" if text is None else text).split())[:LABEL].strip()
+    if line:
+        engine.labels[eid] = line
+    else:
+        engine.labels.pop(eid, None)
     return 1
 
 

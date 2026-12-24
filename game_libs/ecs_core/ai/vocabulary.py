@@ -116,6 +116,8 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("collect", "Mettre dans le carnet {title} : {text}", "Lecture",
            {"title": Param("Titre", "words"), "text": Param("Texte", "words")},
            title="Ajouter une page au carnet"),
+    Phrase("show_text", "Afficher {text} au-dessus de moi", "Lecture", {"text": Param("Texte", "words")},
+           title="Afficher un texte au-dessus de moi"),
     Phrase("teleport", "Teleporter {who} dans {to}, en {x}", "Deplacement", {
         "who": Param("Qui", "choice", "player", choices=(("player", "le joueur"), ("me", "moi"))),
         "to": Param("Niveau", "level", "here"), "x": Param("Endroit", "point")},

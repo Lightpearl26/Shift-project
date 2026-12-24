@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 # import game_libs
 from .. import devices, partner, pulse
 from ..assets_registry import AssetsRegistry
+from ..ecs_core.ai.runtime import LABEL
 from ..geometry import Vector2
 from ..header import ComponentTypes as C
 from ..reading import HINT, WORDS, Mark
@@ -25,6 +26,7 @@ from ..rendering.tilemap_renderer import TilemapRenderer
 from .protocol import ProtocolError
 
 if TYPE_CHECKING:
+    from ..ecs_core.engine import Engine
     from ..level.entity import EntityData
     from ..level.level import Level
     from ..level_session import LevelSession
@@ -68,7 +70,27 @@ def _entity(level: Level, entity: EntityData) -> list:
     return [round(hitbox.pos.x, 2) if hitbox else 0, round(hitbox.pos.y, 2) if hitbox else 0,
             1 if xdir is None or xdir.value >= 0 else -1, state.flags if state else 0,
             entity.sprite.name if entity.sprite else "", int(entity.eid in engine.absent),
-            devices.picture(level, entity.eid)]
+            devices.picture(level, entity.eid), _extra(engine, entity.eid)]
+
+
+def _extra(engine: Engine, eid: int) -> list:
+    """What scripts have changed of an entity and that is seen. Empty when there is nothing to say."""
+    return [engine.labels[eid]] if eid in engine.labels else []
+
+
+def _show_extra(engine: Engine, eid: int, extra: object) -> None:
+    """Put an entity in this state, or ProtocolError."""
+    engine.labels.pop(eid, None)
+    if extra == []:
+        return
+    if not isinstance(extra, list) or len(extra) != 1 or not is_label(extra[0]):
+        raise ProtocolError("not what an entity shows")
+    engine.labels[eid] = extra[0]
+
+
+def is_label(text: object) -> bool:
+    """A text that show_text could have written."""
+    return isinstance(text, str) and 0 < len(text) <= LABEL and " ".join(text.split()) == text
 
 
 def _changes(level: Level) -> list[list[int]]:
@@ -152,7 +174,7 @@ def _hint(value: object) -> str:
 
 
 def _show_entity(level: Level, entity: EntityData, shown: list) -> None:
-    x, y, side, flags, sprite, absent, device = shown
+    x, y, side, flags, sprite, absent, device, extra = shown
     engine = level.engine
     hitbox, xdir, state = (engine.get_component(entity.eid, one) for one in (C.HITBOX, C.XDIRECTION, C.STATE))
     if hitbox is not None:
@@ -164,6 +186,7 @@ def _show_entity(level: Level, entity: EntityData, shown: list) -> None:
     if sprite != (entity.sprite.name if entity.sprite else ""):
         entity.sprite = AssetsRegistry.load_spritesheet(safe_name(sprite)) if sprite else None
     devices.show(level, entity.eid, [number(value) for value in device])
+    _show_extra(engine, entity.eid, extra)
     (engine.absent.add if absent else engine.absent.discard)(entity.eid)
 
 
