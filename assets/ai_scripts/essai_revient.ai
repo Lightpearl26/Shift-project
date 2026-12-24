@@ -1,0 +1,17 @@
+# Essai : disparait quand on le touche, revient trois secondes apres
+
+args:
+    nom: words  # Nom affiche
+
+page:
+    condition: touches_player()
+    commands:
+        play_sound Pickup
+        vanish
+        wait 3
+        reappear
+
+page:
+    condition: True
+    commands:
+        show_text $nom

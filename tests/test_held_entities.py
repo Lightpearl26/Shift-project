@@ -159,7 +159,7 @@ def test_an_absent_entity_is_not_drawn(dm, loaded) -> None:
         dm.begin_frame()
         with dm.gfx.world():
             dm.gfx.set_world_camera(0, 0)
-            EntityRenderer.render(level, dm.gfx, 1.0)
+            EntityRenderer.render(level, dm.gfx, 1.0, bare=True)
         dm.gfx.end()
         return dm.renderer.end_frame(capture=True)[..., :3]
 

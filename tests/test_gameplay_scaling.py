@@ -201,6 +201,8 @@ def test_no_motion_data_without_dlss(dlss) -> None:
 def test_level_entities_are_tracked(dlss) -> None:
     """The level renderer gives the player's motion."""
     level = AssetsRegistry.load_level("Tests", Engine())
+    for entity in level.entities:           # one without an image is not drawn
+        entity.sprite = level.player.sprite
     for _ in range(2):
         _frame(dlss, lambda gfx: LevelRenderer.render(gfx, level, 1.0))
     assert len(_records(dlss)) == len(level.entities) + 1

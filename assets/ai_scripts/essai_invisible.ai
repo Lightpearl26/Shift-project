@@ -1,0 +1,16 @@
+# Essai : invisible deux secondes
+
+args:
+    nom: words  # Nom affiche
+
+page:
+    condition: action_pressed(72)
+    commands:
+        set_hidden True
+        wait 2
+        set_hidden False
+
+page:
+    condition: True
+    commands:
+        show_text $nom

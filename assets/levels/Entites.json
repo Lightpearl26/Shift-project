@@ -1,0 +1,310 @@
+{
+    "tilemap": "Entites",
+    "systems": [
+        "tile_animation_system",
+        "ai_system",
+        "player_control_system",
+        "drag_system",
+        "gravity_system",
+        "jump_system",
+        "movement_system",
+        "move_prediction_system",
+        "map_collision_system",
+        "entity_collision_system",
+        "entity_action_system",
+        "sync_hitbox_system",
+        "camera_system",
+        "animation_system"
+    ],
+    "player": {
+        "Hitbox": {
+            "x": 120,
+            "y": 792
+        }
+    },
+    "camera": {
+        "x": 960,
+        "y": 552
+    },
+    "entities": [
+        {
+            "name": "Acolyte",
+            "id": "acolyte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 72,
+                    "y": 624
+                }
+            }
+        },
+        {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 216,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Essais",
+                        "nom": "Retour aux essais"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 456,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "1. Image"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "sprite": "caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 648,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "essai_image",
+                    "args": {
+                        "nom": "Changer d'image"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "sprite": "objet_histoire",
+            "overrides": {
+                "Hitbox": {
+                    "x": 888,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "essai_invisible",
+                    "args": {
+                        "nom": "Invisible 2 s"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1176,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "2. Passage secret"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1464,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/levier_signal",
+                    "args": {
+                        "signal": "passage",
+                        "nom": "Ouvrir ou fermer"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "mur_secret",
+            "sprite": "mur_fissure",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1704,
+                    "y": 768
+                },
+                "AI": {
+                    "script": "essai_mur_secret"
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1896,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "3. Disparait et revient"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "sprite": "objet_histoire",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2136,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "essai_revient",
+                    "args": {
+                        "nom": "Touchez-moi"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2424,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "4. Un signal, trois reactions"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2664,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/levier_signal",
+                    "args": {
+                        "signal": "alarme",
+                        "nom": "Alarme"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "sprite": "caisse_fissuree",
+            "overrides": {
+                "Hitbox": {
+                    "x": 2856,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "essai_alarme_image"
+                }
+            }
+        },
+        {
+            "name": "TestAI",
+            "sprite": "player",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3000,
+                    "y": 792
+                },
+                "Properties": {
+                    "flags": 1
+                },
+                "AI": {
+                    "script": "essai_alarme_saut"
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "sprite": "objet_histoire",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3144,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "essai_alarme_retour"
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3336,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "5. Hasard et vitesse"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3528,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "essai_pause",
+                    "args": {
+                        "nom": "Pause"
+                    }
+                }
+            }
+        },
+        {
+            "name": "TestAI",
+            "sprite": "player",
+            "overrides": {
+                "Hitbox": {
+                    "x": 3720,
+                    "y": 792
+                },
+                "Properties": {
+                    "flags": 1
+                },
+                "AI": {
+                    "script": "essai_allure"
+                }
+            }
+        },
+        {
+            "name": "Sortie",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4248,
+                    "y": 768
+                },
+                "Exit": {
+                    "level": "Essais"
+                }
+            }
+        }
+    ]
+}

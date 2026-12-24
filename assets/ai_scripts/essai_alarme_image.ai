@@ -1,0 +1,17 @@
+# Essai : au signal, une autre image pendant deux secondes
+
+args:
+    signal: signal = alarme  # Signal
+    image: image = acolyte  # Autre image
+
+page:
+    condition: signal($signal)
+    commands:
+        show_image $image
+        wait 2
+        reset_image
+
+page:
+    condition: True
+    commands:
+        idle

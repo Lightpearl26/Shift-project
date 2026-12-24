@@ -1,0 +1,15 @@
+# Essai : au signal, regarde le joueur et saute
+
+args:
+    signal: signal = alarme  # Signal
+
+page:
+    condition: signal($signal)
+    commands:
+        face_player
+        jump
+
+page:
+    condition: True
+    commands:
+        idle

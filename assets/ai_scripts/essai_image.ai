@@ -1,0 +1,20 @@
+# Essai : une autre image, puis la sienne
+
+args:
+    image: image = acolyte  # Autre image
+    nom: words  # Nom affiche
+
+page:
+    condition: action_pressed(72)
+    commands:
+        if variable(change==True):
+            reset_image
+            set_variable change False
+        else:
+            show_image $image
+            set_variable change True
+
+page:
+    condition: True
+    commands:
+        show_text $nom

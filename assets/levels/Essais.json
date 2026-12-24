@@ -98,6 +98,21 @@
             }
         },
         {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1512,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Entites",
+                        "nom": "Entites"
+                    }
+                }
+            }
+        },
+        {
             "name": "Sortie",
             "overrides": {
                 "Hitbox": {

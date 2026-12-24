@@ -1,0 +1,25 @@
+# Essai : va et vient, a une vitesse tiree au hasard
+
+args:
+    lent: words = Lentement  # Texte quand il est lent
+    vite: words = Vite  # Texte quand il est rapide
+    arret: words = Arrete  # Texte quand il attend
+
+page:
+    condition: shared(pause, ==, True)
+    commands:
+        show_text $arret
+        face_player
+
+page:
+    condition: True
+    commands:
+        set_random tirage 1 2
+        if variable(tirage==1):
+            set_pace 50
+            show_text $lent
+        else:
+            set_pace 200
+            show_text $vite
+        move_right 192
+        move_left 192

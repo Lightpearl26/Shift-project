@@ -1,0 +1,16 @@
+# Essai : disparu, revient deux secondes au signal
+
+args:
+    signal: signal = alarme  # Signal
+
+page:
+    condition: signal($signal)
+    commands:
+        reappear
+        wait 2
+        vanish
+
+page:
+    condition: True
+    commands:
+        vanish

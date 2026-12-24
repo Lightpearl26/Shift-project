@@ -1,0 +1,17 @@
+# Levier qui envoie un signal
+
+args:
+    signal: signal = ouvre  # Signal
+    nom: words  # Nom affiche
+
+page:
+    condition: action_pressed(72)
+    commands:
+        if True:
+            play_sound Lever_Pull
+            send_signal $signal
+
+page:
+    condition: True
+    commands:
+        show_text $nom

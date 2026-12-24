@@ -1,0 +1,19 @@
+# Essai : une variable que les autres entites lisent
+
+args:
+    nom: words  # Nom affiche
+
+page:
+    condition: action_pressed(72)
+    commands:
+        if True:
+            play_sound Lever_Pull
+            if shared(pause, ==, True):
+                share pause False
+            else:
+                share pause True
+
+page:
+    condition: True
+    commands:
+        show_text $nom

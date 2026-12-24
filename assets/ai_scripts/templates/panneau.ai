@@ -1,0 +1,9 @@
+# Panneau : un texte au-dessus
+
+args:
+    texte: words  # Texte affiche
+
+page:
+    condition: True
+    commands:
+        show_text $texte
