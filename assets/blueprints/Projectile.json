@@ -1,0 +1,30 @@
+{
+    "label": "Projectile",
+    "sprite": "projectile",
+    "components": [
+        "Hitbox",
+        "Velocity",
+        "NextPosition",
+        "XDirection",
+        "State",
+        "MapCollision",
+        "EntityCollision",
+        "Danger",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 24,
+            "height": 24
+        },
+        "Properties": {
+            "flags": 2
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/projectile",
+            "args": {}
+        }
+    }
+}

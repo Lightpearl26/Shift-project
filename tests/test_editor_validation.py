@@ -954,3 +954,35 @@ def test_no_new_warning_on_the_shipped_levels() -> None:
         model = EditorModel(Storage())
         model.open_level(name)
         assert [one.message for one in check(model) if any(word in one.message for word in words)] == []
+
+
+# ----- What is made ----- #
+@pytest.mark.parametrize("line, message", [
+    ("create_here Perdu", "Le type « Perdu » est introuvable."),
+    ("create_here player", "« Joueur » ne peut pas etre cree."),
+    ("launch Vole left 300", "« Oiseau » vole : il ne peut pas etre lance."),
+    ("launch Levier left 300", "« Levier » n'a pas de vitesse : il ne peut pas etre lance.")])
+def test_what_cannot_be_made_or_launched(model, root, line, message) -> None:
+    folder = root / "assets/blueprints"
+    (folder / "Levier.json").write_text(Path("assets/blueprints/Levier.json").read_text(encoding="utf-8"), encoding="utf-8")
+    (folder / "Vole.json").write_text('{"label": "Oiseau", "components": ["Hitbox", "Velocity", "Fly"], "overrides": {}}',
+                                      encoding="utf-8")
+    _says(model, root, _page("True", line))
+    problem = _find(model, message.split(" »")[1])
+    assert not problem.blocking
+    if "Joueur" not in message:
+        assert problem.message == message
+
+
+def test_a_place_to_make_something_in_a_wall_is_told(model, root) -> None:
+    _says(model, root, _page("True", "create TestAI 2 2"))
+    assert _find(model, "Une destination de").position == (2, 2)
+
+
+def test_signals_of_what_is_made_count(model, root) -> None:
+    (root / "assets/ai_scripts/enfant.ai").write_text(_page("signal(a)", "send_signal b"), encoding="utf-8")
+    (root / "assets/blueprints/Enfant.json").write_text(
+        '{"components": ["Hitbox", "AI"], "overrides": {"AI": {"name": "AIPageLogic", "script": "enfant", "args": {}}}}',
+        encoding="utf-8")
+    _says(model, root, _page("signal(b)", "send_signal a", "create_here Enfant"))
+    assert not any("signal" in one.message for one in check(model))

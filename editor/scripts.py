@@ -31,6 +31,7 @@ from game_libs.ecs_core.ai.registry import AI_CMD_REGISTRY, AI_COND_REGISTRY
 WALKING: frozenset[str] = frozenset(("move_to", "move_to_player", "move_left", "move_right"))
 SLIDING: frozenset[str] = frozenset(("slide",))
 JUMPING: frozenset[str] = frozenset(("jump", "initiate_jump"))
+MAKING: frozenset[str] = frozenset(("create", "create_here", "launch"))
 NUMBERS: tuple[str, ...] = ("int", "float")
 
 
@@ -73,6 +74,8 @@ class Needs:
     waits: frozenset[str]
     covered: frozenset[str]             # signals awaited only under a situation that is always true
     commands: frozenset[str]            # all it may do
+    makes: frozenset[str]               # types of entities
+    launches: frozenset[str]            # those among them that are launched
 
 
 # ----- Settings ----- #
@@ -128,7 +131,7 @@ def pairs(found: list[Setting]) -> list[tuple[str, str, str]]:
 def fixed_positions(script: str, args: dict) -> bool:
     """The script goes to a point that moving the entities of a level would not move."""
     number = r"-?\d+(?:\.\d+)?"
-    if re.search(rf"^\s*(?:move_to|teleport\s+\w+)\s+{number}\s+{number}\b", script, re.M):
+    if re.search(rf"^\s*(?:move_to|(?:teleport|create)\s+\w+)\s+{number}\s+{number}\b", script, re.M):
         return True
     ends = {name for x, y, _ in points(script) for name in (x, y)}
     return any(s.name in ends and s.name not in args and s.default is not None for s in settings(script))
@@ -153,7 +156,7 @@ def needs(script: str, args: dict) -> Needs:
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "cinematic" and "name" in c.kargs),
         frozenset(str(c.kargs["name"]) for c in commands if c.cmd == "play_sound" and "name" in c.kargs),
         frozenset(used - AI_CMD_REGISTRY.keys()) | frozenset(set(conditions) - AI_COND_REGISTRY.keys()),
-        tuple(point for c in commands if c.cmd == "move_to" or c.cmd == "teleport" and c.kargs.get("to", "here") == "here"
+        tuple(point for c in commands if c.cmd in ("move_to", "create") or c.cmd == "teleport" and c.kargs.get("to", "here") == "here"
               for point in _destination(c.kargs)),
         any(distance <= 0 for distance in distances),
         frozenset(str(c.kargs["to"]) for c in commands if c.cmd == "teleport" and c.kargs.get("to", "here") != "here"),
@@ -162,7 +165,9 @@ def needs(script: str, args: dict) -> Needs:
         frozenset(str(c.kargs["image"]) for c in commands if c.cmd == "show_image" and c.kargs.get("image") is not None),
         frozenset(signal_name(c.kargs["name"]) for c in commands
                   if c.cmd == "send_signal" and c.kargs.get("name") is not None),
-        *_waits(pages), frozenset(used))
+        *_waits(pages), frozenset(used),
+        frozenset(str(c.kargs["kind"]) for c in commands if c.cmd in MAKING and c.kargs.get("kind") is not None),
+        frozenset(str(c.kargs["kind"]) for c in commands if c.cmd == "launch" and c.kargs.get("kind") is not None))
 
 
 def _waits(pages: list[AIPage]) -> tuple[frozenset[str], frozenset[str]]:

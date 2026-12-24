@@ -28,6 +28,7 @@ from game_libs.dialog.parser import ChoiceBlock, DialogError, parse_dialog_block
 from game_libs.dialog.runtime import MAX_ANSWERS, MAX_LINES, MAX_ROWS
 from game_libs.ecs_core.ai.vocabulary import IDLE_STATES
 from game_libs.reading import HINT
+from game_libs.spawning import PLAYERS
 
 # import editor
 from .block_edits import Path, path_of
@@ -312,8 +313,9 @@ class _Checker:
 
     def _unheard(self) -> None:
         """A signal is sent by one, and heard by another."""
+        children = self._children()
         for rank, shown, needed, found in self._signals:
-            others = [other for index, _, other, _ in self._signals if index != rank]
+            others = children + [other for index, _, other, _ in self._signals if index != rank]
             for name in sorted(needed.sends):
                 if not any(name in other.waits for other in others):
                     found.warn(f"Personne n'attend le signal « {name} ».")
@@ -392,6 +394,7 @@ class _Checker:
                 self._sprite(image, found)
             else:
                 found.warn(f"L'image « {image} » est introuvable.")
+        self._made(needed, found)
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
         if needed.deaf:
@@ -408,6 +411,41 @@ class _Checker:
             where = self._wrong_place(*point, 0, 0, tiles)
             if where:
                 _Found(self, point, found.entity).warn(f"Une destination de {shown} est {where}.")
+
+    def _made(self, needed: Needs, found: _Found) -> None:
+        """The types of what a script makes are there, and can be launched if it does."""
+        for kind in sorted(needed.makes):
+            try:
+                blueprint = self.model.blueprint(kind)
+            except StorageError:
+                found.warn(f"Le type « {kind} » est introuvable.")
+                continue
+            shown, parts = f"« {display_name(kind, blueprint)} »", blueprint.get("components", ())
+            if kind in PLAYERS:
+                found.warn(f"{shown} ne peut pas etre cree.")
+            elif kind in needed.launches and "Fly" in parts:
+                found.warn(f"{shown} vole : il ne peut pas etre lance.")
+            elif kind in needed.launches and "Velocity" not in parts:
+                found.warn(f"{shown} n'a pas de vitesse : il ne peut pas etre lance.")
+
+    def _children(self) -> list[Needs]:
+        """What the entities that the scripts of the level make ask for, and those that these make."""
+        asked, seen, found = [needed for _, _, needed, _ in self._signals], set(), []
+        for needed in asked:                            # it grows meanwhile
+            for kind in needed.makes - seen:
+                seen.add(kind)
+                try:
+                    blueprint = self.model.blueprint(kind)
+                    ai = effective(blueprint, {}, "AI")
+                    if "AI" not in blueprint.get("components", ()) or not ai.get("script"):
+                        continue
+                    own = self._needs(ai["script"], self.model.text("ai_script", ai["script"]), ai.get("args") or {})
+                except StorageError:
+                    continue
+                if own is not None:
+                    asked.append(own)
+                    found.append(own)
+        return found
 
     # ----- Scripts ----- #
     def _opened(self, name: str) -> None:

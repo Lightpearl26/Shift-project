@@ -1,0 +1,14 @@
+# Lanceur : lance une entite a intervalle regulier
+
+args:
+    type: type = Projectile  # Type lance
+    direction: direction = ahead  # Direction
+    vitesse: int = 300  # Vitesse
+    pause: float = 2.0  # Secondes entre deux
+
+page:
+    condition: True
+    commands:
+        launch $type $direction $vitesse
+        play_sound Switch_Press
+        wait $pause

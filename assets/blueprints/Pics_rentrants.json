@@ -1,0 +1,30 @@
+{
+    "label": "Pics qui rentrent",
+    "sprite": "pics_sol",
+    "components": [
+        "Hitbox",
+        "Danger",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 48
+        },
+        "Properties": {
+            "flags": 1
+        },
+        "Danger": {
+            "left": 6,
+            "top": 30,
+            "right": 6,
+            "bottom": 6
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/pics_rentrants",
+            "args": {}
+        }
+    }
+}

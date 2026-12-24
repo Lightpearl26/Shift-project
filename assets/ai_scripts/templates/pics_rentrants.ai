@@ -1,0 +1,15 @@
+# Pics qui rentrent, puis ressortent
+
+args:
+    sortis: float = 1.5  # Secondes sortis
+    rentres: float = 1.5  # Secondes rentres
+
+page:
+    condition: True
+    commands:
+        set_danger True
+        set_hidden False
+        wait $sortis
+        set_danger False
+        set_hidden True
+        wait $rentres

@@ -1,0 +1,11 @@
+# Projectile : disparait des que quelque chose l'arrete
+
+page:
+    condition: blocked()
+    commands:
+        vanish
+
+page:
+    condition: True
+    commands:
+        idle

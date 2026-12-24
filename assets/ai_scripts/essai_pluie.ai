@@ -1,0 +1,15 @@
+# Essai : lache une entite au signal
+
+args:
+    signal: signal = pluie  # Signal
+    type: type = pushable_block  # Type lache
+
+page:
+    condition: signal($signal)
+    commands:
+        launch $type down 200
+
+page:
+    condition: True
+    commands:
+        idle

@@ -313,3 +313,24 @@ def test_a_number_drawn_is_offered_as_a_variable(opened) -> None:           # no
     app = opened("set_random de 1 6", "set_variable b 1")
     _pick(app, f"{choose(app, 0, 1)}:name", 0)
     assert lines(app)[1] == "set_variable de 1"
+
+
+# ----- Types ----- #
+def test_a_type_is_chosen_in_the_list(opened) -> None:      # noqa: F811
+    app = opened("launch")
+    offered = [name for name in app.types if name not in ("player", "Acolyte")]
+    key = choose(app, 0, 0)
+    _pick(app, f"{key}:kind", offered.index("pushable_block"))
+    _pick(app, f"{key}:direction", 1)
+    assert lines(app) == ["launch pushable_block player"]
+    for part, name in (("kind", "Son type"), ("direction", "Vers")):
+        _click(app, f"{key}:{part}:setting")
+        _name(app, name)
+        app.drive.frame()
+    text = app.model.text("ai_script", "essai")
+    assert "son_type: type = pushable_block" in text and "vers: direction = player" in text
+    app.blocks.close()
+    app.drive.frame(2)
+    _pick(app, "entity:2:arg:son_type", offered.index("TestAI"))
+    _pick(app, "entity:2:arg:vers", 4)
+    assert app.model.behaviour(2)[1] == {"son_type": "TestAI", "vers": "up"}

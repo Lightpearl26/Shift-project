@@ -1,0 +1,24 @@
+{
+    "label": "Lanceur",
+    "sprite": "lanceur",
+    "components": [
+        "Hitbox",
+        "XDirection",
+        "Properties",
+        "AI"
+    ],
+    "overrides": {
+        "Hitbox": {
+            "width": 48,
+            "height": 48
+        },
+        "Properties": {
+            "flags": 0
+        },
+        "AI": {
+            "name": "AIPageLogic",
+            "script": "templates/lanceur",
+            "args": {}
+        }
+    }
+}

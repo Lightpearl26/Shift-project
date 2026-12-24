@@ -1,0 +1,18 @@
+{
+    "name": "projectile",
+    "image": "projectile.png",
+    "frame_width": 24,
+    "frame_height": 24,
+    "animation_nb_frames": 2,
+    "frame_duration": 0.1,
+    "light": {
+        "reach": 120,
+        "color": [
+            255,
+            170,
+            90
+        ],
+        "power": 0.6,
+        "halo": 20
+    }
+}

@@ -34,7 +34,8 @@ Path = tuple[int | str, ...]
 Item = Block | Situation
 TYPES: dict[str, str] = {"number": "float", "whole": "int", "point": "int", "dialog": "dialog", "sound": "sound",
                          "cinematic": "cinematic", "devices": "devices", "look": "look", "level": "level",
-                         "words": "words", "image": "image", "signal": "signal"}
+                         "words": "words", "image": "image", "signal": "signal",
+                         "type": "type", "direction": "direction"}
 MOVE_FAILED: str = "move_failed"        # set by the game itself
 
 

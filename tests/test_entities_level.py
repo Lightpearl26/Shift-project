@@ -14,10 +14,12 @@ ________________________________________________________________________________
 import pytest
 
 # import game_libs
-from game_libs import teleport
+from game_libs import spawning, teleport
+from game_libs.assets_registry import AssetsRegistry
 from game_libs.ecs_core.components import EntityProperty
 from game_libs.header import ComponentTypes as C
 from game_libs.level_session import LevelSession
+from game_libs.managers.audio import AudioManager
 
 # import editor
 from editor.model import EditorModel
@@ -36,6 +38,11 @@ def by_script(session: LevelSession, script: str):
     """The entity that has a script."""
     return next(one for one in session.level.entities
                 if (one.overrides.get("AI") or {}).get("script") == script)
+
+
+def by_kind(session: LevelSession, kind: str) -> list:
+    """The entities of a type, in the order of the level."""
+    return [one for one in session.level.entities if one.kind == kind and not one.made]
 
 
 def absent(session, one) -> bool:
@@ -151,6 +158,69 @@ def test_chance_and_speed(hands) -> None:
     assert session.engine.get_component(one.eid, C.HITBOX).pos.x == pytest.approx(place, abs=1)
     pull(session, hands, "Pause")
     until(session, lambda: abs(session.engine.get_component(one.eid, C.HITBOX).pos.x - place) > 48)
+
+
+def test_spikes_go_in_and_out(hands) -> None:
+    session = started("Entites")
+    x = session.engine.get_component(by_kind(session, "Pics_rentrants")[1].eid, C.HITBOX).pos.x
+    run(session, 1.6)                                   # they are in
+    go(session, x)
+    run(session, 0.8)
+    assert session.travel is None
+    until(session, lambda: session.travel is not None, 2)
+
+
+def test_launchers_against_a_block_the_ground_and_a_door(hands) -> None:
+    session = started("Entites")
+    engine, level = session.engine, session.level
+    right, down, left = [one for one in by_kind(session, "Lanceur") if one.overrides["AI"].get("script") != "essai_pluie"]
+    block, door = by_kind(session, "pushable_block")[0], level.find("porte_7")
+    place = tuple(engine.get_component(block.eid, C.HITBOX).pos)
+    far = {}
+    for _ in range(round(6 / DT)):
+        run(session, DT)
+        for one in level.entities:
+            if one.made and one.eid not in engine.absent:
+                far.setdefault(one.eid, []).append(engine.get_component(one.eid, C.HITBOX).pos.copy())
+    flying = {one.eid for one in level.entities if one.made}
+    ends = {round(way[-1].x) // 48 for eid, way in far.items() if eid not in flying}
+    assert len(far) >= 9 and level.ai_errors == {}
+    assert tuple(engine.get_component(block.eid, C.HITBOX).pos) == place        # it is not pushed
+    assert ends == {108, 112, 119} and max(way[-1].y for way in far.values()) > 780
+    assert all(engine.has_component(one.eid, C.AI) for one in (right, down, left, door))
+
+
+def test_blocks_rain_at_the_signal(hands) -> None:
+    session = started("Entites")
+    assert not [one for one in session.level.entities if one.made and one.kind == "pushable_block"]
+    for count in (3, 6):
+        pull(session, hands, "Faire pleuvoir")
+        run(session, 2.5)
+        blocks = [one for one in session.level.entities if one.made and one.kind == "pushable_block"]
+        assert len(blocks) == count
+        rects = [session.engine.get_component(one.eid, C.HITBOX).rect for one in blocks]
+        assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[:i])
+        assert max(rect.bottom for rect in rects) == 816
+
+
+def test_ten_minutes_of_shooting(hands) -> None:
+    session = started("Entites")
+    engine, level, most, made = session.engine, session.level, 0, set()
+    for tick in range(36000):
+        engine.update(level, DT)
+        spawning.tick(level)
+        born = {one.eid for one in level.entities if one.made}
+        made |= born
+        most = max(most, len(born))
+        if tick % 60 == 0:
+            AudioManager.session.render(800)
+    gone = made - born
+    assert most <= spawning.MOST and len(gone) > 500 and level.ai_errors == {}
+    for kept in (*vars(engine).values(), *vars(level).values(), *vars(level.signals).values(), *vars(level.action).values()):
+        if isinstance(kept, (dict, set)):
+            assert not gone & {one for one in kept if isinstance(one, int)}
+    for sheet in AssetsRegistry._spritesheets.values():
+        assert not gone & sheet.current_frame.keys()
 
 
 def test_the_way_out_leads_to_the_trials(hands) -> None:

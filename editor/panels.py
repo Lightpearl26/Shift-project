@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Callable, Sequence
 # import game_libs
 from game_libs.assets_cache import AssetsCache
 from game_libs.geometry import Rect
+from game_libs.spawning import PLAYERS
 from game_libs.ui import contains, cut_bottom, cut_left, cut_right, cut_top, dropdown, list_box
 from game_libs.ui import number_field, pad, scroll_area, theme
 
@@ -317,6 +318,18 @@ def signal_picker(app: EditorApp, rect: Rect, id: str, current: str, then: Calla
             then(name)
         app.dialog = NameDialog("Nouveau signal", "", create, "Les entites qui attendent ce nom l'entendront toutes.")
         return None
+    return names[picked] if picked is not None and picked != now else None
+
+
+def type_picker(app: EditorApp, rect: Rect, id: str, current: str) -> str | None:
+    """List of the types that a script may make; returns the new one."""
+    names = [name for name in app.types if name not in PLAYERS]
+    labels = [app.type_label(name) for name in names]
+    if current and current not in names:
+        names.append(current)
+        labels.append(f"{current} (introuvable)" if current not in app.types else app.type_label(current))
+    now = names.index(current) if current else -1
+    picked = dropdown(app.ui, id, rect, labels, now)
     return names[picked] if picked is not None and picked != now else None
 
 

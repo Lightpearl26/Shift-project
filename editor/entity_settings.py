@@ -20,6 +20,7 @@ from math import ceil, isfinite
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
+from game_libs.ecs_core.ai.vocabulary import DIRECTIONS
 from game_libs.geometry import Rect
 from game_libs.ui import checkbox, cut_left, cut_right, dropdown, number_field, scroll_area, text_field
 from game_libs.ui.text_area import text_area, text_height
@@ -31,7 +32,7 @@ from .device_settings import link_rows, mechanism_row
 from .entity_model import PLAYER
 from .entity_panels import sheet_named
 from .entity_rules import CAPABILITIES, PROPERTIES, advanced, capabilities, effective
-from .panels import cinematic_picker, dialog_picker, name_picker, signal_picker, sound_picker
+from .panels import cinematic_picker, dialog_picker, name_picker, signal_picker, sound_picker, type_picker
 from .scripts import NUMBERS, ScriptError, Setting, needs, points
 from .storage import StorageError
 
@@ -548,6 +549,13 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
             new = _pick(app, id, lines, looks, value)
         elif setting.type == "image":
             new = name_picker(ui, id, lines.line(), app.sprites, "" if value is None else str(value))
+        elif setting.type == "type":
+            new = type_picker(app, lines.line(), id, "" if value is None else str(value))
+        elif setting.type == "direction":
+            names = [name for name, _ in DIRECTIONS]
+            picked = dropdown(ui, id, lines.line(), [text for _, text in DIRECTIONS],
+                              names.index(value) if value in names else -1)
+            new = names[picked] if picked is not None and names[picked] != value else None
         elif setting.type == "signal":
             new = signal_picker(app, lines.line(), id, "" if value is None else str(value),
                                 lambda name: target.set_arguments({setting.name: name}))

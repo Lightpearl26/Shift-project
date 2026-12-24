@@ -295,10 +295,213 @@
             }
         },
         {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4200,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "6. Pics qui rentrent"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Pics_rentrants",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4392,
+                    "y": 792
+                }
+            }
+        },
+        {
+            "name": "Pics_rentrants",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4440,
+                    "y": 792
+                }
+            }
+        },
+        {
+            "name": "Pics_rentrants",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4488,
+                    "y": 792
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4824,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "7. Lanceurs"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Lanceur",
+            "overrides": {
+                "Hitbox": {
+                    "x": 4968,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "direction": "right",
+                        "vitesse": 300
+                    }
+                }
+            }
+        },
+        {
+            "name": "pushable_block",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5256,
+                    "y": 792
+                }
+            }
+        },
+        {
+            "name": "Lanceur",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5400,
+                    "y": 408
+                },
+                "AI": {
+                    "args": {
+                        "direction": "down",
+                        "vitesse": 300
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "id": "levier_7",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5544,
+                    "y": 792
+                }
+            }
+        },
+        {
+            "name": "Porte",
+            "id": "porte_7",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5688,
+                    "y": 768
+                },
+                "AI": {
+                    "args": {
+                        "mecanismes": "levier_7"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Lanceur",
+            "overrides": {
+                "Hitbox": {
+                    "x": 5928,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "direction": "left",
+                        "vitesse": 300
+                    }
+                }
+            }
+        },
+        {
+            "name": "Texte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6072,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/panneau",
+                    "args": {
+                        "texte": "8. Pluie de blocs"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6312,
+                    "y": 792
+                },
+                "AI": {
+                    "script": "templates/levier_signal",
+                    "args": {
+                        "signal": "pluie",
+                        "nom": "Faire pleuvoir"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Lanceur",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6456,
+                    "y": 408
+                },
+                "AI": {
+                    "script": "essai_pluie"
+                }
+            }
+        },
+        {
+            "name": "Lanceur",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6552,
+                    "y": 408
+                },
+                "AI": {
+                    "script": "essai_pluie"
+                }
+            }
+        },
+        {
+            "name": "Lanceur",
+            "overrides": {
+                "Hitbox": {
+                    "x": 6648,
+                    "y": 408
+                },
+                "AI": {
+                    "script": "essai_pluie"
+                }
+            }
+        },
+        {
             "name": "Sortie",
             "overrides": {
                 "Hitbox": {
-                    "x": 4248,
+                    "x": 6840,
                     "y": 768
                 },
                 "Exit": {

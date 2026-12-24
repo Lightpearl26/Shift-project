@@ -24,6 +24,7 @@ KINDS: frozenset[str] = frozenset((
     "type",         # name of a type of entity
     "level",        # name of a level, "here" for this one
     "operator", "choice",
+    "direction",    # one of DIRECTIONS, that a setting may hold
     "text",         # one word
     "words",        # a text to read, which only a setting can hold
     "value",        # a number, yes, no or a word
@@ -75,7 +76,7 @@ def phrase_of(name: str, params: dict, phrases: tuple[Phrase, ...]) -> Phrase | 
 _DISTANCE = Param("Distance", "number", 200, "px")
 _STEP = Param("Distance", "number", 48, "px", lo=1)
 _OPERATOR = Param("Comparaison", "operator", "==", choices=OPERATORS)
-_TYPE = Param("Type", "type")
+_TYPE = Param("Type", "type", "Projectile")
 _ITEM = Param("Image de l'objet", "text", "cle")
 _LOOK = Param("Apparence", "look", "rouge")
 _VARIABLE = Param("Nom", "variable", "memoire")
@@ -137,7 +138,7 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("create", "Creer {kind} en {x}", "Creation", {"kind": _TYPE, "x": Param("Endroit", "point")}),
     Phrase("create_here", "Creer {kind} a ma place", "Creation", {"kind": _TYPE}),
     Phrase("launch", "Lancer {kind} vers {direction} a {speed}", "Creation", {
-        "kind": _TYPE, "direction": Param("Direction", "choice", "ahead", choices=DIRECTIONS),
+        "kind": _TYPE, "direction": Param("Direction", "direction", "ahead", choices=DIRECTIONS),
         "speed": Param("Vitesse", "number", 300, "px/s", lo=10, hi=1200)}),
     Phrase("reappear", "Reapparaitre", "Objets"),
     Phrase("read", "Faire lire {text}, avec pour Sora l'indice {hint}", "Lecture",

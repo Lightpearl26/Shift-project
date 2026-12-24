@@ -32,7 +32,7 @@ from .blocks import Arg, Block, Condition, Script, Situation, conditions, litera
 from .dialogs import Choose, NameDialog
 from .device_settings import name_of
 from .entity_settings import FAR, Lines, scrolled
-from .panels import cinematic_picker, dialog_picker, name_picker, signal_picker, sound_picker
+from .panels import cinematic_picker, dialog_picker, name_picker, signal_picker, sound_picker, type_picker
 from .scripts import NUMBERS, cast, pairs
 from .sentences import block_text, menu_text
 from .storage import StorageError, check_word
@@ -124,7 +124,7 @@ def _param_rows(app: EditorApp, lines: Lines, key: str, phrase: Phrase, item: Bl
         follows = isinstance(value, str) and value.startswith("$")
         head = lines.line(gap=0)
         if param.kind in ("number", "whole", "point", "dialog", "cinematic", "sound", "value", "devices", "look", "level",
-                          "words", "image", "signal"):
+                          "words", "image", "signal", "type", "direction"):
             gear, head = cut_right(head, theme.ROW)
             if ui.button(f"{id}:setting", gear, "", icon="⚙", selected=follows,
                          tooltip="Remettre ici une valeur fixe" if follows else
@@ -174,7 +174,9 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
         return _variable(app, lines, id, str(value or ""), store)
     if kind == "device":
         return _device(app, lines, id, str(value or ""))
-    if kind in ("operator", "choice"):
+    if kind == "type":
+        return type_picker(app, lines.line(), id, "" if value is None else str(value))
+    if kind in ("operator", "choice", "direction"):
         values = [choice for choice, _ in param.choices]
         texts = [text for _, text in param.choices]
         if value not in values:
