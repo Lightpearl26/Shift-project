@@ -22,7 +22,7 @@ from json import loads
 from pyvkgame import Region
 
 # import header
-from .header import ComponentTypes as C
+from .header import BOTH, KAEL, SORA, ComponentTypes as C
 
 # import tilemap components
 from .level.tilemap import (
@@ -67,6 +67,11 @@ if TYPE_CHECKING:
     from .ecs_core.engine import Engine
     from .dialog.component import Dialog
     Asset = TilemapData | EntityBlueprint | TilesetData | Level | dict | Dialog
+
+
+def _who(tile: dict, key: str) -> str:
+    """Kael, Sora or both, as a tile says it; both when it says nothing, or something else."""
+    return tile[key] if tile.get(key) in (KAEL, SORA) else BOTH
 
 
 # ----- AssetsRegistry ----- #
@@ -207,7 +212,9 @@ class AssetsRegistry:
                         animation_delay=tile.get("animation_delay", 0.333),
                         blueprint=tile,
                         light=tile.get("light"),
-                        see_through=bool(tile.get("see_through", False))
+                        see_through=bool(tile.get("see_through", False)),
+                        stops=_who(tile, "stops"),
+                        seen_by=_who(tile, "seen_by")
                     )
                 )
                 logger.debug(f"Tile loaded: {tile}")

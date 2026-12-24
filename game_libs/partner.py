@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from . import logger, perils
 from .assets_registry import AssetsRegistry
 from .geometry import Rect, Vector2
-from .header import ComponentTypes as C
+from .header import SORA, ComponentTypes as C
 
 if TYPE_CHECKING:
     from .level.entity import EntityData
@@ -58,7 +58,7 @@ def beside_hero(level: Level, eid: int) -> Vector2:
     width = level.tilemap.width * level.tilemap.tileset.tile_size
     for dx in (-BESIDE, BESIDE):
         rect.center = (round(hero.x + dx), round(hero.y - ABOVE))
-        if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect) \
+        if rect.left >= 0 and rect.right <= width and not level.tilemap.colliderect(rect, SORA) \
                 and not perils.in_danger(level, rect) and not perils.shut(level, rect):
             return Vector2(rect.center)
     return Vector2(hero)

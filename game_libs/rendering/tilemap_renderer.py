@@ -23,6 +23,7 @@ import numpy as np
 import pyvkgame as pv
 
 # import tilemap components
+from ..header import BOTH
 from ..level.tilemap import FixedParallaxData, TilemapData
 
 if TYPE_CHECKING:
@@ -124,15 +125,19 @@ class TileBatch:
             self.sprites["texture"][rows] = self.textures[known]
 
     def draw(self, gfx: Gfx, tm: TilemapData, origin: tuple[float, float],
-             view: tuple[float, float, float, float]) -> None:
+             view: tuple[float, float, float, float], viewer: str | None = None) -> None:
         """
-        Draw the quarters inside view (local x0, y0, x1, y1) with the tilemap at origin.
+        Draw the quarters inside view (local x0, y0, x1, y1) with the tilemap at origin; without the
+        tiles that the viewer, KAEL or SORA, does not see.
         """
         pos = self.sprites["pos"]
         half = tm.tileset.tile_size // 2
         x0, y0, x1, y1 = view
         rows = np.flatnonzero((self.tids >= 0) & (pos[:, 0] > x0 - half) & (pos[:, 0] < x1)
                               & (pos[:, 1] > y0 - half) & (pos[:, 1] < y1))
+        if viewer is not None and any(t.seen_by not in (BOTH, viewer) for t in tm.tileset.tiles):
+            seen = np.fromiter((t.seen_by in (BOTH, viewer) for t in tm.tileset.tiles), bool)
+            rows = rows[seen[self.tids[rows]]]
         if not len(rows):
             return
         sel = self.sprites[rows]
@@ -200,11 +205,12 @@ class TilemapRenderer:
 
     @classmethod
     def render(cls, tilemap: TilemapData, gfx: Gfx, camera: Camera,
-               parallax_camera: Camera | None = None) -> None:
+               parallax_camera: Camera | None = None, viewer: str | None = None) -> None:
         """
         Render the parallax layers then the tilemap, inside gfx.world() with the world camera
         placed at camera.rect.topleft. parallax_camera: place the parallax layers as this
-        other camera would see them (the editor shows what the game camera shows).
+        other camera would see them (the editor shows what the game camera shows). viewer: KAEL
+        or SORA, who does not see all the tiles; None sees them all.
         """
         shown = camera.rect
         cam = (parallax_camera or camera).rect
@@ -233,8 +239,8 @@ class TilemapRenderer:
                 else:
                     gfx.draw_image(parallax.img, ox, oy)
             else:
-                cls.batch(parallax.tm).draw(gfx, parallax.tm, (ox, oy), view)
-        cls.batch(tilemap).draw(gfx, tilemap, (0, 0), (shown.left, shown.top, shown.right, shown.bottom))
+                cls.batch(parallax.tm).draw(gfx, parallax.tm, (ox, oy), view, viewer)
+        cls.batch(tilemap).draw(gfx, tilemap, (0, 0), (shown.left, shown.top, shown.right, shown.bottom), viewer)
 
 
 def _parallax_offset(cam_pos: int, cam_size: int, map_size: int, p_size: int) -> float:

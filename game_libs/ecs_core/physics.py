@@ -25,7 +25,7 @@ from .. import config
 
 from .components import EntityProperty
 from ..geometry import Vector2
-from ..header import ComponentTypes as C
+from ..header import KAEL, SORA, ComponentTypes as C
 from ..managers.event import KeyState
 from ..managers.audio import AudioManager
 
@@ -259,6 +259,8 @@ def map_collide(body: Body, tilemap: TilemapData, dt: float) -> None:
     """
     hitbox, next_pos, vel, col, state = body.hitbox, body.next_pos, body.vel, body.col, body.state
 
+    who = KAEL if body.fly is None else SORA        # the walls of Sora stop all that flies
+
     # First we reset previous collisions
     col.reset()
 
@@ -267,7 +269,7 @@ def map_collide(body: Body, tilemap: TilemapData, dt: float) -> None:
     test_rect = hitbox.rect.copy()
     test_rect.center = hitbox.pos + d
 
-    if tilemap.colliderect(test_rect):
+    if tilemap.colliderect(test_rect, who):
         # On cherche la distance maximale sans collision sur chaque axe separement
         temp_rect = hitbox.rect.copy()
         temp_rect.center = hitbox.pos
@@ -275,19 +277,19 @@ def map_collide(body: Body, tilemap: TilemapData, dt: float) -> None:
         dx = d.x
         if dx != 0:
             step_x = 1 if dx > 0 else -1
-            temp_rect.x += step_x * tilemap.free_steps(temp_rect, "x", step_x, int(abs(dx)))
+            temp_rect.x += step_x * tilemap.free_steps(temp_rect, "x", step_x, int(abs(dx)), who)
         dy = d.y
         if dy != 0:
             step_y = 1 if dy > 0 else -1
-            temp_rect.y += step_y * tilemap.free_steps(temp_rect, "y", step_y, int(abs(dy)))
+            temp_rect.y += step_y * tilemap.free_steps(temp_rect, "y", step_y, int(abs(dy)), who)
         test_rect = temp_rect
 
         # Si toujours collision (cas extreme), on annule le mouvement
-        if tilemap.colliderect(test_rect):
+        if tilemap.colliderect(test_rect, who):
             test_rect = hitbox.rect.copy()
 
     # Now that collisions are resolved we check for boundary collisions
-    touching = tilemap.touch(test_rect)
+    touching = tilemap.touch(test_rect, who)
     for direction in ["left", "right", "top", "bottom"]:
         setattr(col, direction, touching[direction])
 

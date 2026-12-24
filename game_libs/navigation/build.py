@@ -26,6 +26,7 @@ from .. import logger
 from ..ecs_core import physics
 from ..ecs_core.components import EntityState
 from ..geometry import Rect, Vector2
+from ..header import KAEL
 from .graph import (SPEEDS, STAND_SPEED, WALL_SNAP, Edge, NavGraph, find_segments, make_points,
                     nominal_speed, speed_band)
 
@@ -203,18 +204,18 @@ class _Recorder:
     def __init__(self, world: TilemapData) -> None:
         self.world, self.log = world, []
 
-    def colliderect(self, rect: Rect) -> bool:
-        answer = self.world.colliderect(rect)
+    def colliderect(self, rect: Rect, who: str = KAEL) -> bool:
+        answer = self.world.colliderect(rect, who)
         self.log.append((0, rect.x, rect.y, rect.w, rect.h, answer))
         return answer
 
-    def free_steps(self, rect: Rect, axis: str, sign: int, n: int) -> int:
-        answer = self.world.free_steps(rect, axis, sign, n)
+    def free_steps(self, rect: Rect, axis: str, sign: int, n: int, who: str = KAEL) -> int:
+        answer = self.world.free_steps(rect, axis, sign, n, who)
         self.log.append((1, rect.x, rect.y, rect.w, rect.h, answer, axis, sign, n))
         return answer
 
-    def touch(self, rect: Rect) -> dict:
-        answer = self.world.touch(rect)
+    def touch(self, rect: Rect, who: str = KAEL) -> dict:
+        answer = self.world.touch(rect, who)
         self.log.append((2, rect.x, rect.y, rect.w, rect.h, _sides(answer)))
         return answer
 
@@ -754,7 +755,7 @@ def shut_down(broken: bool = False) -> None:
 def _portable(tilemap: TilemapData) -> TilemapData:
     """The tilemap reduced to what physics reads (no textures): sendable to another process."""
     from ..level.tilemap import TileData, TilemapData, TilesetData
-    tiles = [TileData(graphics=(), hitbox=tile.hitbox, size=tile.size)
+    tiles = [TileData(graphics=(), hitbox=tile.hitbox, size=tile.size, stops=tile.stops)
              for tile in tilemap.tileset.tiles]
     tileset = TilesetData(tilemap.tileset.name, tiles, tilemap.tileset.tile_size)
     return TilemapData(tilemap.name, tilemap.width, tilemap.height, tileset, "", "",

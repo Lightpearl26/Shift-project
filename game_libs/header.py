@@ -2,7 +2,7 @@
 
 """
 SHIFT PROJECT libs - Header
-Minimal runtime header. Only ComponentTypes is defined here.
+Minimal runtime header. ComponentTypes, and who something of a level is for.
 All other types are defined in their respective modules.
 Type annotations should use string literals or from __future__ import annotations.
 """
@@ -10,6 +10,8 @@ Type annotations should use string literals or from __future__ import annotation
 from __future__ import annotations
 
 from enum import Enum
+
+KAEL, SORA, BOTH = "kael", "sora", "both"
 
 
 class ComponentTypes(str, Enum):
@@ -50,4 +52,4 @@ class ComponentTypes(str, Enum):
         raise ValueError(f"No ComponentTypes member with value '{name}' found.")
 
 
-__all__ = ["ComponentTypes"]
+__all__ = ["ComponentTypes", "KAEL", "SORA", "BOTH"]

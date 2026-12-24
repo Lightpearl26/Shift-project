@@ -21,7 +21,7 @@ from .. import logger
 from ..assets_registry import AssetsRegistry
 from ..ecs_core.ai_input import release_ai_keys
 from ..geometry import Rect, Vector2
-from ..header import ComponentTypes as C
+from ..header import KAEL, SORA, ComponentTypes as C
 from ..level.components import clamp_camera
 from ..rendering.tilemap_renderer import TilemapRenderer
 from .script import (CAMERA, Actor, Bases, Cell, Cinematic, CinematicError, Frame, Passage, Point, Shot, Way,
@@ -306,11 +306,12 @@ def free_place(level: Level, eid: int, suits: Callable[[Rect], bool] | None = No
     hitbox, tilemap = level.engine.get_component(eid, C.HITBOX), level.tilemap
     size = tilemap.tileset.tile_size
     width, height = tilemap.width * size, tilemap.height * size
+    who = SORA if level.engine.has_component(eid, C.FLY) else KAEL
     rect, center = hitbox.rect.copy(), Vector2(hitbox.pos)
 
     def free(x: float, y: float) -> bool:
         rect.center = (round(x), round(y))
-        return 0 <= x < width and 0 <= y < height and not tilemap.colliderect(rect) \
+        return 0 <= x < width and 0 <= y < height and not tilemap.colliderect(rect, who) \
             and (suits is None or suits(rect))
 
     if free(center.x, center.y):

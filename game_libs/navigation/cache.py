@@ -55,7 +55,7 @@ def profile_key(template: Body, dt: float) -> str:
 
 def map_key(tilemap: TilemapData) -> str:
     """Hash of the map's collision layout."""
-    hitboxes = tuple(bool(t.hitbox) for t in tilemap.tileset.tiles)
+    hitboxes = tuple(t.is_solid() for t in tilemap.tileset.tiles)
     parts = (tilemap.name, tilemap.width, tilemap.height, tilemap.tileset.tile_size, hitboxes,
              tuple(tuple(row) for row in tilemap.grid))
     return sha1(repr(parts).encode()).hexdigest()[:16]

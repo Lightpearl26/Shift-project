@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Optional, TYPE_CHECKING
 from dataclasses import dataclass
 from ..geometry import Rect
+from ..header import BOTH, KAEL
 
 if TYPE_CHECKING:
     from pyvkgame import Region, Texture
@@ -36,6 +37,12 @@ class TileData:
     blueprint: Optional[dict] = None
     light: Optional[dict] = None    # see rendering.scenery
     see_through: bool = False       # solid, but the light goes through
+    stops: str = BOTH               # KAEL: with him, the blocks and who walks; SORA: with her, who flies
+    seen_by: str = BOTH
+
+    def is_solid(self, who: str = KAEL) -> bool:
+        """The tile stops this one."""
+        return bool(self.hitbox) and self.stops in (BOTH, who)
 
 # ----- TilesetData ----- #
 @dataclass
@@ -94,13 +101,13 @@ class TilemapData:
     grid: list[list[int]]
     parallax: list[ParallaxData]
 
-    def _hitbox_at(self, x: int, y: int) -> bool:
+    def _hitbox_at(self, x: int, y: int, who: str = KAEL) -> bool:
         """
-        Test if the tile (x, y) has hitbox
+        Test if the tile (x, y) stops this one
         """
         if 0 <= x < self.width and 0 <= y < self.height:
             tid = self.grid[y][x]
-            return tid != -1 and self.tileset.tiles[tid].hitbox
+            return tid != -1 and self.tileset.tiles[tid].is_solid(who)
         return False
 
     def get_tile_neighbors(self, x: int, y: int) -> list[bool]:
@@ -124,9 +131,9 @@ class TilemapData:
                 neighbors.append(True)
         return neighbors
 
-    def colliderect(self, rect: Rect) -> bool:
+    def colliderect(self, rect: Rect, who: str = KAEL) -> bool:
         """
-        Check if a Rect overlap a colliding tile
+        Check if a Rect overlap a tile that stops this one
         """
         if rect.w <= 0 or rect.h <= 0:
             return False
@@ -139,11 +146,11 @@ class TilemapData:
             row = grid[y]
             for x in range(x0, x1 + 1):
                 tid = row[x]
-                if tid != -1 and tiles[tid].hitbox:
+                if tid != -1 and tiles[tid].hitbox and tiles[tid].stops in (BOTH, who):
                     return True
         return False
 
-    def free_steps(self, rect: Rect, axis: str, sign: int, n: int) -> int:
+    def free_steps(self, rect: Rect, axis: str, sign: int, n: int, who: str = KAEL) -> int:
         """
         How many 1 px steps (at most n) rect can move along axis ("x" or "y", sign +1 or -1)
         before overlapping a colliding tile: the same as stepping pixel by pixel.
@@ -174,12 +181,12 @@ class TilemapData:
                 continue
             if sign < 0 and not (a1 - k > t * ts):
                 continue
-            if any(self._hitbox_at(t, c) if axis == "x" else self._hitbox_at(c, t)
+            if any(self._hitbox_at(t, c, who) if axis == "x" else self._hitbox_at(c, t, who)
                    for c in range(c0, c1 + 1)):
                 first = k
         return min(n, first - 1)
 
-    def line_is_clear(self, start: tuple[float, float], end: tuple[float, float]) -> bool:
+    def line_is_clear(self, start: tuple[float, float], end: tuple[float, float], who: str = KAEL) -> bool:
         """
         Test if the segment start -> end (pixels) crosses no colliding tile
         (sampled every quarter tile)
@@ -190,11 +197,11 @@ class TilemapData:
         for i in range(steps + 1):
             t = i / steps
             x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
-            if self._hitbox_at(int(x // tile_size), int(y // tile_size)):
+            if self._hitbox_at(int(x // tile_size), int(y // tile_size), who):
                 return False
         return True
 
-    def touch(self, rect: Rect) -> dict[str, bool]:
+    def touch(self, rect: Rect, who: str = KAEL) -> dict[str, bool]:
         """
         Test if a rect is touching a colliding tile in all 4 directions
         """
@@ -204,7 +211,7 @@ class TilemapData:
         def solid(x: int, y: int) -> bool:
             if 0 <= x < width and 0 <= y < height:
                 tid = grid[y][x]
-                return tid != -1 and bool(tiles[tid].hitbox)
+                return tid != -1 and tiles[tid].is_solid(who)
             return False
 
         xs = range(max(0, rect.left // ts), min((rect.right - 1) // ts + 1, width))
