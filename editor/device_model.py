@@ -15,7 +15,7 @@ ________________________________________________________________________________
 from __future__ import annotations
 
 # import editor
-from .scripts import linked, switches
+from .scripts import linked, signals, switches
 from .storage import StorageError
 
 LINK: str = "Relier a un mecanisme"
@@ -50,6 +50,14 @@ class DeviceActions:
     def mechanisms(self) -> list[int]:
         """Every mechanism of the level."""
         return [i for i, text in enumerate(self._scripts()) if switches(text)]
+
+    def signals(self) -> list[str]:
+        """Names of the signals that the entities of the level send or wait for."""
+        found: set[str] = set()
+        for index, text in enumerate(self._scripts()):
+            if text:
+                found |= signals(text, self.value(index, "AI").get("args") or {})
+        return sorted(found, key=str.casefold)
 
     def link_ids(self, index: int) -> list[str]:
         """The ids an entity waits for, even those of nobody."""

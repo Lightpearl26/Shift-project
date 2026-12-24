@@ -875,3 +875,82 @@ def test_a_state_asked_of_a_lever_is_told(model, root) -> None:
     model.set_behaviour(rank, None)
     model.set_behaviour(0, "does")
     assert not any("d'etats" in one.message for one in check(model))
+
+
+# ----- Images and signals ----- #
+def _says(model, root, *scripts: str) -> list[int]:
+    """Entities with these scripts, of a type with states and legs; their ranks."""
+    ranks = []
+    for i, text in enumerate(scripts):
+        (root / f"assets/ai_scripts/s{i}.ai").write_text(text, encoding="utf-8")
+        ranks.append(model.add_entity("TestAI", 216 + 48 * i, 264))
+        model.set_behaviour(ranks[-1], f"s{i}")
+    return ranks
+
+
+def _page(condition: str, *lines: str) -> str:
+    return f"page:\n    condition: {condition}\n    commands:\n" + "".join(f"        {line}\n" for line in lines) + "\n"
+
+
+def test_signals_that_nobody_hears_or_sends(model, root) -> None:
+    first, second = _says(model, root, _page("signal(b)", "send_signal a"), _page("signal(c)", "send_signal b"))
+    assert _find(model, "Personne n'attend le signal « a ».").entity == first
+    assert _find(model, "Personne n'envoie le signal « c ».").entity == second
+    assert not any("« b »" in one.message for one in check(model))
+
+
+def test_the_sender_alone_is_nobody(model, root) -> None:
+    _says(model, root, _page("signal(a)", "send_signal a"))
+    assert not _find(model, "Personne n'attend le signal « a ».").blocking
+    _find(model, "Personne n'envoie le signal « a ».")
+
+
+def test_a_signal_of_a_setting(model, root) -> None:
+    says = "args:\n    nom: signal = x  # Signal\n\n"
+    first, second = _says(model, root, says + _page("signal($nom)", "idle"), says + _page("True", "send_signal $nom"))
+    assert not any("signal" in one.message for one in check(model))
+    model.set_arguments(second, {"nom": "y"})
+    assert {one.message for one in check(model) if "signal" in one.message} == {
+        "Personne n'attend le signal « y ».", "Personne n'envoie le signal « x »."}
+
+
+def test_a_signal_under_always(model, root) -> None:
+    says = _page("True", "send_signal a")
+    _says(model, root, says, _page("True", "idle") + _page("signal(a)", "idle"))
+    message = _find(model, "de recevoir").message
+    assert message.startswith("Une situation « toujours » empeche « ")
+    assert message.endswith(" » de recevoir le signal « a » : placez-la plus bas.")
+
+
+def test_always_that_vanishes_lets_the_signals_in(model, root) -> None:
+    _says(model, root, _page("True", "send_signal a"), _page("True", "vanish") + _page("signal(a)", "reappear"))
+    assert not any("toujours" in one.message for one in check(model))
+
+
+def test_a_signal_in_an_if(model, root) -> None:
+    _says(model, root, _page("True", "send_signal a"), _page("True", "if signal(a):", "    idle"))
+    problem = _find(model, "Un signal ne se recoit que dans une situation.")
+    assert problem.script == ("s1", (0, 0)) and not problem.blocking
+
+
+def test_an_image_that_is_gone(model, root) -> None:
+    _says(model, root, _page("True", "show_image perdue"))
+    assert not _find(model, "L'image « perdue » est introuvable.").blocking
+
+
+def test_who_cannot_turn_nor_walk(model, root) -> None:
+    (root / "assets/blueprints/Levier.json").write_text(Path("assets/blueprints/Levier.json").read_text(encoding="utf-8"),
+                                                        encoding="utf-8")
+    _says(model, root, _page("True", "face_player", "set_pace 50"))
+    assert not any("tourner" in one.message or "vitesse" in one.message for one in check(model))
+    model.set_behaviour(model.add_entity("Levier", 400, 264), "s0")
+    _find(model, "« Levier » ne peut pas se tourner.")
+    _find(model, "« Levier » ne marche ni ne vole : sa vitesse ne change pas.")
+
+
+def test_no_new_warning_on_the_shipped_levels() -> None:
+    words = ("signal", "tourner", "ni ne vole", "n'a pas d'etats", "aucun effet")
+    for name in ("Limites", "Mecaniques", "Lumiere", "Essais", "Introduction"):
+        model = EditorModel(Storage())
+        model.open_level(name)
+        assert [one.message for one in check(model) if any(word in one.message for word in words)] == []

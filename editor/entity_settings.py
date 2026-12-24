@@ -31,8 +31,8 @@ from .device_settings import link_rows, mechanism_row
 from .entity_model import PLAYER
 from .entity_panels import sheet_named
 from .entity_rules import CAPABILITIES, PROPERTIES, advanced, capabilities, effective
-from .panels import cinematic_picker, dialog_picker, sound_picker
-from .scripts import NUMBERS, Setting, points
+from .panels import cinematic_picker, dialog_picker, name_picker, signal_picker, sound_picker
+from .scripts import NUMBERS, ScriptError, Setting, needs, points
 from .storage import StorageError
 
 if TYPE_CHECKING:
@@ -544,8 +544,13 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
         elif setting.type == "cinematic":
             new = cinematic_picker(app, lines.line(), id, "" if value is None else str(value),
                                    lambda name: target.set_arguments({setting.name: name}))
-        elif setting.type == "look" and (sheet := sheet_named(target.sprite())) is not None and sheet.looks:
-            new = _pick(app, id, lines, list(sheet.looks), value)
+        elif setting.type == "look" and (looks := _looks(target)):
+            new = _pick(app, id, lines, looks, value)
+        elif setting.type == "image":
+            new = name_picker(ui, id, lines.line(), app.sprites, "" if value is None else str(value))
+        elif setting.type == "signal":
+            new = signal_picker(app, lines.line(), id, "" if value is None else str(value),
+                                lambda name: target.set_arguments({setting.name: name}))
         elif setting.type == "level":
             new = _pick(app, id, lines, app.levels, value)
         elif setting.type == "sound":
@@ -559,6 +564,17 @@ def _setting_row(app: EditorApp, lines: Lines, target: Target, setting: Setting,
                              placeholder="A remplir")
     if new is not None:
         target.set_arguments({setting.name: new})
+
+
+def _looks(target: Target) -> list[str]:
+    """Names of the rows of the image of an entity, and of those that its script gives it."""
+    script, args = target.behaviour()
+    try:
+        images = sorted(needs(target.model.text("ai_script", script), args).images) if script else []
+    except (ScriptError, StorageError):
+        images = []
+    sheets = [sheet_named(name) for name in (target.sprite(), *images)]
+    return list(dict.fromkeys(look for sheet in sheets if sheet is not None for look in sheet.looks or ()))
 
 
 def _pick(app: EditorApp, id: str, lines: Lines, names: list[str], value: object) -> str | None:

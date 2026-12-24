@@ -34,7 +34,7 @@ Path = tuple[int | str, ...]
 Item = Block | Situation
 TYPES: dict[str, str] = {"number": "float", "whole": "int", "point": "int", "dialog": "dialog", "sound": "sound",
                          "cinematic": "cinematic", "devices": "devices", "look": "look", "level": "level",
-                         "words": "words"}
+                         "words": "words", "image": "image", "signal": "signal"}
 MOVE_FAILED: str = "move_failed"        # set by the game itself
 
 
@@ -347,5 +347,5 @@ def fix_setting(script: Script, name: str) -> None:
 def variables(script: Script) -> list[str]:
     """Names that the script remembers or looks at, but those of the game."""
     found = [item.params.get("name") for item in _holders(script)
-             if (item.cmd == "set_variable" if isinstance(item, Block) else item.type == "variable")]
+             if (item.cmd in ("set_variable", "set_random") if isinstance(item, Block) else item.type == "variable")]
     return list(dict.fromkeys(n for n in found if n and n != MOVE_FAILED and not str(n).startswith("$")))

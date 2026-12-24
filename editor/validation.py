@@ -86,6 +86,23 @@ def asks_action(condition: Condition) -> bool:
     return any(one.type == "action_pressed" for one in conditions(condition))
 
 
+def _awaits(condition: Condition) -> bool:
+    return any(one.type == "signal" for one in conditions(condition))
+
+
+def _covered(script: Script) -> int | None:
+    """The first situation that never comes, because one above is always true."""
+    always = gone = False
+    for rank, situation in enumerate(script.situations):
+        if always or gone and not _awaits(situation.condition):
+            return rank
+        if situation.condition.type == "True":
+            # one that has vanished only listens to signals
+            gone = any(block.cmd == "vanish" for block in walk(situation.blocks))
+            always = not gone
+    return None
+
+
 def _states(script: Script) -> Iterator[tuple[str, str, Path]]:
     """Each state that a behaviour looks at or changes: the state, the sentence, and where it is."""
     for rank, situation in enumerate(script.situations):
@@ -119,6 +136,7 @@ class _Checker:
         self._run: list[tuple[int, str, str, dict, _Found]] = []    # entities with a script: name shown, text, settings
         self._given: list[tuple[str, str]] = []             # objects, by the entities of the level
         self._taken: list[tuple[str, str, str, _Found]] = []
+        self._signals: list[tuple[int, str, Needs, _Found]] = []    # who may send or wait for some
         self._titles: set[str] = set()          # of the story objects of the level
         self._files: dict[tuple[str, str], dict | str] = {}
         self._scripts: dict[tuple[str, str], Needs | None] = {}
@@ -135,6 +153,7 @@ class _Checker:
         for index in (PLAYER, *range(len(self.model.entities()))):
             self._entity(index, tiles)
         self._devices()
+        self._unheard()
         if opened is not None and opened not in self._broken:
             self._opened(opened)
         first = self.model.level.data.get("cinematic")
@@ -256,7 +275,7 @@ class _Checker:
         shown = f"« {display_name(name, blueprint)} »"
         if "AI" in blueprint.get("components", ()):
             self._behaviour(effective(blueprint, entity.get("overrides") or {}, "AI"),
-                            capabilities(blueprint), shown, found, tiles, "State" in blueprint["components"])
+                            capabilities(blueprint), shown, found, tiles, frozenset(blueprint["components"]))
         if "Exit" in blueprint.get("components", ()):
             level = str(effective(blueprint, entity.get("overrides") or {}, "Exit")["level"])
             if level and level not in self.names("level"):
@@ -291,6 +310,20 @@ class _Checker:
             else:
                 found.warn(f"Il manque l'objet « {item} {look} » pour {shown}.")
 
+    def _unheard(self) -> None:
+        """A signal is sent by one, and heard by another."""
+        for rank, shown, needed, found in self._signals:
+            others = [other for index, _, other, _ in self._signals if index != rank]
+            for name in sorted(needed.sends):
+                if not any(name in other.waits for other in others):
+                    found.warn(f"Personne n'attend le signal « {name} ».")
+            for name in sorted(needed.waits):
+                if not any(name in other.sends for other in others):
+                    found.warn(f"Personne n'envoie le signal « {name} ».")
+            for name in sorted(needed.covered):
+                found.warn(f"Une situation « toujours » empeche {shown} de recevoir le signal « {name} » : "
+                           "placez-la plus bas.")
+
     def _written(self, needed: Needs, shown: str, found: _Found) -> None:
         """What an entity gives to read is there, and can be shown."""
         for text, hint in needed.reads:
@@ -313,7 +346,7 @@ class _Checker:
             found.block(f"L'image de l'apparence « {name} » est introuvable.")
 
     def _behaviour(self, ai: dict, able: set[str], shown: str, found: _Found,
-                   tiles: list[dict] | None, states: bool) -> None:
+                   tiles: list[dict] | None, parts: frozenset[str]) -> None:
         name = ai.get("script")
         if ai.get("name", "Idle") == "Idle":
             return
@@ -343,12 +376,22 @@ class _Checker:
             self._given.extend(needed.gives)
             self._taken.extend((*one, shown, found) for one in needed.takes)
             self._written(needed, shown, found)
+            self._signals.append((found.entity, shown, needed, found))
         for capability, verb in (("walk", "se deplace"), ("jump", "saute"), ("slide", "coulisse")):
             if capability in needed.capabilities - able and not (capability == "walk" and "fly" in able):
                 found.block(f"{shown} {verb}, mais son type n'a pas « {CAPABILITIES[capability]} ».")
-        if not states:
+        if "State" not in parts:
             for _, words, _ in self._states(str(name), script["text"])[:1]:
                 found.warn(f"{shown} n'a pas d'etats : « {words} » n'y fait rien.")
+        if "face_player" in needed.commands and "XDirection" not in parts:
+            found.warn(f"{shown} ne peut pas se tourner.")
+        if "set_pace" in needed.commands and not parts & {"Walk", "Fly"}:
+            found.warn(f"{shown} ne marche ni ne vole : sa vitesse ne change pas.")
+        for image in sorted(needed.images):
+            if image in self.names("spritesheet"):
+                self._sprite(image, found)
+            else:
+                found.warn(f"L'image « {image} » est introuvable.")
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
         if needed.deaf:
@@ -407,10 +450,10 @@ class _Checker:
         return self._flags[name]
 
     def _blocks(self, name: str, said: str, script: Script, found: _Found) -> None:
-        kinds = [situation.condition.type for situation in script.situations]
-        if "True" in kinds[:-1]:
+        lost = _covered(script)
+        if lost is not None:
             found.warn(f"Dans {said}, une situation placee apres « toujours » ne servira jamais.",
-                       script=(name, (kinds.index("True") + 1,)))
+                       script=(name, (lost,)))
         told: set[str] = set()
         for state, _, path in _states(script):
             if state in IDLE_STATES and state not in told:
@@ -422,6 +465,8 @@ class _Checker:
                 if block.condition is not None and not answers and asks_action(block.condition):
                     found.warn(f"Dans {said}, « le joueur appuie sur Action » ne se declenche pas dans un « Si » : "
                                "mettez-la dans une situation (« Quand… »).", script=(name, path_of(script, block)))
+                if block.condition is not None and _awaits(block.condition):
+                    found.warn("Un signal ne se recoit que dans une situation.", script=(name, path_of(script, block)))
                 if incomplete(block):
                     found.block(f"Dans {said}, « {block_text(block, script.args)} » attend une valeur.",
                                 script=(name, path_of(script, block)))

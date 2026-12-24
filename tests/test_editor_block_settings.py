@@ -258,3 +258,58 @@ def test_the_sentence_of_action(opened) -> None:            # noqa: F811
     assert "condition: action_pressed(96)" in text and write(read(text)) == text
     assert situation_text(read(text), 0) == (
         "Quand le joueur appuie sur Action pres de moi, a moins de 96 px")
+
+
+# ----- Images and signals ----- #
+def test_an_image_is_chosen_in_the_list(opened) -> None:    # noqa: F811
+    app = opened("show_image")
+    app.sprites = ["cle", "porte"]
+    key = choose(app, 0, 0)
+    _pick(app, f"{key}:image", 1)
+    assert lines(app) == ["show_image porte"]
+    _click(app, f"{key}:image:setting")
+    _name(app, "Son image")
+    assert lines(app) == ["show_image $son_image"] and "son_image: image = porte" in app.model.text("ai_script", "essai")
+    app.blocks.close()
+    app.drive.frame(2)
+    _pick(app, "entity:2:arg:son_image", 0)
+    assert app.model.behaviour(2)[1]["son_image"] == "cle"
+
+
+def test_known_signals_are_offered_and_a_new_one_typed(opened) -> None:     # noqa: F811
+    app = opened(text="page:\n    condition: signal(b)\n    commands:\n        send_signal a\n        send_signal c\n")
+    key = choose(app, 0, 0)
+    _pick(app, f"{key}:name", 1)
+    assert lines(app) == ["send_signal b", "send_signal c"]
+    app.drive.frame()
+    _pick(app, f"{key}:name", 2)                    # b, c, then a new one
+    _name(app, "deux mots")
+    assert "espace" in app.dialog.error             # a signal with a space is refused
+    app.drive.click_on("name")
+    _name(app, "")
+    assert app.dialog is not None and app.dialog.error
+    app.drive.click_on("name")
+    _name(app, "ouvre")
+    assert lines(app)[0] == "send_signal ouvre" and app.dialog is None
+    _click(app, f"{key}:name:setting")
+    _name(app, "Signal")
+    app.blocks.close()
+    app.drive.frame(2)
+    _pick(app, "entity:2:arg:signal", 1)
+    assert app.model.behaviour(2)[1]["signal"] == "c"
+
+
+def test_a_signal_is_not_offered_in_an_if(opened) -> None:  # noqa: F811
+    app = opened("if True:\n            idle")
+    key = choose(app, 0, 0)
+    _pick(app, f"{key}:if0", phrase("ma variable") - 1)
+    assert "signal" not in app.model.text("ai_script", "essai")
+    _click(app, f"{key}:if0")
+    shown = len([one for one in OFFERED if one.name != "signal"])
+    assert f"{key}:if0:list:{shown}" not in app.drive.rects
+
+
+def test_a_number_drawn_is_offered_as_a_variable(opened) -> None:           # noqa: F811
+    app = opened("set_random de 1 6", "set_variable b 1")
+    _pick(app, f"{choose(app, 0, 1)}:name", 0)
+    assert lines(app)[1] == "set_variable de 1"

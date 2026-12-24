@@ -32,7 +32,7 @@ from .blocks import Arg, Block, Condition, Script, Situation, conditions, litera
 from .dialogs import Choose, NameDialog
 from .device_settings import name_of
 from .entity_settings import FAR, Lines, scrolled
-from .panels import cinematic_picker, dialog_picker, sound_picker
+from .panels import cinematic_picker, dialog_picker, name_picker, signal_picker, sound_picker
 from .scripts import NUMBERS, cast, pairs
 from .sentences import block_text, menu_text
 from .storage import StorageError, check_word
@@ -124,7 +124,7 @@ def _param_rows(app: EditorApp, lines: Lines, key: str, phrase: Phrase, item: Bl
         follows = isinstance(value, str) and value.startswith("$")
         head = lines.line(gap=0)
         if param.kind in ("number", "whole", "point", "dialog", "cinematic", "sound", "value", "devices", "look", "level",
-                          "words"):
+                          "words", "image", "signal"):
             gear, head = cut_right(head, theme.ROW)
             if ui.button(f"{id}:setting", gear, "", icon="⚙", selected=follows,
                          tooltip="Remettre ici une valeur fixe" if follows else
@@ -165,6 +165,11 @@ def _field(app: EditorApp, lines: Lines, id: str, param: Param, value: object, i
                                 lambda name: store({"name": name}))
     if kind == "sound":
         return sound_picker(app, lines.line(), "se", "" if value is None else str(value), id)
+    if kind == "image":
+        return name_picker(ui, id, lines.line(), app.sprites, "" if value is None else str(value))
+    if kind == "signal":
+        return signal_picker(app, lines.line(), id, "" if value is None else str(value),
+                             lambda name: store({"name": name}))
     if kind == "variable":
         return _variable(app, lines, id, str(value or ""), store)
     if kind == "device":
@@ -338,6 +343,7 @@ def _condition_rows(app: EditorApp, lines: Lines, root: Condition) -> None:
     """A condition and those inside it, each with its sentence and its values."""
     ui, blocks, path = app.ui, app.blocks, app.blocks.path
     everything = list(conditions(root))
+    alone = len(path) > 1               # in an "if", where a signal is never heard
 
     def change(label: str, action: Callable[[Condition, list[Condition]], object]) -> None:
         def run(script: Script) -> Path:
@@ -351,7 +357,7 @@ def _condition_rows(app: EditorApp, lines: Lines, root: Condition) -> None:
         key, area = f"{_key(path)}:if{index}", lines.area
         lines.area = Rect(area.x + min(depth, 6) * INDENT, area.y, area.w - min(depth, 6) * INDENT, area.h)
         now = phrase_of(condition.type, condition.params, CONDITIONS)
-        offered = [phrase for phrase in CONDITIONS if phrase.offered or phrase is now]
+        offered = [phrase for phrase in CONDITIONS if phrase is now or phrase.offered and not (alone and phrase.name == "signal")]
         texts = [menu_text(phrase) for phrase in offered]
         if now is None:
             texts.append(f"{condition.type} (inconnue)")

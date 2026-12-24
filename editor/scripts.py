@@ -24,8 +24,8 @@ import re
 
 # import game_libs
 from game_libs.ecs_core.ai import runtime as _runtime      # fills the registries
-from game_libs.ecs_core.ai.components import (AICommand, decode_ai_script_dict, parse_ai_script,
-                                              parse_args_block, presses)
+from game_libs.ecs_core.ai.components import (AICommand, AIPage, awaited, decode_ai_script_dict, parse_ai_script,
+                                              parse_args_block, presses, signal_name)
 from game_libs.ecs_core.ai.registry import AI_CMD_REGISTRY, AI_COND_REGISTRY
 
 WALKING: frozenset[str] = frozenset(("move_to", "move_to_player", "move_left", "move_right"))
@@ -68,6 +68,11 @@ class Needs:
     takes: tuple[tuple[str, str], ...]
     reads: tuple[tuple[str, str], ...]  # texts, with their hint
     collects: tuple[tuple[str, str], ...]       # story objects: title, text
+    images: frozenset[str]              # that it may take
+    sends: frozenset[str]               # signals
+    waits: frozenset[str]
+    covered: frozenset[str]             # signals awaited only under a situation that is always true
+    commands: frozenset[str]            # all it may do
 
 
 # ----- Settings ----- #
@@ -153,7 +158,38 @@ def needs(script: str, args: dict) -> Needs:
         any(distance <= 0 for distance in distances),
         frozenset(str(c.kargs["to"]) for c in commands if c.cmd == "teleport" and c.kargs.get("to", "here") != "here"),
         _objects(commands, "give_item"), _objects(commands, "take_item"),
-        _said(commands, "read", "text", "hint"), _said(commands, "collect", "title", "text"))
+        _said(commands, "read", "text", "hint"), _said(commands, "collect", "title", "text"),
+        frozenset(str(c.kargs["image"]) for c in commands if c.cmd == "show_image" and c.kargs.get("image") is not None),
+        frozenset(signal_name(c.kargs["name"]) for c in commands
+                  if c.cmd == "send_signal" and c.kargs.get("name") is not None),
+        *_waits(pages), frozenset(used))
+
+
+def _waits(pages: list[AIPage]) -> tuple[frozenset[str], frozenset[str]]:
+    """The signals that wake a script, and those among them that it never hears."""
+    heard, covered, always = set(), set(), False
+    for page in pages:
+        names = set(awaited(page.condition.type, page.condition.params))
+        (covered if always else heard).update(names)
+        # one that has vanished only listens to signals
+        always = always or page.condition.type == "True" and not any(c.cmd == "vanish" for c in _commands(page.commands))
+    return frozenset(heard | covered), frozenset(covered - heard)
+
+
+@lru_cache(maxsize=512)
+def _signals(script: str, args: tuple[tuple[str, object], ...]) -> frozenset[str]:
+    try:
+        found = needs(script, dict(args))
+    except ScriptError:
+        return frozenset()
+    return found.sends | found.waits
+
+
+def signals(script: str, args: dict) -> frozenset[str]:
+    """Names of the signals that a script sends or waits for, run with these settings."""
+    names = {setting.name: setting.default for setting in settings(script) if setting.default is not None}
+    return frozenset(name for name in _signals(script, tuple(sorted({**names, **args}.items())))
+                     if name and not name.startswith("$"))
 
 
 def _said(commands: list[AICommand], name: str, *keys: str) -> tuple[tuple[str, ...], ...]:

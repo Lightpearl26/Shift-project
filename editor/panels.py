@@ -27,8 +27,9 @@ from game_libs.ui import contains, cut_bottom, cut_left, cut_right, cut_top, dro
 from game_libs.ui import number_field, pad, scroll_area, theme
 
 # import editor
-from .dialogs import Resize
+from .dialogs import NameDialog, Resize
 from .entity_panels import draw_entity_marks, type_list
+from .storage import StorageError, check_word
 from .tools import MAX_BRUSH, ToolBox
 from .validation import quoted
 from .viewport import thumbnail
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
     from game_libs.ui import Ui
     from .app import EditorApp
 
+NEW_SIGNAL: str = "Nouveau signal…"
 LINE: int = theme.ROW + theme.GAP
 TILE: int = 48              # side of a tile in the palette
 SOLID_COLOR = (255, 110, 90)
@@ -298,6 +300,24 @@ def cinematic_picker(app: EditorApp, rect: Rect, id: str, current: str,
     """List of the scenes, as dialog_picker()."""
     return _file_picker(app, rect, id, current, app.cinematics, NEW_SCENE, lambda: app.ask_new_scene(then),
                         app.open_scene, "Voir et changer cette scene", places=app.scene.elsewhere)
+
+
+def signal_picker(app: EditorApp, rect: Rect, id: str, current: str, then: Callable[[str], object]) -> str | None:
+    """List of the signals of the level; returns the new one. A name typed is given to then(name) later."""
+    names = app.model.signals()
+    if current and current not in names:
+        names.append(current)
+    now = names.index(current) if current else -1
+    picked = dropdown(app.ui, id, rect, [*names, NEW_SIGNAL], now)
+    if picked == len(names):
+        def create(name: str) -> None:
+            reason = check_word(name) if name.strip() else "Donnez-lui un nom."
+            if reason:
+                raise StorageError(reason)
+            then(name)
+        app.dialog = NameDialog("Nouveau signal", "", create, "Les entites qui attendent ce nom l'entendront toutes.")
+        return None
+    return names[picked] if picked is not None and picked != now else None
 
 
 def start_scene_picker(app: EditorApp, rect: Rect) -> None:

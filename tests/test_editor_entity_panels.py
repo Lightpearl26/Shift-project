@@ -9,6 +9,10 @@ ________________________________________________________________________________
 @copyright: Franck Lafiteau 2026
 """
 
+# import built-in modules
+import shutil
+from pathlib import Path
+
 # import external modules
 import pytest
 from pyvkgame import keys
@@ -18,6 +22,7 @@ from editor.entity_settings import behaviours
 from editor.model import PLAYER
 
 # import game_libs
+from game_libs import config
 from game_libs.ui import theme
 from game_libs.ui.widgets import MAX_ROWS
 
@@ -478,3 +483,34 @@ def test_boxes_change_the_flags(level) -> None:
     level.drive.frame(2)
     _click(level, "type:TestAI:float")
     assert flags() == 2
+
+
+def test_an_entity_without_image_keeps_a_frame(level) -> None:
+    _add(level)
+    level.model.set_sprite(NEW, None)
+    level.tools.entities.chosen = []
+    level.drive.frame(2)
+    box = level.model.hitbox(NEW)
+    x, y = map(round, level.drive.screen(box[0], box[1]))
+    before = level.drive.image()
+    level.model.remove_entities([NEW])
+    level.drive.frame()
+    assert (before[y, x] != level.drive.image()[y, x]).any()
+    level.drive.ctrl("z")
+    level.drive.frame()
+    level.drive.click(x, y)
+    assert level.tools.entities.chosen == [NEW]
+
+
+def test_the_looks_of_the_images_of_the_script_are_offered(level) -> None:
+    root = level.model.storage.root
+    path = config.SPRITES_FOLDER
+    for file in (Path(__file__).parents[1] / path).glob("cle.*"):
+        shutil.copy(file, root / path / file.name)
+    level.model.create_text("ai_script", "essai", "args:\n    aspect: look  # Aspect\n\npage:\n    condition: True\n"
+                            "    commands:\n        show_image cle\n        show_look $aspect\n")
+    level.refresh_files()
+    level.model.set_behaviour(PATROL, "essai")
+    _select(level, PATROL)
+    _pick(level, "entity:2:arg:aspect", 0)
+    assert level.model.behaviour(PATROL)[1]["aspect"] in ("rouge", "bleu", "vert", "jaune")
