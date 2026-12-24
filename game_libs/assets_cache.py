@@ -16,6 +16,8 @@ ________________________________________________________________________________
 """
 
 # import external modules
+import cv2
+import numpy as np
 import pyvkgame as pv
 
 # import logger
@@ -29,6 +31,7 @@ class AssetsCache:
     """
     renderer: pv.Renderer | None = None
     _images: dict[str, pv.Texture] = {}
+    _alphas: dict[str, np.ndarray] = {}
     _fonts: dict[tuple[str, int], pv.Font] = {}
 
     @classmethod
@@ -36,6 +39,7 @@ class AssetsCache:
         """Load from this renderer (a new renderer invalidates the cache)."""
         if renderer is not cls.renderer:
             cls._images.clear()
+            cls._alphas.clear()
             cls._fonts.clear()
         cls.renderer = renderer
 
@@ -46,6 +50,15 @@ class AssetsCache:
             cls._images[filepath] = cls.renderer.load_texture(filepath)
             logger.info(f"[AssetsCache] Image loaded: {filepath}")
         return cls._images[filepath]
+
+    @classmethod
+    def load_alpha(cls, filepath: str) -> np.ndarray:
+        """How opaque each pixel of an image is (rows, columns; 0 to 255), once per path."""
+        if filepath not in cls._alphas:
+            image = cv2.imdecode(np.fromfile(filepath, np.uint8), cv2.IMREAD_UNCHANGED)
+            cls._alphas[filepath] = (image[..., 3] if image.ndim == 3 and image.shape[2] == 4
+                                     else np.full(image.shape[:2], 255, np.uint8))
+        return cls._alphas[filepath]
 
     @classmethod
     def load_font(cls, filepath: str, size: int) -> pv.Font:

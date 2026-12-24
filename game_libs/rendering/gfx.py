@@ -21,7 +21,7 @@ ________________________________________________________________________________
 # import needed built-in modules
 from __future__ import annotations
 from contextlib import contextmanager
-from typing import Hashable, Iterator, Sequence
+from typing import Hashable, Iterator, NamedTuple, Sequence
 
 # import external modules
 import numpy as np
@@ -31,6 +31,7 @@ import pyvkgame as pv
 from .. import logger
 
 Color = Sequence[int]
+Box = tuple[float, float, float, float]
 COLOR_GRADE_SHADER: str = "assets/shaders/color_grade.frag"
 SHOCKWAVE_SHADER: str = "assets/shaders/shockwave.frag"
 MOTION_BUFFERS: int = 3     # one more than the frames in flight: never rewrite one being read
@@ -40,6 +41,17 @@ _ALIGN = {"left": pv.TextAlign.LEFT, "center": pv.TextAlign.CENTER, "right": pv.
 def _c(color: Color) -> tuple[float, ...]:
     """Shift 0-255 colour to pyvkgame 0-1 floats (ints <= 1 would be read as floats)."""
     return tuple(v / 255 for v in color)
+
+
+class _Moving(NamedTuple):
+    """Something tracked for DLSS: its place in the world, and x0, y0, x1, y1 on the canvas."""
+    place: tuple[float, float]
+    box: Box
+    parts: list[Box]
+
+
+def _meet(a: Box, b: Box) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 # ----- Gfx class ----- #
@@ -69,12 +81,12 @@ class Gfx:
         self._in_ui: bool = False
         self._target: pv.Texture | None = None      # render target of the innermost layer()
         self._polygons: dict[tuple, tuple[pv.Texture, tuple[int, int]]] = {}
-        # DLSS motion: canvas rectangles (x0, y0, x1, y1) of this frame and of the previous one
+        # DLSS motion: what moves in this frame and in the previous one
         self._motion: bool = False
         self._motion_depth: pv.Texture | None = None
         self._motion_buffers: list[pv.Buffer | None] = [None] * MOTION_BUFFERS
-        self._moving: dict[Hashable, tuple[float, float, float, float]] = {}
-        self._last_moving: dict[Hashable, tuple[float, float, float, float]] = {}
+        self._moving: dict[Hashable, _Moving] = {}
+        self._last_moving: dict[Hashable, _Moving] = {}
 
     def use_ui_layer(self, enabled: bool) -> None:
         """Draw the interface into a full-resolution layer over the scaled canvas, or not."""
@@ -92,7 +104,8 @@ class Gfx:
         self.renderer.motion_view_proj = self.renderer.motion_depth = None
         self.renderer.set_motion_sprites(None)
 
-    def track_motion(self, key: Hashable, x: float, y: float, w: float, h: float) -> None:
+    def track_motion(self, key: Hashable, x: float, y: float, w: float, h: float,
+                     parts: Sequence[Box] | None = None) -> None:
         """
         Something drawn at this place of the world (under the world camera) moves by itself:
         without this DLSS believes that it moves with the scenery, and smears it.
@@ -100,13 +113,21 @@ class Gfx:
         Args:
             - key (Hashable): Identifies it from one frame to the next.
             - x, y, w, h (float): Its rectangle, in world units.
+            - parts (Sequence[Box]): x, y, w, h, from its corner, of what is drawn of it: the
+                scenery seen through the rest does not move with it, and would be wiped. The
+                whole rectangle by default.
         """
-        if not self._motion:
+        if not self._motion or parts is not None and not parts:         # nothing of it is seen
             return
         cam, (cw, ch) = self._world_camera, self.size
-        x0 = (x - cam.x - cw / 2) * cam.zoom + cw / 2
-        y0 = (y - cam.y - ch / 2) * cam.zoom + ch / 2
-        self._moving[key] = (x0, y0, x0 + w * cam.zoom, y0 + h * cam.zoom)
+
+        def on_canvas(left: float, top: float, wide: float, high: float) -> Box:
+            x0 = (left - cam.x - cw / 2) * cam.zoom + cw / 2
+            y0 = (top - cam.y - ch / 2) * cam.zoom + ch / 2
+            return x0, y0, x0 + wide * cam.zoom, y0 + high * cam.zoom
+
+        self._moving[key] = _Moving((x, y), on_canvas(x, y, w, h),
+                                    [on_canvas(x + px, y + py, pw, ph) for px, py, pw, ph in parts or ()])
 
     def _send_motion(self) -> None:
         """
@@ -121,10 +142,14 @@ class Gfx:
                                        [0, sy, 0, -(cam.y + ch / 2) * sy],
                                        [0, 0, 1, 0], [0, 0, 0, 1]])
         r.motion_depth = self._motion_depth
+        # what stands still moves on screen like what is seen through it: one rectangle is enough,
+        # unless something that moves is seen there
+        known = [(one, last) for key, one in self._moving.items() if (last := self._last_moving.get(key)) is not None]
+        moved = [one.box for one, last in known if one.place != last.place]
         # the first matching rectangle wins: the last drawn, on top, goes first
-        records = [(*rect, 1.0, 0.0, last[0] - rect[0], last[1] - rect[1])
-                   for key, rect in reversed(self._moving.items())
-                   if (last := self._last_moving.get(key)) is not None]
+        records = [(*box, 1.0, 0.0, last.box[0] - one.box[0], last.box[1] - one.box[1])
+                   for one, last in reversed(known)
+                   for box in (one.parts if one.parts and any(_meet(one.box, other) for other in moved) else (one.box,))]
         self._last_moving, self._moving = self._moving, {}
         if not records:
             r.set_motion_sprites(None)

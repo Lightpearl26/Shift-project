@@ -93,7 +93,7 @@ class EntityRenderer:
         flipped = xdir is not None and xdir.value < 0
         across, down = sprite.offset(entity.eid, engine, hitbox.size, flipped)
         x, y = x + across, y + down
-        gfx.track_motion(entity.eid, x, y, *frame[2:])
+        gfx.track_motion(entity.eid, x, y, *frame[2:], sprite.drawn(frame, flipped))
         state = engine.get_component(entity.eid, C.STATE)
         gfx.draw_image(sprite.image, x, y, src=frame, alpha=OUT if state and state.has_flag("FREEZED") else 1.0,
                        flip_x=flipped)

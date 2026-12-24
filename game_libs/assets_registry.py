@@ -451,7 +451,8 @@ class AssetsRegistry:
             image_path = data.get("image")
             if not image_path:
                 raise ValueError(f"SpriteSheet [{spritesheet_name}] is missing 'image' field")
-            data["image"] = AssetsCache.load_image(join(config.SPRITES_FOLDER, image_path))
+            image_path = join(config.SPRITES_FOLDER, image_path)
+            data["image"], data["alpha"] = AssetsCache.load_image(image_path), AssetsCache.load_alpha(image_path)
             sprite_sheet = SpriteSheet.from_dict(data)
             cls._spritesheets[spritesheet_name] = sprite_sheet
             logger.info(f"SpriteSheet [{spritesheet_name}] loaded and cached")

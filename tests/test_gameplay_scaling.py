@@ -149,6 +149,36 @@ def test_dlss_motion_of_entities(dlss) -> None:
     assert records == {(900, 400, 950, 480): (0, 0), (292, 500, 356, 564): (8, 0)}
 
 
+def test_dlss_motion_only_of_what_is_drawn(dlss) -> None:
+    """The wall seen around a flying thing does not move with it: it was wiped in a square."""
+    parts = ((10, 0, 20, 5), (0, 5, 40, 30))
+    _motion_frame(dlss, (0, 0), [("sora", 100, 200, 48, 48, parts)])
+    _motion_frame(dlss, (0, 0), [("sora", 106, 200, 48, 48, parts)])
+    records = {tuple(r[:4]): tuple(r[6:]) for r in _records(dlss)}
+    assert records == {(116, 200, 136, 205): (-6, 0), (106, 205, 146, 235): (-6, 0)}
+
+
+def test_dlss_motion_of_a_still_thing_is_whole_unless_something_moves_there(dlss) -> None:
+    """Nothing is lost by one rectangle for what stands still, but around it others are seen."""
+    parts = ((0, 0, 48, 10), (20, 10, 8, 38))
+    for x in (0, 6):
+        _motion_frame(dlss, (0, 0), [("sora", 100 + x, 200, 48, 48), ("sign", 120, 200, 48, 48, parts),
+                                     ("far", 500, 200, 48, 48, parts)])
+    assert {tuple(r[:4]) for r in _records(dlss)} == {
+        (106, 200, 154, 248), (120, 200, 168, 210), (140, 210, 148, 248), (500, 200, 548, 248)}
+
+
+def test_the_parts_of_a_picture_cover_what_is_drawn(dm) -> None:
+    sheet = AssetsRegistry.load_spritesheet("acolyte")
+    for flipped in (False, True):
+        seen = np.zeros((48, 48), int)
+        for x, y, w, h in sheet.drawn((48, 0, 48, 48), flipped):
+            seen[y:y + h, x:x + w] += 1
+        drawn = sheet.alpha[0:48, 48:96] >= 128
+        assert drawn.any() and not drawn.all()
+        assert (seen == (drawn[:, ::-1] if flipped else drawn)).all()
+
+
 def test_dlss_motion_forgets_absent_entities(dlss) -> None:
     """No vector for an entity seen for the first time or coming back."""
     _motion_frame(dlss, (0, 0), [("a", 10, 10, 5, 5)])

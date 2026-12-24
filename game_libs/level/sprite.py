@@ -16,12 +16,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from ..header import ComponentTypes as C
 
 if TYPE_CHECKING:
     from pyvkgame import Texture
     from ..ecs_core.engine import Engine
     from ..ecs_core.components import State
+
+Part = tuple[int, int, int, int]        # x, y, w, h in a frame
 
 
 # ----- SpriteSheet ----- #
@@ -55,8 +59,10 @@ class SpriteSheet:
     looks: tuple[str, ...] = ()                                     # names of its rows, for the scripts
     light_boxes: tuple[tuple[int, int, int, int], ...] = ()         # by row, x y w h in the frame: only for the shadow
     light: dict | None = None                                       # it shines: see rendering.scenery
+    alpha: np.ndarray | None = field(default=None, repr=False, compare=False)       # of the image, 0 to 255
     current_frame: dict[int, int] = field(default_factory=dict)     # eid -> column
     frame_timer: dict[int, float] = field(default_factory=dict)     # eid -> time in this frame
+    _drawn: dict[tuple, tuple[Part, ...]] = field(default_factory=dict, repr=False, compare=False)
 
     @classmethod
     def from_dict(cls, data: dict) -> SpriteSheet:
@@ -75,7 +81,8 @@ class SpriteSheet:
             touching=tuple(data.get("touching", ())),
             looks=tuple(str(look) for look in data.get("looks", ())),
             light_boxes=tuple(tuple(box) for box in data.get("light_boxes", ())),
-            light=data.get("light")
+            light=data.get("light"),
+            alpha=data.get("alpha")
         )
 
     def row_of(self, look: object) -> int:
@@ -105,6 +112,15 @@ class SpriteSheet:
         x, y, w, h = self.light_boxes[row]
         return (self.frame_width - x - w if flipped else x, y, w, h)
 
+    def drawn(self, frame: tuple[int, int, int, int], flipped: bool) -> tuple[Part, ...]:
+        """The rectangles that make up what is drawn of a frame, without what is seen through it."""
+        key = (frame, flipped)
+        if key not in self._drawn:
+            x, y, w, h = frame
+            solid = np.full((h, w), True) if self.alpha is None else self.alpha[y:y + h, x:x + w] >= 128
+            self._drawn[key] = _parts(solid[:, ::-1] if flipped else solid)
+        return self._drawn[key]
+
     def update(self, eid: int, dt: float) -> None:
         """
         Update the sprite animation based on the elapsed time.
@@ -132,3 +148,17 @@ class SpriteSheet:
         if self.image is not None and (row + 1) * h > self.image.size[1]:
             row = 0
         return (self.current_frame.get(eid, 0) * w, row * h, w, h)
+
+
+def _parts(solid: np.ndarray) -> tuple[Part, ...]:
+    """Cover the pixels of a mask: the runs of each row, those that go on below in one rectangle."""
+    found, running = [], {}             # (left, right) -> first row
+    for y in range(len(solid) + 1):
+        edges = np.flatnonzero(np.diff(solid[y].astype(np.int8), prepend=0, append=0)).tolist() if y < len(solid) else []
+        runs = set(zip(edges[::2], edges[1::2]))
+        for run in [run for run in running if run not in runs]:
+            top = running.pop(run)
+            found.append((run[0], top, run[1] - run[0], y - top))
+        for run in runs:
+            running.setdefault(run, y)
+    return tuple(found)
