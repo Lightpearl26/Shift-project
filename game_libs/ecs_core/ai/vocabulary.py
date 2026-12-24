@@ -74,6 +74,7 @@ _OPERATOR = Param("Comparaison", "operator", "==", choices=OPERATORS)
 _ITEM = Param("Image de l'objet", "text", "cle")
 _LOOK = Param("Apparence", "look", "rouge")
 _VARIABLE = Param("Nom", "variable", "memoire")
+_SHARED = Param("Nom", "text", "memoire")
 _FLAG = Param("Etat", "choice", "ON_GROUND", choices=tuple((name, name) for name in (
     "ON_GROUND", "WALL_STICKING", "CROUCHING", "HANGING", "WALKING", "RUNNING", "JUMPING", "DASHING",
     "CLIMBING", "FALLING", "WALL_SLIDING", "FREEZED", "CAN_JUMP", "CAN_MOVE")))
@@ -101,6 +102,11 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("set_variable", "Retenir {name} = {value}", "Memoire",
            {"name": _VARIABLE, "value": Param("Valeur", "value", True)},
            title="Retenir une variable"),
+    Phrase("set_random", "Retenir {name} = un nombre au hasard de {lo} a {hi}", "Memoire",
+           {"name": _VARIABLE, "lo": Param("De", "whole", 1, lo=-100000), "hi": Param("A", "whole", 6, lo=-100000)},
+           title="Retenir un nombre au hasard"),
+    Phrase("share", "Partager {name} = {value}", "Memoire", {"name": _SHARED, "value": Param("Valeur", "value", True)},
+           title="Partager une variable"),
     Phrase("send_signal", "Envoyer le signal {name}", "Signaux", {"name": Param("Signal", "signal", "ouvre")}),
     Phrase("set_active", "Devenir {value}", "Mecanismes", {
         "value": Param("Etat", "choice", True, choices=((True, "actif"), (False, "inactif")))},
@@ -137,6 +143,9 @@ COMMANDS: tuple[Phrase, ...] = (
            {"who": "player", "x": "start"}),
     Phrase("set_property", "Se laisser traverser : {value}", "Apparence", {"value": _YES}, {"property": "PHASABLE"},
            title="Se laisser traverser, ou non"),
+    Phrase("face_player", "Se tourner vers le joueur", "Deplacement"),
+    Phrase("set_pace", "Aller a {percent} de ma vitesse", "Deplacement",
+           {"percent": Param("Vitesse", "number", 50, "%", lo=10, hi=300)}, title="Changer de vitesse"),
     Phrase("set_property", "Flotter : {value}", "Deplacement", {"value": _YES}, {"property": "FLOATING"},
            title="Flotter, ou non"),
     Phrase("change_state", "{value} l'etat {flag}", ADVANCED, {
@@ -185,6 +194,9 @@ CONDITIONS: tuple[Phrase, ...] = (
     Phrase("variable", "ma variable {name} {operator} {value}", "Memoire",
            {"name": _VARIABLE, "operator": _OPERATOR, "value": Param("Valeur", "value", True)},
            title="Comparer une variable retenue"),
+    Phrase("shared", "la variable partagee {name} {operator} {value}", "Memoire",
+           {"name": _SHARED, "operator": _OPERATOR, "value": Param("Valeur", "value", True)},
+           title="Comparer une variable partagee"),
     Phrase("has_flag", "l'etat {flag} est actif", ADVANCED, {"flag": _FLAG},
            title="Je suis dans un etat"),
     Phrase("has_component", "j'ai le composant {component_name}", ADVANCED,

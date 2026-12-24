@@ -11,13 +11,14 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Any, Iterator, TYPE_CHECKING
 from operator import eq, ne, lt, le, gt, ge
+from random import randint
 from ... import logger
 from ...geometry import Vector2
 from ...header import ComponentTypes as C
 
 from .registry import AI_CMD_REGISTRY, AI_COND_REGISTRY, ai_command, ai_condition
 from .action import distance_to_player
-from .components import AICondition, AICommand, signal_name
+from .components import AICondition, AICommand, commands_of, signal_name
 from ...managers.cinematic import CinematicManager
 from ...managers.dialog import DialogManager
 from ...managers.audio import AudioManager
@@ -377,6 +378,56 @@ def ai_set_variable(eid: int, engine: Engine, level: Level, dt: float, name: str
     return 1
 
 
+@ai_command("set_random")
+def ai_set_random(eid: int, engine: Engine, level: Level, dt: float, name: str, lo: int = 1, hi: int = 6) -> int:
+    """Remember a whole number drawn between two others, which may come out too."""
+    first, last = sorted((int(lo), int(hi)))
+    engine.get_component(eid, "AI")._ai_state[name] = randint(first, last)
+    return 1
+
+
+@ai_command("share")
+def ai_share(eid: int, engine: Engine, level: Level, dt: float, name: Any, value: Any) -> int:
+    """Set a variable that all the scripts of the level read, until it starts again."""
+    engine.shared[str(name)] = value
+    return 1
+
+
+@ai_command("face_player")
+def ai_face_player(eid: int, engine: Engine, level: Level, dt: float) -> int:
+    """Look to the side where the player is."""
+    side = engine.get_component(eid, "XDirection")
+    hero, own = (engine.get_component(one, "Hitbox").pos.x for one in (level.player.eid, eid))
+    if side is not None and hero != own:
+        side.value = 1.0 if hero > own else -1.0
+    return 1
+
+
+@ai_command("set_pace")
+def ai_set_pace(eid: int, engine: Engine, level: Level, dt: float, percent: float = 100) -> int:
+    """Walk or fly at a part of the speed it had at the start: from 10 to 300 percent."""
+    set_pace(engine, eid, float(percent))
+    return 1
+
+
+def set_pace(engine: Engine, eid: int, percent: float) -> None:
+    """Change the speeds of an entity, compared to those of the start."""
+    walk, fly = engine.get_component(eid, "Walk"), engine.get_component(eid, "Fly")
+    part = max(10.0, min(300.0, percent)) / 100
+    usual = engine.paces.setdefault(eid, (walk.walk_speed, walk.run_speed) if walk else (fly.speed,) if fly else ())
+    if walk is not None:
+        walk.walk_speed, walk.run_speed = usual[0] * part, usual[1] * part
+    elif fly is not None:
+        fly.speed = usual[0] * part
+
+
+def paces_of(engine: Engine, eid: int) -> list[float]:
+    """The speeds that the script of an entity gives it, in percent; that of the start is the last."""
+    asked = {float(kargs.get("percent", 100)) for name, kargs in commands_of(engine.get_component(eid, "AI").logic)
+             if name == "set_pace" and isinstance(kargs.get("percent", 100), (int, float))}
+    return [*sorted(asked - {100.0}), 100.0]
+
+
 @ai_command("initiate_jump")
 def ai_initiate_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     """Initiate a jump without blocking."""
@@ -683,22 +734,20 @@ def ai_condition_variable(
 ) -> bool:
     """Check a variable stored in AI state."""
     ai_comp = engine.get_component(eid, "AI")
-    if name not in ai_comp._ai_state:
-        return False
-    var_value = ai_comp._ai_state[name]
+    return name in ai_comp._ai_state and _compare(ai_comp._ai_state[name], operator, value)
 
-    ops = {
-        "=": eq, "==": eq,
-        "!=": ne,
-        "<": lt,
-        "<=": le,
-        ">": gt,
-        ">=": ge,
-    }
-    op_func = ops.get(operator)
-    if not op_func:
+
+@ai_condition("shared")
+def ai_condition_shared(eid: int, engine: Engine, level: Level, name: Any, operator: str, value: Any) -> bool:
+    """Check a variable of the level; false until a script has set it."""
+    return str(name) in engine.shared and _compare(engine.shared[str(name)], operator, value)
+
+
+def _compare(left: Any, operator: str, right: Any) -> bool:
+    ops = {"=": eq, "==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge}
+    if operator not in ops:
         raise ValueError(f"Unknown operator '{operator}' in variable condition.")
-    return op_func(_cast_literal(var_value), _cast_literal(value))
+    return ops[operator](_cast_literal(left), _cast_literal(right))
 
 
 @ai_condition("device_active")

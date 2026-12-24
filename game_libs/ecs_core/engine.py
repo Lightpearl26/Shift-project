@@ -13,7 +13,7 @@ ________________________________________________________________________________
 
 # import external modules
 from __future__ import annotations
-from typing import Iterator, Callable, Optional, TYPE_CHECKING, TypeAlias
+from typing import Any, Iterator, Callable, Optional, TYPE_CHECKING, TypeAlias
 
 # import header
 from ..header import ComponentTypes as C
@@ -55,6 +55,8 @@ class Engine:
         self.timers: dict[int, list[float]] = {}    # countdowns: seconds left, in all, before the next sound
         self.looks: dict[int, int] = {}     # row of its image that an entity shows, whatever it does
         self.labels: dict[int, str] = {}    # what is written above an entity
+        self.paces: dict[int, tuple[float, ...]] = {}       # its speeds before a script changed them
+        self.shared: dict[str, Any] = {}    # variables of the level, for all its scripts
         self.hidden: set[int] = set()       # neither drawn nor lit, but there all the same
 
     def reset(self) -> None:
@@ -71,6 +73,8 @@ class Engine:
         self.looks.clear()
         self.labels.clear()
         self.hidden.clear()
+        self.paces.clear()
+        self.shared.clear()
 
     # Entity methods
     def new_entity(self) -> int:

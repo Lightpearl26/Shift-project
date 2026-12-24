@@ -350,6 +350,7 @@ class AssetsRegistry:
         from .navigation import nav_dt
         from .navigation.service import NavService
         from .ecs_core.ai.components import Idle
+        from .ecs_core.ai.runtime import paces_of, set_pace
         from .ecs_core.physics import Body
         from .cinematic.stage import maps_of
         level.nav = NavService(level.tilemap, nav_dt())
@@ -357,8 +358,10 @@ class AssetsRegistry:
         for entity in level.entities:
             if (all(engine.has_component(entity.eid, c) for c in (C.AI, C.MASS, C.WALK))
                     and not isinstance(engine.get_component(entity.eid, C.AI).logic, Idle)):
-                bodies.append(Body.from_engine(engine, entity.eid))
-                level.nav.graph_for(bodies[-1])
+                for percent in paces_of(engine, entity.eid):
+                    set_pace(engine, entity.eid, percent)
+                    bodies.append(Body.from_engine(engine, entity.eid))
+                    level.nav.graph_for(bodies[-1])
         for tilemap in maps_of(level) if bodies else ():        # as the scenes will change it
             for body in bodies:
                 level.nav.prepare(body, tilemap)
