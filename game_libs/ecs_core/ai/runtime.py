@@ -562,6 +562,48 @@ def ai_reappear(eid: int, engine: Engine, level: Level, dt: float) -> int:
     return 1
 
 
+@ai_command("set_danger")
+def ai_set_danger(eid: int, engine: Engine, level: Level, dt: float, value: bool = True) -> int:
+    """Hurt who touches the entity, except along the edges that its type gives, or no more."""
+    from ...assets_registry import AssetsRegistry           # it imports the engine
+    if _cast_literal(value) is not True:
+        engine.remove_component(eid, C.DANGER)
+    elif not engine.has_component(eid, C.DANGER):
+        one = _data(level, eid)
+        usual = AssetsRegistry.load_blueprint(one.kind).overrides.get("Danger", {}) if one.kind else {}
+        engine.add_component(eid, C.DANGER, {**usual, **one.overrides.get("Danger", {})})
+    return 1
+
+
+@ai_command("create")
+def ai_create(eid: int, engine: Engine, level: Level, dt: float, kind: Any, x: Any, y: Any) -> int:
+    """Make an entity of a type at a place, or at the nearest free one."""
+    return _ask(level, eid, str(kind), place=Vector2(float(x), float(y)))
+
+
+@ai_command("create_here")
+def ai_create_here(eid: int, engine: Engine, level: Level, dt: float, kind: Any) -> int:
+    """Make an entity of a type where this one is."""
+    return _ask(level, eid, str(kind))
+
+
+@ai_command("launch")
+def ai_launch(eid: int, engine: Engine, level: Level, dt: float, kind: Any, direction: str = "ahead",
+              speed: float = 300) -> int:
+    """Launch an entity of a type: left, right, up, down, ahead, or to where the player is now."""
+    from ... import spawning                                # it imports the engine
+    lo, hi = spawning.SPEEDS
+    return _ask(level, eid, str(kind), way=spawning.direction(level, eid, direction),
+                speed=max(lo, min(hi, float(speed))))
+
+
+def _ask(level: Level, eid: int, kind: str, **birth: Any) -> int:
+    from ... import spawning
+    spawning.check_kind(kind, "way" in birth)
+    level.births.append(spawning.Birth(kind, eid, **birth))
+    return 1
+
+
 @ai_command("give_item")
 def ai_give_item(eid: int, engine: Engine, level: Level, dt: float, item: str, look: Any = 0) -> int:
     """Give the player something, drawn with a look of an image."""
@@ -776,6 +818,16 @@ def ai_condition_is_active(eid: int, engine: Engine, level: Level) -> bool:
 def ai_condition_is_hidden(eid: int, engine: Engine, level: Level) -> bool:
     """The entity is hidden by set_hidden."""
     return eid in engine.hidden
+
+
+@ai_condition("blocked")
+def ai_condition_blocked(eid: int, engine: Engine, level: Level) -> bool:
+    """A wall or something solid is against the entity; the ground counts only for one that floats."""
+    from ..components import EntityProperty                 # it imports the scripts
+    props = engine.get_component(eid, "Properties")
+    floats = props is not None and props.has_all_flags(EntityProperty.FLOATING)
+    return any(one is not None and (one.left or one.right or one.top or one.bottom and floats)
+               for one in (engine.get_component(eid, "MapCollision"), engine.get_component(eid, "EntityCollision")))
 
 
 @ai_condition("weighed")

@@ -52,6 +52,7 @@ class EntityData:
     id: str = ""                    # how scenes name it, unique in its level
     kind: str = ""                  # its blueprint
     first_sprite: SpriteSheet | None = None     # before its script changes it
+    made: int = 0                   # number of one that a script has made, 0 for the others
 
 
 # ----- PlayerData ----- #

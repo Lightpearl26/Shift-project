@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
     from ..navigation.service import NavService
     from ..reading import Reading
+    from ..spawning import Birth
 
 
 # ----- Level ----- #
@@ -62,6 +63,8 @@ class Level:
     found: list[tuple[str, str]] = field(default_factory=list)  # story objects: title, text
     sent: Optional[tuple[str, Optional[tuple[float, float]]]] = None    # level the hero is sent to, and where
     action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
+    births: list[Birth] = field(default_factory=list)           # entities that scripts ask for
+    crowded: bool = False                                       # there were too many: said once
     signals: Signals = field(default_factory=Signals)           # what the entities say to one another
 
     def find(self, id: str) -> EntityData | None:

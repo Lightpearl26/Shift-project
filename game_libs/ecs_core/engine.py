@@ -92,6 +92,14 @@ class Engine:
         """
         self._components.pop(eid, None)
 
+    def forget(self, eid: int) -> None:
+        """Remove an entity, and all that is remembered of it."""
+        self.remove_entity(eid)
+        for group in (self.held, self.absent, self.switched, self.hidden):
+            group.discard(eid)
+        for kept in (self.vanished, self.timers, self.looks, self.labels, self.paces):
+            kept.pop(eid, None)
+
     # Components methods
     def add_component(self, eid: int, ctype: C, overrides: dict) -> None:
         """

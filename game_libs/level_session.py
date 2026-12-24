@@ -21,7 +21,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Callable
 
 # import game_libs
-from . import config, devices, logger, partner, perils, pulse, reading, teleport
+from . import config, devices, logger, partner, perils, pulse, reading, spawning, teleport
 from .assets_registry import AssetsRegistry
 from .cinematic.overlay import draw_overlay
 from .departure import Departure
@@ -309,6 +309,7 @@ class LevelSession:
             if theirs.get(pulse.KEY) == KeyState.PRESSED and not talking and partner.directed(self.level) is not None:
                 pulse.release(self.level)
         self.engine.update(self.level, dt)
+        spawning.tick(self.level)
         if not busy:
             partner.keep_on_map(self.level)
             devices.tick(self.level, dt)
@@ -456,6 +457,8 @@ class LevelSession:
     def _fail(self) -> None:
         """The hero has failed: what did it is seen for an instant, then the level starts again."""
         AudioManager.play_se("Land_Hard")
+        hero = self.engine.get_component(self.level.player.eid, C.HITBOX).rect
+        self.engine.hidden.difference_update(list(perils.dangers(self.level, hero)))
         self._leave(self._again, 0.0, SEEN)
 
     def restart(self) -> None:

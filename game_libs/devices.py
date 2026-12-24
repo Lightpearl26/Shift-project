@@ -18,12 +18,14 @@ from typing import TYPE_CHECKING
 # import game_libs
 from . import config, partner
 from .ecs_core import pushes
+from .ecs_core.components import EntityProperty
 from .geometry import Rect, Vector2
 from .header import ComponentTypes as C
 from .managers.audio import AudioManager
 
 if TYPE_CHECKING:
     from .ecs_core.components import Slide
+    from .ecs_core.engine import Engine
     from .level.level import Level
 
 MOVE: float = 0.5           # seconds a door takes to open or to close
@@ -40,11 +42,16 @@ def is_on(level: Level, id: str) -> bool:
 
 
 def weighed(level: Level, eid: int) -> bool:
-    """The hero or a block is on an entity. Sora is light."""
+    """The hero or a block is on an entity. Sora is light, and so is what floats."""
     engine, rect = level.engine, level.engine.get_component(eid, C.HITBOX).rect.inflate(-EDGE, 0)
-    return any(other != eid and (other == level.player.eid or _is_block(level, other))
+    return any(other != eid and (other == level.player.eid or _is_block(level, other) and not _floats(engine, other))
                and engine.get_component(other, C.HITBOX).rect.colliderect(rect)
                for other in engine.active_with(C.HITBOX, C.MASS))
+
+
+def _floats(engine: Engine, eid: int) -> bool:
+    props = engine.get_component(eid, C.PROPERTIES)
+    return props is not None and props.has_all_flags(EntityProperty.FLOATING)
 
 
 def _is_block(level: Level, eid: int) -> bool:

@@ -11,7 +11,7 @@ ________________________________________________________________________________
 
 # import built-in modules
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterator
 
 # import game_libs
 from .ecs_core import pushes
@@ -24,14 +24,20 @@ if TYPE_CHECKING:
 
 def in_danger(level: Level, rect: Rect) -> bool:
     """Something that hurts touches a rect."""
+    return next(dangers(level, rect), None) is not None
+
+
+def dangers(level: Level, rect: Rect) -> Iterator[int]:
+    """What hurts in a rect. Nobody goes into something solid: it hurts who is against it."""
     engine = level.engine
     for eid in engine.active_with(C.DANGER, C.HITBOX):
         box, safe = engine.get_component(eid, C.HITBOX).rect, engine.get_component(eid, C.DANGER)
         points = Rect((box.left + safe.left, box.top + safe.top),
                       (max(1, box.w - safe.left - safe.right), max(1, box.h - safe.top - safe.bottom)))
+        if pushes.is_solid(engine, eid):
+            points = points.inflate(2, 2)
         if points.colliderect(rect):
-            return True
-    return False
+            yield eid
 
 
 def shut(level: Level, rect: Rect, *but: int) -> bool:

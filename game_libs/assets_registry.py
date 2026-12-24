@@ -324,19 +324,48 @@ class AssetsRegistry:
             level.entities.append(entity)
         level.loaded = len(level.entities)
 
-        cls.prepare(level)
+        cast = cls._cast(level)
+        cls.prepare(level, cast)
         if nav:
-            cls._build_nav(level)
+            cls._build_nav(level, cast)
 
         DisplayManager.reset_history()
         logger.info(f"Level [{level_name}] loaded successfully")
         return level
 
     @classmethod
-    def prepare(cls, level: Level) -> None:
+    def _cast(cls, level: Level) -> list[tuple[Engine, int]]:
+        """The entities of a level that have a script, then one of each type that scripts may make there."""
+        from .ecs_core.engine import Engine
+        from .spawning import PLAYERS
+        cast = [(level.engine, eid) for eid in level.engine.get_entities_with(C.AI)]
+        aside, seen = Engine(), set(PLAYERS)
+        for engine, eid in cast:                        # it grows meanwhile: what is made may make others
+            if not engine.has_component(eid, C.AI):
+                continue
+            for name, kargs in commands_of(engine.get_component(eid, C.AI).logic):
+                kind = str(kargs.get("kind"))
+                if name in ("create", "create_here", "launch") and kind not in seen:
+                    seen.add(kind)
+                    try:
+                        cast.append((aside, cls.new_entity(aside, {"name": kind}).eid))
+                    except Exception as e:              # said again when it is asked for
+                        logger.warning(f"Type [{kind}] not prepared: {e}")
+        return cast
+
+    @classmethod
+    def forget_entity(cls, eid: int) -> None:
+        """An entity is no more: no image keeps where its animation was."""
+        for sheet in cls._spritesheets.values():
+            sheet.forget(eid)
+
+    @classmethod
+    def prepare(cls, level: Level, cast: list[tuple[Engine, int]] | None = None) -> None:
         """Read now the images that the scripts of a level may ask for: the game does not stop to do it."""
-        for eid in level.engine.get_entities_with(C.AI):
-            for name, kargs in commands_of(level.engine.get_component(eid, C.AI).logic):
+        for engine, eid in cls._cast(level) if cast is None else cast:
+            if not engine.has_component(eid, C.AI):
+                continue
+            for name, kargs in commands_of(engine.get_component(eid, C.AI).logic):
                 if name == "show_image" and kargs.get("image") is not None:
                     try:
                         cls.load_spritesheet(str(kargs["image"]))
@@ -344,9 +373,8 @@ class AssetsRegistry:
                         logger.warning(f"Image [{kargs['image']}] not prepared: {e}")
 
     @classmethod
-    def _build_nav(cls, level: Level) -> None:
+    def _build_nav(cls, level: Level, cast: list[tuple[Engine, int]]) -> None:
         """Build (or read from cache) the pathfinding graphs now rather than on the first move."""
-        engine = level.engine
         from .navigation import nav_dt
         from .navigation.service import NavService
         from .ecs_core.ai.components import Idle
@@ -355,12 +383,14 @@ class AssetsRegistry:
         from .cinematic.stage import maps_of
         level.nav = NavService(level.tilemap, nav_dt())
         bodies = []
-        for entity in level.entities:
-            if (all(engine.has_component(entity.eid, c) for c in (C.AI, C.MASS, C.WALK))
-                    and not isinstance(engine.get_component(entity.eid, C.AI).logic, Idle)):
-                for percent in paces_of(engine, entity.eid):
-                    set_pace(engine, entity.eid, percent)
-                    bodies.append(Body.from_engine(engine, entity.eid))
+        for engine, eid in cast:
+            if eid == level.player.eid and engine is level.engine:
+                continue
+            if (all(engine.has_component(eid, c) for c in (C.AI, C.MASS, C.WALK))
+                    and not isinstance(engine.get_component(eid, C.AI).logic, Idle)):
+                for percent in paces_of(engine, eid):
+                    set_pace(engine, eid, percent)
+                    bodies.append(Body.from_engine(engine, eid))
                     level.nav.graph_for(bodies[-1])
         for tilemap in maps_of(level) if bodies else ():        # as the scenes will change it
             for body in bodies:

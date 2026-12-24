@@ -131,6 +131,11 @@ class SpriteSheet:
             self.current_frame[eid] = (self.current_frame.get(eid, 0) + 1) % self.animation_nb_frames
         self.frame_timer[eid] = timer
 
+    def forget(self, eid: int) -> None:
+        """An entity is no more."""
+        self.current_frame.pop(eid, None)
+        self.frame_timer.pop(eid, None)
+
     def get_frame(self, eid: int, engine: Engine) -> tuple[int, int, int, int]:
         """
         Source rect (x, y, w, h) of the frame matching the entity state (IDLE row by default,

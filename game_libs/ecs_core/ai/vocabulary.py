@@ -21,6 +21,7 @@ KINDS: frozenset[str] = frozenset((
     "device", "devices",    # name of an entity that becomes active, or several
     "image",        # name of an image of the project
     "look",         # row of an image
+    "type",         # name of a type of entity
     "level",        # name of a level, "here" for this one
     "operator", "choice",
     "text",         # one word
@@ -31,6 +32,9 @@ KINDS: frozenset[str] = frozenset((
 OPERATORS: tuple[tuple[str, str], ...] = (
     ("==", "est egal a"), ("!=", "est different de"), ("<", "est plus petit que"), ("<=", "est au plus"),
     (">", "est plus grand que"), (">=", "est au moins"))
+DIRECTIONS: tuple[tuple[str, str], ...] = (
+    ("ahead", "devant moi"), ("player", "le joueur"), ("left", "la gauche"), ("right", "la droite"),
+    ("up", "le haut"), ("down", "le bas"))
 ADVANCED: str = "Avance"
 
 
@@ -71,6 +75,7 @@ def phrase_of(name: str, params: dict, phrases: tuple[Phrase, ...]) -> Phrase | 
 _DISTANCE = Param("Distance", "number", 200, "px")
 _STEP = Param("Distance", "number", 48, "px", lo=1)
 _OPERATOR = Param("Comparaison", "operator", "==", choices=OPERATORS)
+_TYPE = Param("Type", "type")
 _ITEM = Param("Image de l'objet", "text", "cle")
 _LOOK = Param("Apparence", "look", "rouge")
 _VARIABLE = Param("Nom", "variable", "memoire")
@@ -127,6 +132,13 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("set_hidden", "Devenir invisible", "Apparence", fixed={"value": True}),
     Phrase("set_hidden", "Redevenir visible", "Apparence", fixed={"value": False}),
     Phrase("vanish", "Disparaitre", "Objets"),
+    Phrase("set_danger", "Devenir dangereux", "Creation", fixed={"value": True}),
+    Phrase("set_danger", "Devenir inoffensif", "Creation", fixed={"value": False}),
+    Phrase("create", "Creer {kind} en {x}", "Creation", {"kind": _TYPE, "x": Param("Endroit", "point")}),
+    Phrase("create_here", "Creer {kind} a ma place", "Creation", {"kind": _TYPE}),
+    Phrase("launch", "Lancer {kind} vers {direction} a {speed}", "Creation", {
+        "kind": _TYPE, "direction": Param("Direction", "choice", "ahead", choices=DIRECTIONS),
+        "speed": Param("Vitesse", "number", 300, "px/s", lo=10, hi=1200)}),
     Phrase("reappear", "Reapparaitre", "Objets"),
     Phrase("read", "Faire lire {text}, avec pour Sora l'indice {hint}", "Lecture",
            {"text": Param("Texte", "words"), "hint": Param("Indice pour Sora", "words")}),
@@ -183,6 +195,7 @@ CONDITIONS: tuple[Phrase, ...] = (
     Phrase("is_hidden", "je suis invisible", "Decor"),
     Phrase("has_property", "on peut me traverser", "Decor", fixed={"property": "PHASABLE"}),
     Phrase("has_property", "je flotte", "Decor", fixed={"property": "FLOATING"}),
+    Phrase("blocked", "quelque chose m'arrete", "Decor"),
     Phrase("weighed", "le joueur ou un bloc pese sur moi", "Decor"),
     Phrase("touches_player", "le joueur me touche", "Joueur"),
     Phrase("has_item", "le joueur a l'objet {item} {look}", "Joueur", {"item": _ITEM, "look": _LOOK},

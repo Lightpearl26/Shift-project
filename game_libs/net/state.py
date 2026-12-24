@@ -16,7 +16,7 @@ from math import isfinite
 from typing import TYPE_CHECKING
 
 # import game_libs
-from .. import devices, partner, pulse
+from .. import devices, partner, pulse, spawning
 from ..assets_registry import AssetsRegistry
 from ..ecs_core.ai.runtime import LABEL
 from ..ecs_core.components import EntityProperty
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 FAR: float = 1e7            # px: nothing goes there
 ENTRIES: int = 500          # of the notebook, at most
 ITEMS: int = 99             # the hero has, at most
-MADE: int = 64              # entities made during a game, at most
+MADE: int = spawning.MOST + 1       # entities made during a game, at most: Sora is one of them
 MISTAKES = (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError, OSError)
 
 
@@ -46,7 +46,7 @@ def capture(session: LevelSession) -> dict:
     camera, dialog = level.camera, session.dialog
     return {
         "kind": "state", "serial": session.serial, "level": level.name,
-        "made": [entity.kind for entity in level.entities[level.loaded:]],
+        "made": [[entity.made, entity.kind] for entity in level.entities[level.loaded:]],
         "entities": [_entity(level, entity) for entity in (level.player, *level.entities)],
         "items": [list(item) for item in level.items[:ITEMS]], "tiles": _changes(level), "stunned": round(level.stunned, 3),
         "recharge": round(level.recharge.get(pulse.NAME, 0.0), 3),
@@ -131,11 +131,8 @@ def safe_name(name: object) -> str:
 def apply(level: Level, picture: dict) -> None:
     """Put a level, loaded from the same file, in the state of a picture. ProtocolError when it cannot be."""
     try:
-        made, entities = picture["made"], picture["entities"]
-        while len(level.entities) - level.loaded < len(made):
-            if len(made) > MADE or made[len(level.entities) - level.loaded] != partner.KIND:
-                raise ProtocolError("no such entity")
-            level.entities.append(AssetsRegistry.new_entity(level.engine, {"name": partner.KIND}))
+        entities = picture["entities"]
+        _make(level, picture["made"])
         if len(entities) != len(level.entities) + 1:
             raise ProtocolError("not the same entities")
         for entity, shown in zip((level.player, *level.entities), entities):
@@ -163,6 +160,30 @@ def apply(level: Level, picture: dict) -> None:
         raise
     except MISTAKES as e:
         raise ProtocolError(f"unreadable state: {type(e).__name__}") from e
+
+
+def _make(level: Level, made: object) -> None:
+    """Have the entities made during the game, in their order, and forget those that are no more."""
+    if not isinstance(made, list) or len(made) > MADE or not all(isinstance(one, list) and len(one) == 2 for one in made):
+        raise ProtocolError("not entities")
+    here = {(entity.made, entity.kind): entity for entity in level.entities[level.loaded:]}
+    asked = [(whole(number, 2 ** 53), safe_name(kind)) for number, kind in made]
+    if len({number for number, _ in asked}) != len(asked):
+        raise ProtocolError("twice the same entity")
+    for number, kind in asked:
+        if (number == 0) != (kind == partner.KIND) or number and kind in spawning.PLAYERS \
+                or not AssetsRegistry.exists("blueprint", kind):
+            raise ProtocolError("no such entity")
+    for one, entity in here.items():
+        if one not in asked:
+            spawning.forget(level, entity)
+    if list(here) == asked:
+        return
+    del level.entities[level.loaded:]
+    for number, kind in asked:
+        entity = here.get((number, kind)) or AssetsRegistry.new_entity(level.engine, {"name": kind})
+        entity.made = number
+        level.entities.append(entity)
 
 
 def number(value: object) -> float:

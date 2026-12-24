@@ -224,9 +224,10 @@ class MirrorSession(LevelSession):
             seen = Vector2(self.level.camera.pos)
             apply(self.level, picture)
             self._look(picture, seen)
-            for eid, place in before.items():
-                if place is not None and place.distance_to(self._place(eid)) > JUMP:
-                    EntityRenderer._last_pos.pop(eid, None)
+            for one in (self.level.player, *self.level.entities):
+                place = before.get(one.eid)
+                if place is not None and place.distance_to(self._place(one.eid)) > JUMP:
+                    EntityRenderer._last_pos.pop(one.eid, None)
             if seen.distance_to(self.level.camera.pos) > JUMP:
                 LevelRenderer.update(self.level)
             self._veils = {name: min(1.0, max(0.0, float(picture[name]))) for name in VEILS}

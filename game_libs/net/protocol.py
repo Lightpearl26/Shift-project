@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 import zlib
 
-VERSION: int = 7            # of the messages: changes with their form
+VERSION: int = 8            # of the messages: changes with their form
 PORT: int = 50505           # UDP
 MAX_SIZE: int = 1 << 20     # bytes of a message
 FOLDERS: tuple[str, ...] = ("levels", "tilemaps", "tilesets/data", "blueprints", "sprites", "dialogs", "cinematics",
