@@ -400,6 +400,9 @@
                 "Hitbox": {
                     "x": 1992,
                     "y": 816
+                },
+                "Exit": {
+                    "level": "Essais"
                 }
             }
         },
@@ -2983,6 +2986,21 @@
                     "args": {
                         "mecanismes": "minute_11",
                         "un_seul": false
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 72,
+                    "y": 840
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Essais",
+                        "nom": "Retour aux essais"
                     }
                 }
             }

@@ -25,18 +25,19 @@ if TYPE_CHECKING:
     from ..level.level import Level
     from .gfx import Gfx
 
-FONT_SIZE: int = 24
+FONT_SIZE: int = 32
 ABOVE: int = 72             # px between the entity and the frame: the sign of Action fits below
 PAD: tuple[int, int] = (10, 5)
 WHITE = (255, 255, 255)
 FILL = (0, 0, 0, 150)
 
 
-def label_place(text: str, x: float, y: float, width: float) -> Rect:
-    """The frame of a text above an entity whose top-left corner is at (x, y)."""
+def label_place(text: str, x: float, y: float, width: float, level: Level) -> Rect:
+    """The frame of a text above an entity whose top-left corner is at (x, y): not across a side of the map."""
     font = AssetsCache.load_font(join(config.FONT_FOLDER, "Pixel Game.otf"), FONT_SIZE)
     wide, high = (round(size) + 2 * pad for size, pad in zip(font.measure(text), PAD))
-    return Rect(round(x + width / 2 - wide / 2), round(y) - ABOVE - high, wide, high)
+    most = level.tilemap.width * level.tilemap.tileset.tile_size - wide
+    return Rect(max(0, min(round(x + width / 2 - wide / 2), most)), round(y) - ABOVE - high, wide, high)
 
 
 def draw_labels(gfx: Gfx, level: Level, alpha: float) -> None:
@@ -46,6 +47,6 @@ def draw_labels(gfx: Gfx, level: Level, alpha: float) -> None:
         hitbox = level.engine.get_component(eid, C.HITBOX)
         if hitbox is None or eid in level.engine.absent:
             continue
-        frame = label_place(text, *EntityRenderer.place(eid, hitbox, alpha), hitbox.size[0])
+        frame = label_place(text, *EntityRenderer.place(eid, hitbox, alpha), hitbox.size[0], level)
         gfx.draw_rect(tuple(frame), FILL)
         gfx.draw_text(font, text, frame.x + PAD[0], frame.y + PAD[1], WHITE)

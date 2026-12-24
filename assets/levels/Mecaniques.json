@@ -447,6 +447,21 @@
                     "y": 912
                 }
             }
+        },
+        {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 120,
+                    "y": 936
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Essais",
+                        "nom": "Retour aux essais"
+                    }
+                }
+            }
         }
     ]
 }

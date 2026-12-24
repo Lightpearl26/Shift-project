@@ -80,7 +80,7 @@ def test_it_is_drawn_above_the_entity_and_not_when_it_is_gone(hands) -> None:
     top = session.engine.get_component(eid, "Hitbox").rect.top
     left, high = session.level.camera.rect.topleft
     rows = changed.any(axis=1).nonzero()[0]
-    assert changed.any() and top - 72 - 60 < rows.min() + high and rows.max() + high < top - 71
+    assert changed.any() and top - 72 - 70 < rows.min() + high and rows.max() + high < top - 71
     session.engine.labels[eid] = "Limites"
     session.engine.absent.add(eid)
     without = picture(session)

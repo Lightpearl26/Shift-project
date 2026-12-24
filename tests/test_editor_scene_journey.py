@@ -31,6 +31,7 @@ from game_libs.managers.audio import AudioManager
 # import editor
 from editor import scene_edits as edits
 from editor.entity_settings import behaviours
+from editor.sentences import menu_text
 
 from .helpers_scene import FLOOR_Y, HERO, actor, cave, entity, passage, pos, run, scene, until
 from .test_editor_scene import stage            # noqa: F401 (fixture)
@@ -425,7 +426,7 @@ def answers_action(app, rank: int, name_of_it: str, scene_said: str) -> None:
         drive.key(keys.DELETE)
         drive.frame()
     click(app, "situation:0")
-    choose(app, "block:0:if0", next(one.text for one in CONDITIONS if one.name == "action_pressed").split("{")[0] + "…")
+    choose(app, "block:0:if0", menu_text(next(one for one in CONDITIONS if one.name == "action_pressed")))
     click(app, f"add:{next(i for i, one in enumerate(COMMANDS) if one.name == 'cinematic')}")
     choose(app, "block:0.0:name", scene_said)
     click(app, "blocks:close")

@@ -1,0 +1,17 @@
+# Levier qui mene a un niveau
+
+args:
+    niveau: level  # Niveau
+    nom: words  # Nom affiche
+
+page:
+    condition: action_pressed(72)
+    commands:
+        if True:
+            play_sound Lever_Pull
+            teleport player $niveau start
+
+page:
+    condition: True
+    commands:
+        show_text $nom

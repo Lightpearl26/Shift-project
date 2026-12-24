@@ -1,0 +1,110 @@
+{
+    "tilemap": "Essais",
+    "systems": [
+        "tile_animation_system",
+        "ai_system",
+        "player_control_system",
+        "drag_system",
+        "gravity_system",
+        "jump_system",
+        "movement_system",
+        "move_prediction_system",
+        "map_collision_system",
+        "entity_collision_system",
+        "entity_action_system",
+        "sync_hitbox_system",
+        "camera_system",
+        "animation_system"
+    ],
+    "player": {
+        "Hitbox": {
+            "x": 120,
+            "y": 792
+        }
+    },
+    "camera": {
+        "x": 960,
+        "y": 552
+    },
+    "entities": [
+        {
+            "name": "Acolyte",
+            "id": "acolyte",
+            "overrides": {
+                "Hitbox": {
+                    "x": 72,
+                    "y": 624
+                }
+            }
+        },
+        {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 360,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Introduction",
+                        "nom": "Introduction"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 648,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Limites",
+                        "nom": "Limites"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 936,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Mecaniques",
+                        "nom": "Mecaniques"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Levier_niveau",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1224,
+                    "y": 792
+                },
+                "AI": {
+                    "args": {
+                        "niveau": "Lumiere",
+                        "nom": "Lumiere"
+                    }
+                }
+            }
+        },
+        {
+            "name": "Sortie",
+            "overrides": {
+                "Hitbox": {
+                    "x": 1800,
+                    "y": 768
+                }
+            }
+        }
+    ]
+}
