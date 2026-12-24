@@ -31,7 +31,7 @@ MOST: int = 32              # at once in a level
 PLAYERS: tuple[str, ...] = ("player", "Acolyte")        # types that are never made: there is one of each
 WAYS: dict[str, tuple[float, float]] = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 GAP: int = 2                # px between who launches and what is launched: they do not touch
-SPEEDS: tuple[float, float] = (10.0, 1200.0)            # px/s: nothing is gone through
+SPEEDS: tuple[float, float] = (10.0, 700.0)             # px/s: short enough steps to go through nothing
 
 
 @dataclass
@@ -184,6 +184,7 @@ def forget(level: Level, entity: EntityData) -> None:
     for body in engine.get_entities_with(C.ENTITYCOLLISION):
         touched = engine.get_component(body, C.ENTITYCOLLISION).collided_entities
         touched[:] = [one for one in touched if one[0] != eid]
+    level.struck = {one: by for one, by in level.struck.items() if eid not in (one, by)}
     for kept in (level.launched, level.ai_errors, level.signals.heard, level.signals.answering):
         kept.pop(eid, None)
     level.action.answering.discard(eid)

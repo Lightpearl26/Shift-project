@@ -76,6 +76,7 @@ class Needs:
     commands: frozenset[str]            # all it may do
     makes: frozenset[str]               # types of entities
     launches: frozenset[str]            # those among them that are launched
+    looks: frozenset[str]               # names or numbers of rows of its image
 
 
 # ----- Settings ----- #
@@ -167,7 +168,8 @@ def needs(script: str, args: dict) -> Needs:
                   if c.cmd == "send_signal" and c.kargs.get("name") is not None),
         *_waits(pages), frozenset(used),
         frozenset(str(c.kargs["kind"]) for c in commands if c.cmd in MAKING and c.kargs.get("kind") is not None),
-        frozenset(str(c.kargs["kind"]) for c in commands if c.cmd == "launch" and c.kargs.get("kind") is not None))
+        frozenset(str(c.kargs["kind"]) for c in commands if c.cmd == "launch" and c.kargs.get("kind") is not None),
+        frozenset(str(c.kargs["look"]) for c in commands if c.cmd == "show_look" and c.kargs.get("look") is not None))
 
 
 def _waits(pages: list[AIPage]) -> tuple[frozenset[str], frozenset[str]]:

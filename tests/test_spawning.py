@@ -152,7 +152,7 @@ def test_no_more_than_32(hands) -> None:
 
 
 def test_gone_once_vanished_or_out_of_the_map(hands) -> None:
-    session = opened("launch Tir left 1200", "create_here Tir", y=500)
+    session = opened("launch Tir left 700", "create_here Tir", y=500)
     go(session, 1)
     run(session, 3)
     level = session.level
@@ -295,3 +295,67 @@ def test_what_the_network_says_is_checked(hands) -> None:
         wrong["entities"] = [*picture["entities"][:-1], *([line] * len(made) if isinstance(made, list) else [])]
         with pytest.raises(ProtocolError):
             apply(other, wrong)
+
+
+# ----- What moves meets who moves ----- #
+@pytest.mark.parametrize("speed", [100, 300, 500, 700])
+@pytest.mark.parametrize("keys", [set(), {"RIGHT"}, {"LEFT"}])
+def test_a_shot_that_meets_kael_hurts_him(hands, speed, keys) -> None:
+    """Still, fleeing or coming: the shot never disappears on Kael, nor goes through him."""
+    AssetsRegistry.set_memory("ai_script", "tir", when("True", "idle"))
+    for start in range(0, 48, 12):
+        session = opened(f"launch Tir right {speed}")
+        hero = session.level.player.eid
+        move(session.level, hero, (1100 + start, FLOOR_Y))
+        hands.down = keys
+        run(session, 0.3)                               # at its own pace
+        go(session, 1, DT)
+        one, = born(session)
+        for _ in range(60):
+            if session.travel is not None:
+                break
+            assert body(session, one).pos.x < session.engine.get_component(hero, C.HITBOX).pos.x, (speed, keys, start)
+            assert session.engine.get_component(one.eid, C.VELOCITY).x == speed, (speed, keys, start)
+            run(session, DT)
+        hands.down = set()
+        assert session.travel is not None or keys == {"RIGHT"} and speed <= 500
+
+
+@pytest.mark.parametrize("keys", [{"RIGHT"}, {"LEFT"}])
+def test_a_shot_from_above_hurts_kael_who_walks(hands, keys) -> None:
+    AssetsRegistry.set_memory("ai_script", "tir", when("True", "idle"))
+    hits = 0
+    for start in range(-160, 164, 12):
+        session = opened("launch Tir down 300", y=FLOOR_Y - 200)
+        hero = session.level.player.eid
+        move(session.level, hero, (900 + start, FLOOR_Y))
+        hands.down = keys
+        go(session, 1, DT)
+        one, = born(session)
+        for _ in range(12):
+            if session.travel is not None:
+                hits += 1
+                break
+            touched = [eid for eid, _ in session.engine.get_component(one.eid, C.ENTITYCOLLISION).collided_entities]
+            assert hero not in touched, start           # it did, and he is not hurt
+            run(session, DT)
+        hands.down = set()
+    assert hits
+
+
+def test_the_fastest_shot_goes_through_nothing(hands) -> None:
+    AssetsRegistry.set_memory("ai_script", "tir", when("True", "idle"))
+    for x in range(1000, 1048, 8):
+        session = opened("launch Tir right 9999", others=[entity(x, FLOOR_Y, "c", kind="Caisse_fissuree")])
+        move(session.level, session.level.player.eid, (x + 24 + 16, FLOOR_Y))      # sheltered
+        go(session, 1, DT)
+        one, = born(session)
+        run(session, 1)
+        assert body(session, one).pos.x < x and session.travel is None and session.serial == 1, x
+
+
+def test_sora_who_flies_is_stunned_by_a_fast_shot(hands) -> None:
+    for x in range(1100, 1148, 8):
+        session = opened("launch Tir right 700", others=[entity(x, FLOOR_Y, "sora", kind="Acolyte")])
+        go(session, 1, DT)
+        until(session, lambda: session.level.stunned > 0, 2)

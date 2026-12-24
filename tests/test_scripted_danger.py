@@ -81,3 +81,14 @@ def test_sora_is_stunned_by_it(hands) -> None:
     put(session, "sora", 900)
     run(session, 2 * DT)
     assert session.level.stunned > 0 and not failed(session)
+
+
+def test_solid_spikes_hurt_on_every_side(hands) -> None:
+    for place in ((900, FLOOR_Y - 60), (900 - 24 - 60, FLOOR_Y)):
+        able("Pics_sol")
+        session, _ = opened("set_property PHASABLE False", kind="Pics_sol")
+        put(session, "player", *place)
+        hands.down = {"RIGHT"} if place[1] == FLOOR_Y else set()
+        run(session, 0.6)
+        hands.down = set()
+        assert failed(session), place

@@ -10,6 +10,7 @@ ________________________________________________________________________________
 """
 
 # import built-in modules
+import json
 from pathlib import Path
 from statistics import median
 from time import perf_counter
@@ -986,3 +987,15 @@ def test_signals_of_what_is_made_count(model, root) -> None:
         encoding="utf-8")
     _says(model, root, _page("signal(b)", "send_signal a", "create_here Enfant"))
     assert not any("signal" in one.message for one in check(model))
+
+
+def test_a_look_that_no_image_has_is_told(model, root) -> None:
+    for name, looks in (("rouge", ["vif"]), ("bleu", ["ciel", "nuit"])):
+        (root / f"assets/sprites/{name}.json").write_text(json.dumps(
+            {"name": name, "image": f"{name}.png", "frame_width": 8, "frame_height": 8, "looks": looks}), encoding="utf-8")
+        (root / f"assets/sprites/{name}.png").write_bytes(b"")
+    _says(model, root, _page("True", "show_image rouge", "show_image bleu", "show_look nuit", "show_look vif", "show_look 0"))
+    assert not any("apparence «" in one.message for one in check(model))
+    _says(model, root, _page("True", "show_image rouge", "show_look nuit"))
+    told = [one for one in check(model) if one.message == "L'apparence « nuit » n'est dans aucune image de cette entite."]
+    assert told and not any(one.blocking for one in told)

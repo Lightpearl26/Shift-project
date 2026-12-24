@@ -276,7 +276,7 @@ class _Checker:
         shown = f"« {display_name(name, blueprint)} »"
         if "AI" in blueprint.get("components", ()):
             self._behaviour(effective(blueprint, entity.get("overrides") or {}, "AI"),
-                            capabilities(blueprint), shown, found, tiles, frozenset(blueprint["components"]))
+                            capabilities(blueprint), shown, found, tiles, frozenset(blueprint["components"]), sprite)
         if "Exit" in blueprint.get("components", ()):
             level = str(effective(blueprint, entity.get("overrides") or {}, "Exit")["level"])
             if level and level not in self.names("level"):
@@ -348,7 +348,7 @@ class _Checker:
             found.block(f"L'image de l'apparence « {name} » est introuvable.")
 
     def _behaviour(self, ai: dict, able: set[str], shown: str, found: _Found,
-                   tiles: list[dict] | None, parts: frozenset[str]) -> None:
+                   tiles: list[dict] | None, parts: frozenset[str], sprite: str | None) -> None:
         name = ai.get("script")
         if ai.get("name", "Idle") == "Idle":
             return
@@ -394,6 +394,7 @@ class _Checker:
                 self._sprite(image, found)
             else:
                 found.warn(f"L'image « {image} » est introuvable.")
+        self._looks(needed, sprite, found)
         self._made(needed, found)
         for unknown in sorted(needed.unknown):
             found.block(f"Le comportement « {said} » utilise une action inconnue : {unknown}.")
@@ -411,6 +412,21 @@ class _Checker:
             where = self._wrong_place(*point, 0, 0, tiles)
             if where:
                 _Found(self, point, found.entity).warn(f"Une destination de {shown} est {where}.")
+
+    def _looks(self, needed: Needs, sprite: str | None, found: _Found) -> None:
+        """Each look that a script shows is in one of the images its entity may have. A row given by its number passes."""
+        asked = sorted(look for look in needed.looks if not look.isdecimal())
+        if not asked:
+            return
+        known: set[str] = set()
+        for image in {*needed.images, *([str(sprite)] if sprite else [])}:
+            try:
+                known.update(map(str, self.model.storage.read("spritesheet", image).get("looks") or ()))
+            except StorageError:                        # already told
+                return
+        for look in asked if sprite or needed.images else ():
+            if look not in known:
+                found.warn(f"L'apparence « {look} » n'est dans aucune image de cette entite.")
 
     def _made(self, needed: Needs, found: _Found) -> None:
         """The types of what a script makes are there, and can be launched if it does."""

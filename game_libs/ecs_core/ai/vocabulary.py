@@ -139,7 +139,7 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("create_here", "Creer {kind} a ma place", "Creation", {"kind": _TYPE}),
     Phrase("launch", "Lancer {kind} vers {direction} a {speed}", "Creation", {
         "kind": _TYPE, "direction": Param("Direction", "direction", "ahead", choices=DIRECTIONS),
-        "speed": Param("Vitesse", "number", 300, "px/s", lo=10, hi=1200)}),
+        "speed": Param("Vitesse", "number", 300, "px/s", lo=10, hi=700)}),
     Phrase("reappear", "Reapparaitre", "Objets"),
     Phrase("read", "Faire lire {text}, avec pour Sora l'indice {hint}", "Lecture",
            {"text": Param("Texte", "words"), "hint": Param("Indice pour Sora", "words")}),

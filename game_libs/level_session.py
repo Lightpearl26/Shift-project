@@ -302,6 +302,7 @@ class LevelSession:
         theirs = {} if busy else self.partner_keys
         apply_player_controls(self.engine, {} if alone else keys, keys if alone else theirs)
         self.level.crushed.clear()
+        self.level.struck.clear()
         if not busy:
             pulse.tick(self.level, dt)
             theirs = keys if alone else theirs
@@ -458,7 +459,8 @@ class LevelSession:
         """The hero has failed: what did it is seen for an instant, then the level starts again."""
         AudioManager.play_se("Land_Hard")
         hero = self.engine.get_component(self.level.player.eid, C.HITBOX).rect
-        self.engine.hidden.difference_update(list(perils.dangers(self.level, hero)))
+        self.engine.hidden.difference_update([*perils.dangers(self.level, hero),
+                                              self.level.struck.get(self.level.player.eid)])
         self._leave(self._again, 0.0, SEEN)
 
     def restart(self) -> None:

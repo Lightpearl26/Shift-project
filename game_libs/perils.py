@@ -19,6 +19,7 @@ from .geometry import Rect
 from .header import ComponentTypes as C
 
 if TYPE_CHECKING:
+    from .ecs_core.engine import Engine
     from .level.level import Level
 
 
@@ -31,13 +32,53 @@ def dangers(level: Level, rect: Rect) -> Iterator[int]:
     """What hurts in a rect. Nobody goes into something solid: it hurts who is against it."""
     engine = level.engine
     for eid in engine.active_with(C.DANGER, C.HITBOX):
-        box, safe = engine.get_component(eid, C.HITBOX).rect, engine.get_component(eid, C.DANGER)
-        points = Rect((box.left + safe.left, box.top + safe.top),
-                      (max(1, box.w - safe.left - safe.right), max(1, box.h - safe.top - safe.bottom)))
-        if pushes.is_solid(engine, eid):
-            points = points.inflate(2, 2)
-        if points.colliderect(rect):
+        if _points(engine, eid).colliderect(rect):
             yield eid
+
+
+def _points(engine: Engine, eid: int) -> Rect:
+    """Where a danger hurts: all around it when it is solid, otherwise without its safe edges."""
+    box, safe = engine.get_component(eid, C.HITBOX).rect, engine.get_component(eid, C.DANGER)
+    if pushes.is_solid(engine, eid):
+        return box.inflate(2, 2)
+    return Rect((box.left + safe.left, box.top + safe.top),
+                (max(1, box.w - safe.left - safe.right), max(1, box.h - safe.top - safe.bottom)))
+
+
+def strike(engine: Engine, level: Level) -> None:
+    """Before places change: the dangers that move meet the living on their way, which may be stopped by them."""
+    ways = None
+    for eid in engine.active_with(C.DANGER, C.NEXTPOSITION, C.HITBOX):
+        if ways is None:
+            ways = [(one, engine.get_component(one, C.HITBOX).rect, _step(engine, one))
+                    for one in engine.active_with(C.NEXTPOSITION, C.HITBOX) if pushes.is_alive(engine, one)]
+        points, (x, y), solid = _points(engine, eid), _step(engine, eid), pushes.is_solid(engine, eid)
+        for one, rect, (dx, dy) in ways:
+            if one == eid or one in level.struck:
+                continue
+            # solid ones are stopped by each other where they were when the tick began: it is a contact too
+            if _meet(points, rect, x - dx, y - dy) or solid and (_meet(points, rect, x, y) or _meet(rect, points, dx, dy)):
+                level.struck[one] = eid
+
+
+def _step(engine: Engine, eid: int) -> tuple[float, float]:
+    """How far an entity goes during this tick."""
+    old, new = engine.get_component(eid, C.HITBOX).pos, engine.get_component(eid, C.NEXTPOSITION).value
+    return new.x - old.x, new.y - old.y
+
+
+def _meet(moving: Rect, still: Rect, dx: float, dy: float) -> bool:
+    """A rect that goes this far touches another one on its way."""
+    start, end = 0.0, 1.0
+    for low, high, first, last, step in ((moving.left, moving.right, still.left, still.right, dx),
+                                         (moving.top, moving.bottom, still.top, still.bottom, dy)):
+        if abs(step) < 1e-9:
+            if high <= first or low >= last:
+                return False
+            continue
+        near, far = sorted(((first - high) / step, (last - low) / step))
+        start, end = max(start, near), min(end, far)
+    return start < end
 
 
 def shut(level: Level, rect: Rect, *but: int) -> bool:
@@ -49,8 +90,8 @@ def shut(level: Level, rect: Rect, *but: int) -> bool:
 
 
 def hurt(level: Level, eid: int) -> bool:
-    """Something hurts an entity."""
-    return in_danger(level, level.engine.get_component(eid, C.HITBOX).rect)
+    """Something hurts an entity, or has met it during the last tick."""
+    return eid in level.struck or in_danger(level, level.engine.get_component(eid, C.HITBOX).rect)
 
 
 def fallen(level: Level, eid: int) -> bool:

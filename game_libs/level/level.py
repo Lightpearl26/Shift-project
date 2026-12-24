@@ -54,6 +54,7 @@ class Level:
     recharge: dict[str, float] = field(default_factory=dict)    # ability -> seconds before it is ready
     ring: Optional[tuple[float, float, float]] = None           # the last impulse: where, and its age
     launched: dict[int, list] = field(default_factory=dict)     # eid -> speed, seconds left, just now
+    struck: dict[int, int] = field(default_factory=dict)        # during the last tick: who, by which danger
     crushed: set[int] = field(default_factory=set)              # during the last tick
     items: list[tuple[str, str]] = field(default_factory=list)  # what the hero has: image, look
     reading: Optional[Reading] = None                           # the text in front of Kael

@@ -211,9 +211,11 @@ def entity_collision_system(engine: Engine, level: Level, dt: float) -> None:
     """
     Resolve entity collisions of the entity
     """
+    from .. import perils                                   # it imports this package
     entity_ids = list(engine.active_with(C.ENTITYCOLLISION))
     if config.LOG_DEBUG:
         logger.debug(f"[entity_collision_system] Debut, entites a tester: {entity_ids}")
+    perils.strike(engine, level)
     obstacles = _obstacles(engine)
     for eid in entity_ids:
         props: Properties = engine.get_component(eid, C.PROPERTIES)
