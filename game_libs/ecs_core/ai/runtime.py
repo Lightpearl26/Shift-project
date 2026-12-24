@@ -8,7 +8,8 @@ ________________________________________________________________________________
 """
 
 from __future__ import annotations
-from typing import Any, TYPE_CHECKING
+from contextlib import contextmanager
+from typing import Any, Iterator, TYPE_CHECKING
 from operator import eq, ne, lt, le, gt, ge
 from ... import logger
 from ...geometry import Vector2
@@ -16,7 +17,7 @@ from ...header import ComponentTypes as C
 
 from .registry import AI_CMD_REGISTRY, AI_COND_REGISTRY, ai_command, ai_condition
 from .action import distance_to_player
-from .components import AICondition, AICommand
+from .components import AICondition, AICommand, signal_name
 from ...managers.cinematic import CinematicManager
 from ...managers.dialog import DialogManager
 from ...managers.audio import AudioManager
@@ -232,6 +233,24 @@ def ai_move_to_player(eid: int, engine: Engine, level: Level, dt: float) -> int:
     return ai_move_to(eid, engine, level, dt, "player")
 
 
+@contextmanager
+def _alone(level: Level) -> Iterator[None]:
+    """Neither Action nor a signal is seen inside: they start a whole page, never a branch alone."""
+    action, signals = getattr(level, "action", None), getattr(level, "signals", None)
+    asked = action.asked if action is not None else None
+    if action is not None:
+        action.asked = None
+    if signals is not None:
+        signals.muted = True
+    try:
+        yield
+    finally:
+        if action is not None:
+            action.asked = asked
+        if signals is not None:
+            signals.muted = False
+
+
 @ai_command("if")
 def ai_if(
     eid: int,
@@ -252,13 +271,8 @@ def ai_if(
     key = ("if", id(condition))
     progress = ai_comp._cmd_state.get(key)
     if progress is None:
-        action = getattr(level, "action", None)
-        asked = action.asked if action is not None else None
-        if action is not None:
-            action.asked = None         # Action starts a whole page, never a branch alone
-        branch = AICondition.from_dict(condition).resolve(runtime, eid, engine, level)
-        if action is not None:
-            action.asked = asked
+        with _alone(level):
+            branch = AICondition.from_dict(condition).resolve(runtime, eid, engine, level)
         progress = ai_comp._cmd_state[key] = {"branch": branch, "index": 0}
     cmds = then if progress["branch"] else (otherwise or [])
     while progress["index"] < len(cmds):
@@ -371,6 +385,13 @@ def ai_initiate_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
         jump.time_left = jump.duration
         jump.forced = True
         AudioManager.play_se("JUMP", position=tuple(engine.get_component(eid, "Hitbox").pos))
+    return 1
+
+
+@ai_command("send_signal")
+def ai_send_signal(eid: int, engine: Engine, level: Level, dt: float, name: Any) -> int:
+    """Say something to all the other entities, which hear it at the next tick."""
+    level.signals.sent.append((signal_name(name), eid))
     return 1
 
 
@@ -777,6 +798,12 @@ def ai_condition_action_pressed(eid: int, engine: Engine, level: Level, distance
     """The player has pressed Action near the entity; true until the end of the page it starts."""
     action = level.action
     return eid in action.answering or action.asked == eid and distance_to_player(level, eid) < float(distance)
+
+
+@ai_condition("signal")
+def ai_condition_signal(eid: int, engine: Engine, level: Level, name: str) -> bool:
+    """The entity has heard a signal; true until the end of the page it starts."""
+    return level.signals.hears(eid, signal_name(name))
 
 
 @ai_condition("collision_at")

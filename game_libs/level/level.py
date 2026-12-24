@@ -22,6 +22,7 @@ from .tilemap import TilemapData
 from .components import Camera
 from ..ecs_core.ai.action import ActionKey
 from ..geometry import Rect
+from ..signals import Signals
 
 if TYPE_CHECKING:
     from ..ecs_core.engine import Engine
@@ -61,6 +62,7 @@ class Level:
     found: list[tuple[str, str]] = field(default_factory=list)  # story objects: title, text
     sent: Optional[tuple[str, Optional[tuple[float, float]]]] = None    # level the hero is sent to, and where
     action: ActionKey = field(default_factory=ActionKey)        # who answers the Action key
+    signals: Signals = field(default_factory=Signals)           # what the entities say to one another
 
     def find(self, id: str) -> EntityData | None:
         """

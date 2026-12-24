@@ -75,6 +75,9 @@ def ai_system(engine: Engine, level: Level, dt: float) -> None:
     nav = getattr(level, "nav", None)
     if nav is not None:
         nav.new_tick()
+    signals = getattr(level, "signals", None)
+    if signals is not None:
+        signals.deliver(eid for eid in engine.get_entities_with(C.AI) if eid not in engine.absent)
     for eid in engine.active_with(C.AI):
         ai_comp = engine.get_component(eid, C.AI)
         logic: Logic = ai_comp.logic

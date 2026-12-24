@@ -17,6 +17,7 @@ KINDS: frozenset[str] = frozenset((
     "point",        # x, and y in the parameter named "y"
     "sound", "dialog", "cinematic",
     "variable",     # name of something remembered by the entity
+    "signal",       # name of a signal
     "device", "devices",    # name of an entity that becomes active, or several
     "image",        # name of an image of the project
     "look",         # row of an image
@@ -100,6 +101,7 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("set_variable", "Retenir {name} = {value}", "Memoire",
            {"name": _VARIABLE, "value": Param("Valeur", "value", True)},
            title="Retenir une variable"),
+    Phrase("send_signal", "Envoyer le signal {name}", "Signaux", {"name": Param("Signal", "signal", "ouvre")}),
     Phrase("set_active", "Devenir {value}", "Mecanismes", {
         "value": Param("Etat", "choice", True, choices=((True, "actif"), (False, "inactif")))},
            title="Devenir actif ou inactif"),
@@ -161,6 +163,7 @@ CONDITIONS: tuple[Phrase, ...] = (
     Phrase("line_of_sight", "je vois le joueur", "Joueur"),
     Phrase("action_pressed", "le joueur appuie sur Action pres de moi, a moins de {distance}", "Joueur",
            {"distance": Param("Distance", "number", 96, "px")}),
+    Phrase("signal", "je recois le signal {name}", "Signaux", {"name": Param("Signal", "signal", "ouvre")}),
     Phrase("device_active", "le mecanisme {device} est actif", "Decor", {"device": Param("Mecanisme", "device")}),
     Phrase("devices_active", "{any} ces mecanismes actifs : {devices}", "Decor", {
         "any": Param("Combien", "choice", False, choices=((False, "tous"), (True, "un seul de"))),

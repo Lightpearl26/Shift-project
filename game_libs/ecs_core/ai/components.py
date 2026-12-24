@@ -97,10 +97,32 @@ def presses(kind: str, params: dict) -> Iterator[float]:
         yield from presses(other["type"], other.get("params", {}))
 
 
+def _answer(level: Level, eid: int, names: set[str]) -> None:
+    if names:
+        level.signals.answering[eid] = names
+    else:
+        level.signals.answering.pop(eid, None)
+
+
+def signal_name(name: Any) -> str:
+    """The name of a signal, as it is after a script or a setting has been read."""
+    return str(_try_cast_literal(name))
+
+
+def awaited(kind: str, params: dict) -> Iterator[str]:
+    """Names of the signals found in a condition."""
+    if kind == "signal" and params.get("name") is not None:
+        yield signal_name(params["name"])
+    inner = params.get("condition")
+    for other in [*(params.get("conditions") or ()), *([inner] if inner else ())]:
+        yield from awaited(other["type"], other.get("params", {}))
+
+
 class AIPageLogic(Logic):
     """
     AI Page Logic. calls: for each page, whether its condition is about the Action key; reach: from
-    how far the player may call it, 0 when it never answers.
+    how far the player may call it, 0 when it never answers; waits: for each page, the signals its
+    condition is about.
     """
     def __init__(self: AIPageLogic, pages: list[AIPage], **kwargs: dict) -> None:
         super().__init__(**kwargs)
@@ -110,6 +132,7 @@ class AIPageLogic(Logic):
         self._jumped = False
         asked = [list(presses(page.condition.type, page.condition.params)) for page in pages]
         self.calls: list[bool] = [bool(distances) for distances in asked]
+        self.waits: list[set[str]] = [set(awaited(page.condition.type, page.condition.params)) for page in pages]
         self.reach: float = max((distance for distances in asked for distance in distances), default=0)
 
     def page_for(self: AIPageLogic, eid: int, engine: Engine, level: Level, runtime: AIRuntime) -> int:
@@ -130,6 +153,7 @@ class AIPageLogic(Logic):
                 level.action.answering.add(eid)
             elif not called:
                 level.action.answering.discard(eid)
+        just_heard = self._listen(eid, level, active_page) if any(self.waits) else set()
 
         if active_page != self.current_page:
             self.current_page = active_page
@@ -156,6 +180,19 @@ class AIPageLogic(Logic):
             self.command_index = 0
             if self.reach:
                 level.action.answering.discard(eid)
+            if any(self.waits):
+                _answer(level, eid, just_heard)
+
+    def _listen(self: AIPageLogic, eid: int, level: Level, page: int) -> set[str]:
+        """
+        A page chosen thanks to signals goes on until its end; those it does not wait for are lost.
+        Returns those it has just heard.
+        """
+        waits = self.waits[page] if page != -1 else set()
+        just = level.signals.heard.pop(eid, set()) & waits
+        going_on = level.signals.answering.get(eid, set()) & waits if page == self.current_page else set()
+        _answer(level, eid, just | going_on)
+        return just
 
     @classmethod
     def from_dict(cls, data: dict) -> "AIPageLogic":

@@ -289,6 +289,7 @@ def restart(level: Level, eid: int) -> None:
     ai = level.engine.get_component(eid, C.AI)
     ai._cmd_state.clear()
     level.action.answering.discard(eid)
+    level.signals.answering.pop(eid, None)
     if hasattr(ai.logic, "command_index"):
         ai.logic.command_index = 0
     controlled = level.engine.get_component(eid, C.CONTROLLED)
