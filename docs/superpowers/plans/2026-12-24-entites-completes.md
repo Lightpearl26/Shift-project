@@ -1,6 +1,6 @@
 # Completer les entites : plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **But :** des scripts qui changent l'image, la visibilite, les proprietes et le danger de leur entite, des signaux entre
 entites, des entites creees en jeu, des noms de blocs clairs, et un niveau « Essais » qui mene a tous les autres.
@@ -56,7 +56,7 @@ Cas que la conception laisse deviner ; chacun a son test dans la tache indiquee.
 **Produit :** `Phrase.title: str = ""` (dernier champ) ; `sentences.menu_text(phrase: Phrase) -> str` : le titre, sinon
 `plain(phrase.text)`.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 @pytest.mark.parametrize("phrases", [COMMANDS, CONDITIONS])
@@ -72,10 +72,10 @@ def test_titles_of_the_two_comparisons():
     assert titles["component_value"] == "Comparer une valeur interne du moteur"
 ```
 
-- [ ] Les voir echouer, puis mettre les 16 titres et les 3 phrases changees du tableau « Les noms des blocs » de la
+- [x] Les voir echouer, puis mettre les 16 titres et les 3 phrases changees du tableau « Les noms des blocs » de la
   conception, mot pour mot. Corriger l'attendu de `test_most_precise_phrase` (`ma variable {name} {operator} {value}`).
-- [ ] `pytest tests/test_ai_vocabulary.py tests/test_editor_sentences.py tests/test_editor_block_panels.py tests/test_editor_block_settings.py` passe.
-- [ ] Commit « Editeur : chaque bloc a un nom clair dans les listes ».
+- [x] `pytest tests/test_ai_vocabulary.py tests/test_editor_sentences.py tests/test_editor_block_panels.py tests/test_editor_block_settings.py` passe.
+- [x] Commit « Editeur : chaque bloc a un nom clair dans les listes ».
 
 ### Tache 2 : afficher un texte au-dessus d'une entite
 
@@ -93,7 +93,7 @@ def test_titles_of_the_two_comparisons():
 - `state._entity` ajoute un huitieme element, `extra: list` = `[texte]` ; `[]` s'il n'y a rien. La lecture refuse
   (`ProtocolError`) ce qui n'est pas un texte de 60 caracteres au plus. `VERSION = 7`.
 
-- [ ] Ecrire les tests, avec `open_prison` et `capture` / `apply` :
+- [x] Ecrire les tests, avec `open_prison` et `capture` / `apply` :
 
 ```python
 def test_a_text_is_shown_and_taken_away():      # labels[eid] == "Limites", puis eid not in labels
@@ -103,8 +103,8 @@ def test_a_text_from_the_network_is_checked():  # 61 lettres, ou un nombre : Pro
 def test_starting_again_forgets_the_text():     # session._again() : labels == {} avant le premier pas
 ```
 
-- [ ] Les voir echouer, ecrire le code, les voir passer avec `test_net_play.py`, `test_net_protocol.py`, `test_level_render.py`.
-- [ ] Commit « Une entite peut afficher un texte au-dessus d'elle ».
+- [x] Les voir echouer, ecrire le code, les voir passer avec `test_net_play.py`, `test_net_protocol.py`, `test_level_render.py`.
+- [x] Commit « Une entite peut afficher un texte au-dessus d'elle ».
 
 ### Tache 3 : le niveau « Essais »
 
@@ -142,7 +142,7 @@ page:
   depart, hors du chemin de Kael ; un panneau `Numero` « retour » n'est pas necessaire, le texte suffit.
 - `Exit.level` de `Limites` : « Essais ». `LEVEL_TEST_NAME = "Essais"`.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 @pytest.mark.parametrize("name", ["Introduction", "Limites", "Mecaniques", "Lumiere"])
@@ -155,10 +155,10 @@ def test_failing_in_a_trial_starts_that_trial_again():  # chute dans « Limites 
 def test_every_level_is_there():                        # chaque niveau de assets/levels, sauf Essais, a son levier
 ```
 
-- [ ] Les voir echouer, construire le niveau, les voir passer avec `test_limits_level.py`, `test_pulse.py`, `test_perils.py`,
+- [x] Les voir echouer, construire le niveau, les voir passer avec `test_limits_level.py`, `test_pulse.py`, `test_perils.py`,
   `test_introduction.py`, `test_scenery.py`.
-- [ ] Regarder une image du niveau, puis lancer la suite entiere.
-- [ ] Commit « Niveau « Essais » : un levier par niveau, son nom ecrit au-dessus ».
+- [x] Regarder une image du niveau, puis lancer la suite entiere.
+- [x] Commit « Niveau « Essais » : un levier par niveau, son nom ecrit au-dessus ».
 
 ---
 
@@ -178,7 +178,7 @@ def test_every_level_is_there():                        # chaque niveau de asset
 - `extra` (reseau) devient `[texte, invisible]`.
 - `AssetsRegistry.prepare(level)` : charge les images nommees par les scripts ; appelee par `load_level`, sur les deux PC.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 def test_an_entity_takes_another_image_and_its_first_one_again():
@@ -192,9 +192,9 @@ def test_starting_again_shows_the_first_image():        # et hidden == set()
 def test_a_scene_wins_while_it_lasts():                 # piste « sprite », puis l'image du script a la fin
 ```
 
-- [ ] Les voir echouer, ecrire le code (dans `Stage`, retenir l'image demandee par le script pendant la scene), les voir
+- [x] Les voir echouer, ecrire le code (dans `Stage`, retenir l'image demandee par le script pendant la scene), les voir
   passer avec `test_cinematic_stage.py`, `test_scenery.py`, `test_level_render.py`.
-- [ ] Commit « Un script change l'image de son entite, ou la rend invisible ».
+- [x] Commit « Un script change l'image de son entite, ou la rend invisible ».
 
 ### Tache 5 : proprietes et etats
 
@@ -212,7 +212,7 @@ def test_a_scene_wins_while_it_lasts():                 # piste « sprite », pu
 - Editeur : deux cases, « Se laisse traverser » et « Flotte », pour une entite et pour un type (`Properties.flags`).
 - Avertissements : « L'etat « {etat} » n'a aucun effet. » ; « {entite} n'a pas d'etats : « {phrase} » n'y fait rien. »
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 def test_kael_goes_through_then_not():
@@ -225,8 +225,8 @@ def test_boxes_change_the_flags():                      # 0 -> 1 -> 3 -> 2, annu
 def test_a_state_asked_of_a_lever_is_told():
 ```
 
-- [ ] Les voir echouer, ecrire le code, les voir passer avec `test_pulse.py`, `test_perils.py`, `test_devices.py`.
-- [ ] Commit « Un script change les proprietes de son entite ; l'editeur signale les etats sans effet ».
+- [x] Les voir echouer, ecrire le code, les voir passer avec `test_pulse.py`, `test_perils.py`, `test_devices.py`.
+- [x] Commit « Un script change les proprietes de son entite ; l'editeur signale les etats sans effet ».
 
 ### Tache 6 : signaux
 
@@ -253,7 +253,7 @@ class Signals:                              # Level.signals
   `answering` jusqu'a la fin de ses actions. `heard[eid]` est vide apres chaque passage de son script.
 - `ai_if` met `muted` a vrai pendant qu'il evalue sa condition, comme il cache deja `action.asked`.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 def test_everybody_hears_at_the_same_tick():            # emetteur avant et apres dans la liste : meme pas
@@ -268,8 +268,8 @@ def test_the_name_may_be_a_setting():                   # deux leviers du meme m
 def test_starting_again_forgets_the_signals():
 ```
 
-- [ ] Les voir echouer, ecrire le code, les voir passer avec `test_ai.py` et `test_action_key.py`.
-- [ ] Commit « Des signaux entre les entites ».
+- [x] Les voir echouer, ecrire le code, les voir passer avec `test_ai.py` et `test_action_key.py`.
+- [x] Commit « Des signaux entre les entites ».
 
 ### Tache 7 : disparaitre et reapparaitre
 
@@ -285,7 +285,7 @@ def test_starting_again_forgets_the_signals():
   entite de `vanished`.
 - Une entite montree par une cinematique (`absent` retire) sort de `vanished`.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 def test_vanish_wait_and_reappear_in_one_situation():   # condition touches_player : revient apres 3 s
@@ -299,8 +299,8 @@ def test_a_key_is_still_picked_up_once():               # ancien modele cle.ai, 
 def test_starting_again_brings_it_back():
 ```
 
-- [ ] Les voir echouer, ecrire le code, les voir passer avec `test_devices.py`, `test_reading.py`, `test_cinematic_stage.py`.
-- [ ] Commit « Une entite disparue ecoute les signaux et peut reapparaitre ».
+- [x] Les voir echouer, ecrire le code, les voir passer avec `test_devices.py`, `test_reading.py`, `test_cinematic_stage.py`.
+- [x] Commit « Une entite disparue ecoute les signaux et peut reapparaitre ».
 
 ### Tache 8 : petits plus
 
@@ -316,7 +316,7 @@ def test_starting_again_brings_it_back():
   « Partager une variable », « Comparer une variable partagee ».
 - `_build_nav` prepare un graphe par vitesse ecrite dans le script de l'entite.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 def test_it_turns_to_the_player():                  # XDirection -1 puis 1
@@ -326,8 +326,8 @@ def test_a_shared_variable_is_read_by_another():    # fausse avant, vraie apres 
 def test_no_graph_is_built_while_playing():         # load_or_build jamais appele apres load_level
 ```
 
-- [ ] Les voir echouer, ecrire le code, les voir passer avec `test_ai.py` et `test_navigation.py`.
-- [ ] Commit « Scripts : se tourner, changer de vitesse, hasard et variables partagees ».
+- [x] Les voir echouer, ecrire le code, les voir passer avec `test_ai.py` et `test_navigation.py`.
+- [x] Commit « Scripts : se tourner, changer de vitesse, hasard et variables partagees ».
 
 ### Tache 9 : l'editeur
 
@@ -337,7 +337,7 @@ def test_no_graph_is_built_while_playing():         # load_or_build jamais appel
 **Consomme :** les sortes `image` et `signal`. **Produit :** `Needs.images`, `Needs.sends`, `Needs.waits`
 (`frozenset[str]`), calcules avec les reglages de chaque entite.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 def test_an_image_is_chosen_in_the_list():              # bloc et reglage
@@ -347,12 +347,12 @@ def test_an_entity_without_image_keeps_a_frame():       # visible et cliquable d
 def test_warnings():                                    # une par message ci-dessous, et aucune sur Limites et Mecaniques
 ```
 
-- [ ] Messages : « Personne n'attend le signal « {nom} ». » ; « Personne n'envoie le signal « {nom} ». » ; « Une situation
+- [x] Messages : « Personne n'attend le signal « {nom} ». » ; « Personne n'envoie le signal « {nom} ». » ; « Une situation
   « toujours » empeche {entite} de recevoir le signal « {nom} » : placez-la plus bas. » ; « L'image « {nom} » est
   introuvable. » ; « {entite} ne peut pas se tourner. » ; « {entite} ne marche ni ne vole : sa vitesse ne change pas. » ;
   « je recois le signal » dans un « Si » : « Un signal ne se recoit que dans une situation. »
-- [ ] Une apparence est cherchee dans l'image de l'entite et dans celles que son script peut prendre.
-- [ ] Commit « Editeur : images et signaux, avec leurs verifications ».
+- [x] Une apparence est cherchee dans l'image de l'entite et dans celles que son script peut prendre.
+- [x] Commit « Editeur : images et signaux, avec leurs verifications ».
 
 ### Tache 10 : le niveau « Entites »
 
@@ -363,9 +363,9 @@ Salles en ligne, un texte `show_text` au-dessus de chacune : « Image », « Pas
 qu'on traverse), « Disparait et revient », « Un signal, trois reactions », « Hasard et vitesse ». Un levier « Retour aux
 essais » au depart ; la sortie mene a « Essais ». Le levier « Entites » est ajoute a « Essais ».
 
-- [ ] Un test par salle joue ce que son texte annonce, puis `test_no_warning_in_the_editor()` : aucun avertissement.
-- [ ] Un essai a deux dans `test_net_play.py` : les deux ecrans ont la meme image, invisibilite et place dans chaque salle.
-- [ ] Suite entiere, puis commit « Niveau « Entites » : une salle par nouveaute ».
+- [x] Un test par salle joue ce que son texte annonce, puis `test_no_warning_in_the_editor()` : aucun avertissement.
+- [x] Un essai a deux dans `test_net_play.py` : les deux ecrans ont la meme image, invisibilite et place dans chaque salle.
+- [x] Suite entiere, puis commit « Niveau « Entites » : une salle par nouveaute ».
 
 ---
 
@@ -394,7 +394,7 @@ essais » au depart ; la sortie mene a « Essais ». Le levier « Entites » est
   refuse plus de 33 entites, un type absent du projet, « player », un numero en double. `VERSION = 8`.
 - `prepare` charge aussi les images et les graphes des types que les scripts peuvent creer, sans boucler.
 
-- [ ] Ecrire les tests :
+- [x] Ecrire les tests :
 
 ```python
 def test_dangerous_then_harmless():                     # Kael dedans : echoue ; inoffensive : non
@@ -413,9 +413,9 @@ def test_sora_joins_after_births_and_deaths():          # memes entites, memes p
 def test_what_the_network_says_is_checked():            # 34 entites, « player », type inconnu, doublon : ProtocolError
 ```
 
-- [ ] Les voir echouer, ecrire le code, les voir passer avec `test_perils.py`, `test_devices.py`, `test_partner.py`,
+- [x] Les voir echouer, ecrire le code, les voir passer avec `test_perils.py`, `test_devices.py`, `test_partner.py`,
   `test_net_play.py`, `test_net_together.py`.
-- [ ] Commit « Scripts : devenir dangereux, creer et lancer des entites ».
+- [x] Commit « Scripts : devenir dangereux, creer et lancer des entites ».
 
 ### Tache 12 : projectile, lanceur, editeur et salles
 
@@ -430,19 +430,19 @@ def test_what_the_network_says_is_checked():            # 34 entites, « player 
   « {type} n'a pas de vitesse : il ne peut pas etre lance. » La liste des types n'offre ni Kael ni Sora.
 - Salles ajoutees a « Entites » : « Pics qui rentrent », « Lanceur » (mur, porte et bloc devant), « Pluie de blocs ».
 
-- [ ] Ecrire les tests : un par salle, un par message, et :
+- [x] Ecrire les tests : un par salle, un par message, et :
 
 ```python
 def test_ten_minutes_of_shooting():     # 36000 pas de spawning et du moteur, sans dessin : au plus 32 entites creees,
                                         # aucune trace d'eid oublies dans Engine et Level
 ```
 
-- [ ] Commit « Projectile et lanceur, prets a poser ».
+- [x] Commit « Projectile et lanceur, prets a poser ».
 
 ### Tache 13 : tout verifier
 
-- [ ] Relire chaque ligne de « C'est reussi quand » de la conception et noter le test ou l'essai qui la prouve.
-- [ ] Suite entiere ; jouer « Essais » et « Entites » seul, puis a deux avec `Duo.bat Essais` ; regarder les images.
-- [ ] Ouvrir l'editeur sur « Entites » : listes, cases, avertissements.
-- [ ] Mettre a jour le README s'il decrit les scripts ou `Duo.bat` ; cocher ce plan ; commit.
-- [ ] Donner a Franck la branche `entites` et la liste de ce qui n'a pas ete essaye.
+- [x] Relire chaque ligne de « C'est reussi quand » de la conception et noter le test ou l'essai qui la prouve.
+- [x] Suite entiere ; jouer « Essais » et « Entites » seul, puis a deux avec `Duo.bat Essais` ; regarder les images.
+- [x] Ouvrir l'editeur sur « Entites » : listes, cases, avertissements.
+- [x] Mettre a jour le README s'il decrit les scripts ou `Duo.bat` ; cocher ce plan ; commit.
+- [x] Donner a Franck la branche `entites` et la liste de ce qui n'a pas ete essaye.

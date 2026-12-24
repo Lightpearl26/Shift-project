@@ -74,13 +74,18 @@ it. In the editor, choose a door, press « Relier a des mecanismes… », then c
 All of these are scripts that the block editor can open and change. Another action, « Teleporter », moves the
 player to a point of the level, or to another level.
 
+A script can also change the image of its entity, hide it, let others go through it, have it float, vanish and
+come back, change its speed, draw a number, or make it dangerous. Entities tell each other things with signals:
+one sends a signal, and each of those that wait for it does what its own script says. A script can create other
+entities, or launch them (32 at once): « Lanceur » and « Projectile » are ready to be placed.
+
 Kael reads books, posters and engravings with Action, and does not move meanwhile. Sora only sees signs, in a
 small panel that does not stop her, sometimes with a hint for her alone; she can also look at a text without
 him. Kael picks up the story objects: « Carnet », in the pause menu, shows those found and how many are
 missing. They are kept once the level is finished, in `cache/notebook.json` on the computer of Kael. In the
 editor, add a « Texte » or an « Objet d'histoire », then write its text, and the hint for Sora, in its settings.
 
-To try everything: `Duo.bat` opens « Essais », a room whose levers lead to each level. `Duo.bat Mecaniques` opens one directly, as does « Jouer » in the editor. « Limites » takes each mechanic as far as it goes, one room each: `Duo.bat Limites`.
+To try everything: `Duo.bat` opens « Essais », a room whose levers lead to each level. `Duo.bat Mecaniques` opens one directly, as does « Jouer » in the editor. « Limites » takes each mechanic as far as it goes, one room each: `Duo.bat Limites`. « Entites » shows what a script can change of its entity: `Duo.bat Entites`.
 
 Tests: `python -m pytest` (GPU tests are skipped without a Vulkan device).
 

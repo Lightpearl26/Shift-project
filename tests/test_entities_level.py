@@ -14,7 +14,7 @@ ________________________________________________________________________________
 import pytest
 
 # import game_libs
-from game_libs import spawning, teleport
+from game_libs import partner, spawning, teleport
 from game_libs.assets_registry import AssetsRegistry
 from game_libs.ecs_core.components import EntityProperty
 from game_libs.header import ComponentTypes as C
@@ -26,10 +26,10 @@ from editor.model import EditorModel
 from editor.storage import Storage
 from editor.validation import check
 
-from .helpers_scene import DT, run, until
+from .helpers_scene import DT, listen, run, until
 from .test_net_play import world          # noqa: F401 (world: fixture)
 from .test_perils import hands                      # noqa: F401 (fixture)
-from .test_trials_level import pull, started
+from .test_trials_level import TRIALS, pull, started
 
 pytestmark = pytest.mark.gpu
 
@@ -256,3 +256,34 @@ def test_both_screens_tell_the_same(world) -> None:         # noqa: F811
         assert looks(host) == looks(guest) != before, text
     assert duo.same()
     assert all(ghost(session, by_script(session, "essai_mur_secret")) for session in (host, guest))
+
+
+def test_the_projectile_hurts_kael_and_stuns_sora(hands) -> None:
+    session = started("Entites")
+    right = by_kind(session, "Lanceur")[0]
+    x, y = session.engine.get_component(right.eid, C.HITBOX).pos
+    fairy = partner.find(session.level).eid
+    teleport.at_once(session.level, fairy, (x + 150, y))
+    until(session, lambda: session.level.stunned > 0, 4)
+    assert session.travel is None
+    teleport.at_once(session.level, fairy, (x, y - 300))
+    go(session, x + 150)
+    until(session, lambda: session.travel is not None, 4)
+
+
+@pytest.mark.parametrize("name", [name for name in TRIALS if name != "Introduction"])
+def test_each_trial_and_back_with_two_players(world, name) -> None:         # noqa: F811
+    duo = world(level="Essais")
+    duo.together(0.2)
+    for text, there in ((name, name), ("Retour aux essais", "Essais")):
+        host = duo.host
+        eid = next(eid for eid, label in host.engine.labels.items() if label == text)
+        teleport.at_once(host.level, host.level.player.eid, tuple(host.engine.get_component(eid, C.HITBOX).pos))
+        duo.together(0.2)
+        world.hands.down = {"ACTION"}
+        duo.together(0.1)
+        world.hands.down = set()
+        duo.until(lambda: duo.host.level.name == duo.guest.level.name == there and duo.host.travel is None, 20)
+        duo.together(0.5)
+        listen()
+    assert duo.host.failed == []

@@ -291,7 +291,6 @@ class AssetsRegistry:
             )
             logger.info(f"Blueprint [{blueprint_name}] loaded and cached")
 
-        logger.info(f"Blueprint [{blueprint_name}] loaded successfully")
         return cls._blueprints[blueprint_name]
 
     @classmethod
@@ -330,7 +329,7 @@ class AssetsRegistry:
             cls._build_nav(level, cast)
 
         DisplayManager.reset_history()
-        logger.info(f"Level [{level_name}] loaded successfully")
+        logger.info(f"Level [{level_name}] loaded successfully, with {len(level.entities)} entities")
         return level
 
     @classmethod
@@ -403,7 +402,6 @@ class AssetsRegistry:
         if is_player is True return a Player instance instead
         """
         entity_blueprint = cls.load_blueprint(entity_data.get("name"))
-        logger.info(f"Creating entity from blueprint: {entity_blueprint.name}")
         eid = engine.new_entity()
         sprite_name = entity_data.get("sprite", entity_blueprint.sprite)
         sprite = cls.load_spritesheet(sprite_name) if sprite_name else None
@@ -415,7 +413,6 @@ class AssetsRegistry:
             }
             engine.add_component(eid, C.from_str(comp_name), overrides)
 
-        logger.info(f"Entity [{entity_blueprint.name}] created with eid {eid}")
         if is_player:
             return Player(eid, engine, sprite, entity_data.get("overrides", {}), kind=entity_blueprint.name,
                           first_sprite=sprite)
