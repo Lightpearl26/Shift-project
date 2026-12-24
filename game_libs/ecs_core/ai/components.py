@@ -130,6 +130,7 @@ class AIPageLogic(Logic):
         self.current_page = 0
         self.command_index = 0
         self._jumped = False
+        self.unfinished = False         # it has come back in the middle of a page, which goes on to its end
         asked = [list(presses(page.condition.type, page.condition.params)) for page in pages]
         self.calls: list[bool] = [bool(distances) for distances in asked]
         self.waits: list[set[str]] = [set(awaited(page.condition.type, page.condition.params)) for page in pages]
@@ -143,10 +144,12 @@ class AIPageLogic(Logic):
     def goto(self: AIPageLogic, index: int) -> None:
         """Continue the current page at command `index` (used by jump_to)."""
         self.command_index = index
-        self._jumped = True
+        self._jumped, self.unfinished = True, False
 
     def __call__(self: AIPageLogic, eid: int, engine: Engine, level: Level, dt: float, runtime: AIRuntime) -> None:
-        active_page = self.page_for(eid, engine, level, runtime)
+        active_page = self._next_page(eid, engine, level, runtime)
+        if active_page is None:
+            return
         if self.reach:
             called = active_page != -1 and self.calls[active_page]
             if called and level.action.asked == eid:
@@ -158,6 +161,7 @@ class AIPageLogic(Logic):
         if active_page != self.current_page:
             self.current_page = active_page
             self.command_index = 0
+            self.unfinished = False
             ai_comp = engine.get_component(eid, "AI")
             if ai_comp is not None:
                 ai_comp._cmd_state.clear()
@@ -182,6 +186,31 @@ class AIPageLogic(Logic):
                 level.action.answering.discard(eid)
             if any(self.waits):
                 _answer(level, eid, just_heard)
+            self.unfinished = False
+            if eid in engine.vanished:
+                engine.vanished[eid] = bool(just_heard)
+
+    def _next_page(self: AIPageLogic, eid: int, engine: Engine, level: Level, runtime: AIRuntime) -> int | None:
+        """
+        The page to play now, or -1. One that has vanished goes on to the end of its page, whatever
+        the condition, then only a signal wakes it: None until then.
+        """
+        if eid not in engine.vanished:
+            page = self.page_for(eid, engine, level, runtime)
+            return self.current_page if self.unfinished and not 0 <= page < self.current_page else page
+        signals, going_on = level.signals, engine.vanished[eid]
+        heard, last = signals.heard.get(eid, set()), len(self.pages)
+        if going_on and signals.answering.get(eid):         # the signals of the pages below are lost
+            last = self.current_page
+        page = next((i for i in range(last) if self.waits[i] & heard
+                     and self.pages[i].condition.resolve(runtime, eid, engine, level)), None)
+        if page is not None:
+            engine.vanished[eid] = True
+            return page
+        if going_on:
+            return self.current_page
+        signals.heard.pop(eid, None)
+        return None
 
     def _listen(self: AIPageLogic, eid: int, level: Level, page: int) -> set[str]:
         """

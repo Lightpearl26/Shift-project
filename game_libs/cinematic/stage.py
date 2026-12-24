@@ -56,6 +56,7 @@ class _Cast:
     place: Point
     facing: float
     absent: bool
+    away: bool                          # as the scene has left it, or its script meanwhile
     sprite: SpriteSheet | None
     flags: int
     shown: SpriteSheet | None = None    # the image the scene gives it
@@ -136,7 +137,7 @@ class Stage:
             xdir = engine.get_component(entity.eid, C.XDIRECTION)
             state = engine.get_component(entity.eid, C.STATE)
             self._cast[track.target] = _Cast(entity, held, place, xdir.value if xdir else 1.0,
-                                             entity.eid in engine.absent, entity.sprite,
+                                             entity.eid in engine.absent, entity.eid in engine.absent, entity.sprite,
                                              state.flags if state else 0, entity.sprite)
         self.moves_camera = self.moves_camera or any(track.kind == "camera" and track.keys for track in passage.tracks)
         self.level.camera_held = self.moves_camera
@@ -173,8 +174,12 @@ class Stage:
 
     def _place(self, cast: _Cast, asked: Actor) -> None:
         engine, entity = self.level.engine, cast.entity
-        absent = cast.absent if asked.visible is None else not asked.visible
-        (engine.absent.add if absent else engine.absent.discard)(entity.eid)
+        if (entity.eid in engine.absent) != cast.away:
+            cast.absent = not cast.away                     # its script: it has vanished, or is back
+        cast.away = cast.absent if asked.visible is None else not asked.visible
+        (engine.absent.add if cast.away else engine.absent.discard)(entity.eid)
+        if not cast.away:
+            engine.vanished.pop(entity.eid, None)
         if entity.sprite is not cast.shown:
             cast.sprite, cast.asked = entity.sprite, True
         entity.sprite = cast.sprite if asked.sprite is None else AssetsRegistry.load_spritesheet(asked.sprite)
@@ -252,7 +257,7 @@ class Stage:
             jump, ai = engine.get_component(eid, C.JUMP), engine.get_component(eid, C.AI)
             if jump is not None:
                 jump.time_left, jump.forced = 0.0, False
-            if ai is not None and eid != keep:
+            if ai is not None and eid != keep and eid not in engine.vanished:      # that one finishes what it does
                 restart(self.level, eid)
         self._make_room()
         self._cast = {}
@@ -288,6 +293,7 @@ def restart(level: Level, eid: int) -> None:
     """The script of an entity goes back to its first action; what it remembers stays."""
     ai = level.engine.get_component(eid, C.AI)
     ai._cmd_state.clear()
+    ai.logic.unfinished = False
     level.action.answering.discard(eid)
     level.signals.answering.pop(eid, None)
     if hasattr(ai.logic, "command_index"):

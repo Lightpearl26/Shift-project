@@ -39,18 +39,21 @@ class Departure:
     def _look(level: Level, entity) -> tuple:
         engine = level.engine
         hitbox, xdir = engine.get_component(entity.eid, C.HITBOX), engine.get_component(entity.eid, C.XDIRECTION)
-        return (hitbox and tuple(hitbox.pos), xdir and xdir.value, entity.eid in engine.absent, entity.sprite)
+        absent = entity.eid in engine.absent and not engine.vanished.get(entity.eid)    # its script begins again
+        return (hitbox and tuple(hitbox.pos), xdir and xdir.value, absent, entity.eid in engine.vanished, entity.sprite)
 
     def put(self, level: Level) -> None:
         """Bring a level just loaded to this state."""
         from .cinematic.stage import move, forget_paths        # the physics import the session, through the managers
         level.tilemap.grid[:] = [row[:] for row in self._grid]
         forget_paths(level)
-        for entity, (place, side, absent, sprite) in zip(self._cast(level), self._places):
+        for entity, (place, side, absent, vanished, sprite) in zip(self._cast(level), self._places):
             if place is not None:
                 move(level, entity.eid, place)
             if side is not None:
                 level.engine.get_component(entity.eid, C.XDIRECTION).value = side
             if absent:
                 level.engine.absent.add(entity.eid)
+                if vanished:
+                    level.engine.vanished[entity.eid] = False       # it hears the signals
             entity.sprite = sprite

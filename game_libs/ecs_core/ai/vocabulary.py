@@ -121,6 +121,7 @@ COMMANDS: tuple[Phrase, ...] = (
     Phrase("set_hidden", "Devenir invisible", "Apparence", fixed={"value": True}),
     Phrase("set_hidden", "Redevenir visible", "Apparence", fixed={"value": False}),
     Phrase("vanish", "Disparaitre", "Objets"),
+    Phrase("reappear", "Reapparaitre", "Objets"),
     Phrase("read", "Faire lire {text}, avec pour Sora l'indice {hint}", "Lecture",
            {"text": Param("Texte", "words"), "hint": Param("Indice pour Sora", "words")}),
     Phrase("collect", "Mettre dans le carnet {title} : {text}", "Lecture",

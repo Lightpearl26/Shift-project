@@ -155,6 +155,8 @@ def ai_move_to(eid: int, engine: Engine, level: Level, dt: float, target: Any,
     from ..ai_input import release_ai_keys
     from ..physics import Body
 
+    if eid in engine.vanished:
+        return 1
     if engine.has_component(eid, "Fly"):
         return _fly_to(eid, engine, level, dt, target, y, float(tolerance))
     ai_comp = engine.get_component(eid, "AI")
@@ -289,7 +291,7 @@ def ai_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     """Initialize a jump and wait until landing."""
     jump = engine.get_component(eid, "Jump")
     state = engine.get_component(eid, "State")
-    if engine.has_component(eid, "Fly"):    # it does not jump
+    if engine.has_component(eid, "Fly") or eid in engine.vanished:      # it does not jump
         return 1
     ai_state = engine.get_component(eid, "AI")._cmd_state
     jumping = ai_state.get("jump", False)
@@ -380,7 +382,7 @@ def ai_initiate_jump(eid: int, engine: Engine, level: Level, dt: float) -> int:
     """Initiate a jump without blocking."""
     jump = engine.get_component(eid, "Jump")
     state = engine.get_component(eid, "State")
-    if state and state.has_flag("CAN_JUMP") and jump:
+    if state and state.has_flag("CAN_JUMP") and jump and eid not in engine.vanished:
         jump.direction = 90.0
         jump.time_left = jump.duration
         jump.forced = True
@@ -485,8 +487,27 @@ def ai_show_text(eid: int, engine: Engine, level: Level, dt: float, text: Any = 
 
 @ai_command("vanish")
 def ai_vanish(eid: int, engine: Engine, level: Level, dt: float) -> int:
-    """Leave the level, until it starts again."""
+    """
+    Leave the level. The script goes on to the end of its page, then only hears signals: reappear
+    brings the entity back, and starting the level again too.
+    """
     engine.absent.add(eid)
+    engine.vanished[eid] = True
+    return 1
+
+
+@ai_command("reappear")
+def ai_reappear(eid: int, engine: Engine, level: Level, dt: float) -> int:
+    """Come back where it was, once nobody is there if it is solid. The page goes on to its end."""
+    from ..components import EntityProperty                 # it imports the scripts
+    from ..pushes import occupied
+    if eid not in engine.vanished:
+        return 1
+    props = engine.get_component(eid, "Properties")
+    if not (props and props.has_all_flags(EntityProperty.PHASABLE)) and occupied(level, eid):
+        return 0
+    engine.absent.discard(eid)
+    engine.get_component(eid, "AI").logic.unfinished = engine.vanished.pop(eid)
     return 1
 
 
@@ -541,7 +562,8 @@ def ai_slide(eid: int, engine: Engine, level: Level, dt: float, open: bool = Tru
     body = engine.get_component(eid, "Slide")
     if body is None:
         raise ValueError("this type of entity does not slide")
-    body.open = _cast_literal(open) is True
+    if eid not in engine.vanished:
+        body.open = _cast_literal(open) is True
     return 1
 
 

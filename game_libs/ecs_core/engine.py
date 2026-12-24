@@ -50,6 +50,7 @@ class Engine:
         self._entity_counter = 0
         self.held: set[int] = set()         # moved by a scene: no system acts on them
         self.absent: set[int] = set()       # hidden by a scene: neither drawn nor in the way
+        self.vanished: dict[int, bool] = {}     # absent because of its script -> it still finishes a situation
         self.switched: set[int] = set()     # active, for the scripts of the level
         self.timers: dict[int, list[float]] = {}    # countdowns: seconds left, in all, before the next sound
         self.looks: dict[int, int] = {}     # row of its image that an entity shows, whatever it does
@@ -64,6 +65,7 @@ class Engine:
         self._entity_counter = 0
         self.held.clear()
         self.absent.clear()
+        self.vanished.clear()
         self.switched.clear()
         self.timers.clear()
         self.looks.clear()

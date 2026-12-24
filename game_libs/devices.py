@@ -67,9 +67,10 @@ def _say(level: Level, eid: int, sound: str, volume: float = 1.0) -> None:
 def _count(level: Level, eid: int, timer: list[float], dt: float) -> None:
     """A countdown ticks, faster and faster; it is forgotten once over."""
     timer[0], timer[2] = timer[0] - dt, timer[2] - dt
-    if timer[0] <= 0 or eid in level.engine.absent:
+    away = eid in level.engine.absent
+    if timer[0] <= 0 or away and eid not in level.engine.vanished:
         del level.engine.timers[eid]
-    elif timer[2] <= 0:
+    elif timer[2] <= 0 and not away:
         timer[2] = max(HURRY, min(1.0, timer[0] / 5))
         _say(level, eid, "Cursor", 0.6)
 
