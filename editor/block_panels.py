@@ -28,7 +28,7 @@ from game_libs.ui import scroll_area, theme
 from .block_edits import Path, at
 from .block_editor import IF
 from .blocks import Script, Unreadable
-from .sentences import Row, block_text, depth_of, incomplete, plain, situation_text, slot_near
+from .sentences import Row, block_text, depth_of, incomplete, menu_text, situation_text, slot_near
 
 if TYPE_CHECKING:
     from .app import EditorApp
@@ -54,7 +54,7 @@ def _entries(app: EditorApp) -> list[tuple[str, int | None]]:
             found += [("Choix", None), ("Si …", IF)]
         found.append((category, None))
         if category != ADVANCED or app.ui.state.get("blocks:advanced"):
-            found += [(plain(phrase.text), i) for i, phrase in enumerate(COMMANDS)
+            found += [(menu_text(phrase), i) for i, phrase in enumerate(COMMANDS)
                       if phrase.category == category and phrase.offered]
     return found
 

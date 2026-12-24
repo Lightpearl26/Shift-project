@@ -45,7 +45,7 @@ def test_sentence(line, text) -> None:
 @pytest.mark.parametrize("condition, text", [
     ("True", "toujours"), ("distance_to_player(<200)", "le joueur est a moins de 200 px"),
     ("distance_to_player(<=200)", "la distance du joueur est au plus 200 px"),
-    ("variable(move_failed==True)", "je n'ai pas pu arriver"), ("variable(vu, !=, 3)", "vu est different de 3"),
+    ("variable(move_failed==True)", "je n'ai pas pu arriver"), ("variable(vu, !=, 3)", "ma variable vu est different de 3"),
     ("not(line_of_sight())", "pas (je vois le joueur)"), ("collision_at(left)", "je touche un mur a gauche"),
     ("and(line_of_sight(), or(True, False))", "je vois le joueur et (toujours ou jamais)"),
     ("foo(1, b)", "foo(1, b)")])

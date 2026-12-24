@@ -53,6 +53,7 @@ class Phrase:
     params: dict[str, Param] = field(default_factory=dict)
     fixed: dict[str, object] = field(default_factory=dict)     # tells it from others of the same name
     offered: bool = True                                # False: understood, but not proposed
+    title: str = ""                                     # in the lists, when the sentence without its values is not clear
 
 
 def phrase_of(name: str, params: dict, phrases: tuple[Phrase, ...]) -> Phrase | None:
@@ -94,31 +95,40 @@ COMMANDS: tuple[Phrase, ...] = (
            {"name": Param("Cinematique", "cinematic")}),
     Phrase("play_sound", "Jouer le son {name}", "Paroles et sons", {"name": Param("Son", "sound")}),
     Phrase("set_variable", "Retenir {name} = {value}", "Memoire",
-           {"name": _VARIABLE, "value": Param("Valeur", "value", True)}),
+           {"name": _VARIABLE, "value": Param("Valeur", "value", True)},
+           title="Retenir une variable"),
     Phrase("set_active", "Devenir {value}", "Mecanismes", {
-        "value": Param("Etat", "choice", True, choices=((True, "actif"), (False, "inactif")))}),
+        "value": Param("Etat", "choice", True, choices=((True, "actif"), (False, "inactif")))},
+           title="Devenir actif ou inactif"),
     Phrase("countdown", "Compter {duration} en montrant le temps qui reste", "Mecanismes",
            {"duration": Param("Duree", "number", 5.0, "s", hi=3600)}),
     Phrase("slide", "Coulisser pour {open}", "Mecanismes", {
-        "open": Param("Sens", "choice", True, choices=((True, "s'ouvrir"), (False, "se refermer")))}),
-    Phrase("give_item", "Donner au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK}),
-    Phrase("take_item", "Reprendre au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK}),
+        "open": Param("Sens", "choice", True, choices=((True, "s'ouvrir"), (False, "se refermer")))},
+           title="S'ouvrir ou se refermer en coulissant"),
+    Phrase("give_item", "Donner au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK},
+           title="Donner un objet au joueur"),
+    Phrase("take_item", "Reprendre au joueur l'objet {item} {look}", "Objets", {"item": _ITEM, "look": _LOOK},
+           title="Reprendre un objet au joueur"),
     Phrase("show_look", "Prendre l'apparence {look}", "Objets", {"look": _LOOK}),
     Phrase("vanish", "Disparaitre", "Objets"),
     Phrase("read", "Faire lire {text}, avec pour Sora l'indice {hint}", "Lecture",
            {"text": Param("Texte", "words"), "hint": Param("Indice pour Sora", "words")}),
     Phrase("collect", "Mettre dans le carnet {title} : {text}", "Lecture",
-           {"title": Param("Titre", "words"), "text": Param("Texte", "words")}),
+           {"title": Param("Titre", "words"), "text": Param("Texte", "words")},
+           title="Ajouter une page au carnet"),
     Phrase("teleport", "Teleporter {who} dans {to}, en {x}", "Deplacement", {
         "who": Param("Qui", "choice", "player", choices=(("player", "le joueur"), ("me", "moi"))),
-        "to": Param("Niveau", "level", "here"), "x": Param("Endroit", "point")}),
+        "to": Param("Niveau", "level", "here"), "x": Param("Endroit", "point")},
+           title="Teleporter le joueur ou moi"),
     Phrase("teleport", "Envoyer le joueur au depart de {to}", "Deplacement", {"to": Param("Niveau", "level", "here")},
            {"who": "player", "x": "start"}),
     Phrase("change_state", "{value} l'etat {flag}", ADVANCED, {
         "value": Param("Action", "choice", "add", choices=(("add", "Ajouter"), ("remove", "Retirer"))),
-        "flag": _FLAG}),
+        "flag": _FLAG},
+           title="Ajouter ou retirer un etat"),
     Phrase("jump_to", "Reprendre a l'action {commandline}", ADVANCED,
-           {"commandline": Param("Action", "action", 0)}),
+           {"commandline": Param("Action", "action", 0)},
+           title="Revenir a une autre action"),
 )
 
 # ----- Conditions ----- #
@@ -140,20 +150,27 @@ CONDITIONS: tuple[Phrase, ...] = (
     Phrase("device_active", "le mecanisme {device} est actif", "Decor", {"device": Param("Mecanisme", "device")}),
     Phrase("devices_active", "{any} ces mecanismes actifs : {devices}", "Decor", {
         "any": Param("Combien", "choice", False, choices=((False, "tous"), (True, "un seul de"))),
-        "devices": Param("Mecanismes", "devices")}),
+        "devices": Param("Mecanismes", "devices")},
+           title="Plusieurs mecanismes sont actifs"),
     Phrase("is_active", "je suis actif", "Decor"),
     Phrase("weighed", "le joueur ou un bloc pese sur moi", "Decor"),
     Phrase("touches_player", "le joueur me touche", "Joueur"),
-    Phrase("has_item", "le joueur a l'objet {item} {look}", "Joueur", {"item": _ITEM, "look": _LOOK}),
-    Phrase("collision_at", "je touche {direction}", "Decor", {"direction": _SIDE}),
+    Phrase("has_item", "le joueur a l'objet {item} {look}", "Joueur", {"item": _ITEM, "look": _LOOK},
+           title="Le joueur a un objet"),
+    Phrase("collision_at", "je touche {direction}", "Decor", {"direction": _SIDE},
+           title="Je touche un mur, le sol ou le plafond"),
     Phrase("variable", "je n'ai pas pu arriver", "Deplacement",
            fixed={"name": "move_failed", "operator": "==", "value": True}),
-    Phrase("variable", "{name} {operator} {value}", "Memoire",
-           {"name": _VARIABLE, "operator": _OPERATOR, "value": Param("Valeur", "value", True)}),
-    Phrase("has_flag", "l'etat {flag} est actif", ADVANCED, {"flag": _FLAG}),
-    Phrase("has_component", "possede {component_name}", ADVANCED,
-           {"component_name": Param("Composant", "text", "Jump")}),
-    Phrase("component_value", "{component_path} {operator} {expected_value}", ADVANCED, {
+    Phrase("variable", "ma variable {name} {operator} {value}", "Memoire",
+           {"name": _VARIABLE, "operator": _OPERATOR, "value": Param("Valeur", "value", True)},
+           title="Comparer une variable retenue"),
+    Phrase("has_flag", "l'etat {flag} est actif", ADVANCED, {"flag": _FLAG},
+           title="Je suis dans un etat"),
+    Phrase("has_component", "j'ai le composant {component_name}", ADVANCED,
+           {"component_name": Param("Composant", "text", "Jump")},
+           title="J'ai un composant du moteur"),
+    Phrase("component_value", "la valeur interne {component_path} {operator} {expected_value}", ADVANCED, {
         "component_path": Param("Valeur du moteur", "text", "Velocity.value.y"), "operator": _OPERATOR,
-        "expected_value": Param("Comparee a", "value", 0)}),
+        "expected_value": Param("Comparee a", "value", 0)},
+           title="Comparer une valeur interne du moteur"),
 )

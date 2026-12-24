@@ -34,7 +34,7 @@ from .device_settings import name_of
 from .entity_settings import FAR, Lines, scrolled
 from .panels import cinematic_picker, dialog_picker, sound_picker
 from .scripts import NUMBERS, cast, pairs
-from .sentences import block_text, plain
+from .sentences import block_text, menu_text
 from .storage import StorageError, check_word
 
 if TYPE_CHECKING:
@@ -80,7 +80,7 @@ def _item_lines(app: EditorApp, lines: Lines, item: Block | Situation) -> None:
             ui.label(lines.line(), item.cmd, color=theme.ACCENT)
             lines.text("L'editeur ne connait pas cette action : il la garde telle quelle.")
         else:
-            lines.text(plain(phrase.text), theme.ACCENT)
+            lines.text(menu_text(phrase), theme.ACCENT)
             _param_rows(app, lines, key, phrase, item, lambda script: at(script, path))
     ui.label(lines.line(gap=0), "Note", color=theme.DIM)
     place = lines.line(max(2 * theme.ROW, text_height(item.comment, lines.area.w)))
@@ -352,7 +352,7 @@ def _condition_rows(app: EditorApp, lines: Lines, root: Condition) -> None:
         lines.area = Rect(area.x + min(depth, 6) * INDENT, area.y, area.w - min(depth, 6) * INDENT, area.h)
         now = phrase_of(condition.type, condition.params, CONDITIONS)
         offered = [phrase for phrase in CONDITIONS if phrase.offered or phrase is now]
-        texts = [plain(phrase.text) for phrase in offered]
+        texts = [menu_text(phrase) for phrase in offered]
         if now is None:
             texts.append(f"{condition.type} (inconnue)")
         place = lines.line()

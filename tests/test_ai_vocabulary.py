@@ -61,9 +61,25 @@ def test_most_precise_phrase() -> None:
         return phrase_of(name, params, phrases).text
 
     assert text("variable", {"name": "move_failed", "operator": "==", "value": True}) == "je n'ai pas pu arriver"
-    assert text("variable", {"name": "move_failed", "operator": "==", "value": 1}) == "{name} {operator} {value}"
+    assert text("variable", {"name": "move_failed", "operator": "==", "value": 1}) == "ma variable {name} {operator} {value}"
     assert text("distance_to_player", {"operator": "<", "distance": 5}) == "le joueur est a moins de {distance}"
     assert "{operator}" in text("distance_to_player", {"operator": "<=", "distance": 5})
     assert text("move_to", {"target": "player"}, COMMANDS) == "Aller vers le joueur"
     assert text("move_to", {"target": 1, "y": 2}, COMMANDS) == "Aller a {target}"
     assert phrase_of("danser", {}, COMMANDS) is None
+
+
+@pytest.mark.parametrize("phrases", [COMMANDS, CONDITIONS], ids=["commands", "conditions"])
+def test_every_name_in_the_lists_is_clear(phrases) -> None:
+    from editor.sentences import menu_text
+    names = [menu_text(phrase) for phrase in phrases if phrase.offered]
+    assert len(names) == len(set(names))
+    assert not [name for name in names if "… …" in name or name.startswith("…")]
+
+
+def test_titles_of_the_two_comparisons() -> None:
+    from editor.sentences import menu_text
+    titles = {phrase.name: menu_text(phrase) for phrase in CONDITIONS if phrase.offered and not phrase.fixed}
+    assert titles["variable"] == "Comparer une variable retenue"
+    assert titles["component_value"] == "Comparer une valeur interne du moteur"
+    assert titles["touches_player"] == "Le joueur me touche"

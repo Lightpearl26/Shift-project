@@ -35,6 +35,12 @@ def plain(text: str) -> str:
     return re.sub(r"\{\w+\}", HOLE, text)
 
 
+def menu_text(phrase: Phrase) -> str:
+    """Name of a command or a condition in a list."""
+    name = phrase.title or plain(phrase.text)
+    return name[0].upper() + name[1:]
+
+
 def number_text(value: float) -> str:
     """A number as it is written in French."""
     return f"{value:.12g}".replace(".", ",")
